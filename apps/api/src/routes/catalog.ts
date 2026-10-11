@@ -8,6 +8,7 @@ import {
   productUpsert,
   qty as qtySchema,
   stockState,
+  stockValueCents,
   todayAR,
 } from "@mostrador/shared";
 import {
@@ -219,10 +220,32 @@ catalogRoutes.get("/products", requireActor(), validate("query", listQuery), asy
     .select({ total: sql<number>`count(*)::int` })
     .from(products)
     .where(and(...where));
+  const costs = await canSeeCosts(c);
+  const items = await present(db, rows.slice(0, f.limit), costs);
+  if (!costs) return c.json({ items, total, hasMore: rows.length > f.limit });
+  // Plata en stock (costo × stock): por producto y el total de lo filtrado. Las presentaciones
+  // vinculadas no suman (su stock es el del producto base).
+  const [{ value } = { value: 0 }] = await db
+    .select({
+      value: sql<string>`coalesce(sum(round(greatest(${products.stockQty}, 0) * coalesce(${products.costCents}, 0))), 0)`,
+    })
+    .from(products)
+    .where(and(...where, isNull(products.stockBaseId), eq(products.kind, "product")));
+  const byId = new Map(rows.map((r) => [r.id, r]));
   return c.json({
-    items: await present(db, rows.slice(0, f.limit), await canSeeCosts(c)),
+    items: items.map((i) => {
+      const r = byId.get(i.id);
+      return {
+        ...i,
+        stockValueCents:
+          r && r.kind === "product" && !r.stockBaseId
+            ? stockValueCents(r.stockQty, r.costCents)
+            : null,
+      };
+    }),
     total,
     hasMore: rows.length > f.limit,
+    stockValueCents: Number(value),
   });
 });
 

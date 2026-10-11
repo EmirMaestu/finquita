@@ -116,3 +116,19 @@ export type Report = {
 
 export const deltaBp = (now: number, before: number | null | undefined) =>
   before ? Math.round(((now - before) / Math.abs(before)) * 10000) : null;
+
+/** Plata en stock de un producto: costo × stock (lo negativo no suma). */
+export function stockValueCents(stockQty: number, costCents: number | null | undefined): number {
+  return Math.round(Math.max(0, stockQty) * (costCents ?? 0));
+}
+
+/**
+ * "Los que más ganancia dejan": por margen en plata (no por porcentaje), de mayor a menor;
+ * a igual margen, el que más vendió. Lo que no deja ganancia no entra.
+ */
+export function topByProfit<T extends { margin: number; revenue: number }>(rows: T[], n = 10): T[] {
+  return rows
+    .filter((r) => r.margin > 0)
+    .sort((a, b) => b.margin - a.margin || b.revenue - a.revenue)
+    .slice(0, n);
+}

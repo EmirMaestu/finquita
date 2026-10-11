@@ -9,6 +9,8 @@ export type ProductItem = {
   categoryName: string | null;
   supplierName: string | null;
   kind: "product" | "service" | "combo";
+  /** Plata en stock del producto (costo × stock): solo para quien ve costos. */
+  stockValueCents?: number | null;
   variantOfId?: string | null;
   variantName?: string | null;
   internalCode: string | null;
@@ -97,6 +99,8 @@ export type ProductPage = {
   items: ProductItem[];
   total: number;
   hasMore: boolean;
+  /** Plata en stock (costo × stock) de todo lo filtrado: solo para quien ve costos. */
+  stockValueCents?: number;
   offline?: boolean;
 };
 

@@ -201,6 +201,14 @@ export function ProductsPage() {
       {list.data && (
         <span className="text-texto-suave">· {list.data.total.toLocaleString("es-AR")}</span>
       )}
+      {seeCosts && list.data?.stockValueCents != null && (
+        <span className="text-sm">
+          <span className="text-texto-suave">Plata en stock </span>
+          <output aria-label="Plata en stock" className="tnum font-semibold">
+            {formatMoney(list.data.stockValueCents)}
+          </output>
+        </span>
+      )}
       <span className="flex-1" />
       <label className="flex h-9 w-60 items-center gap-2 rounded-lg border border-borde bg-superficie px-2.5 text-[13px] text-texto-suave">
         <ScanBarcode size={16} aria-hidden />
@@ -305,7 +313,7 @@ export function ProductsPage() {
       "28px",
       "minmax(0,1fr)",
       "132px",
-      ...(seeCosts ? ["76px", "48px"] : []),
+      ...(seeCosts ? ["76px", "48px", "92px"] : []),
       "80px",
       ...(showDate ? ["56px"] : []),
     ].join(" ");
@@ -360,6 +368,7 @@ export function ProductsPage() {
               <th className="font-semibold">Stock</th>
               {seeCosts && <th className="text-right font-semibold">Costo</th>}
               {seeCosts && <th className="text-right font-semibold">Gan.</th>}
+              {seeCosts && <th className="text-right font-semibold">Plata en stock</th>}
               <th className="text-right font-semibold">Precio</th>
               {showDate && <th className="font-semibold">Actualiz.</th>}
             </tr>
@@ -411,6 +420,11 @@ export function ProductsPage() {
                     )}
                   >
                     {p.marginBp != null ? formatPercent(p.marginBp) : "—"}
+                  </td>
+                )}
+                {seeCosts && (
+                  <td className="tnum text-right text-[13px]">
+                    {p.stockValueCents ? formatMoney(p.stockValueCents) : "—"}
                   </td>
                 )}
                 <td className="tnum text-right text-[13px] font-semibold">

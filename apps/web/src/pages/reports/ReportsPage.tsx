@@ -19,7 +19,7 @@ import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
 import { useGrant } from "../../app/session";
-import { api } from "../../data/api";
+import { api, downloadFile } from "../../data/api";
 import { Button } from "../../ui/Button";
 import { FilterChip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
@@ -427,6 +427,20 @@ function ReportView({ kind }: { kind: Kind }) {
               >
                 CSV
               </Button>
+              {kind === "sales" && (
+                <Button
+                  variant="ghost"
+                  icon={<FileSpreadsheet size={18} />}
+                  onClick={() =>
+                    void downloadFile(
+                      `/api/sales-export?preset=custom&from=${r.range.from}&to=${r.range.to}&format=xlsx`,
+                      `ventas-${r.range.from}-a-${r.range.to}.xlsx`,
+                    )
+                  }
+                >
+                  Ventas con detalle
+                </Button>
+              )}
             </div>
           </section>
           {params.get("categoryId") && (

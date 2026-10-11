@@ -16,8 +16,10 @@ import {
   REMOVE_REASONS,
   type RemoveReason,
   type Report,
+  stockValueCents,
   toDateStr,
   todayAR,
+  topByProfit,
 } from "@mostrador/shared";
 import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
@@ -428,6 +430,15 @@ export async function profitabilityReport(db: Db, o: ReportOpts): Promise<Report
     tables: [
       { key: "products", title: "Por producto", columns: cols, rows: group((l) => l.description) },
       {
+        key: "top_profit",
+        title: "Los que más ganancia dejan",
+        columns: cols,
+        rows: topByProfit(
+          group((l) => l.description),
+          10,
+        ),
+      },
+      {
         key: "categories",
         title: "Por categoría",
         columns: cols,
@@ -596,6 +607,25 @@ export async function stockReport(db: Db, o: ReportOpts): Promise<Report> {
       },
     ],
     tables: [
+      {
+        key: "stock_value",
+        title: "Plata en stock por producto",
+        columns: [
+          { key: "name", label: "Producto" },
+          { key: "stock", label: "Stock", kind: "qty" },
+          { key: "cost", label: "Costo", kind: "money" },
+          { key: "value", label: "Plata en stock", kind: "money" },
+        ],
+        rows: catalog
+          .map((p) => ({
+            name: p.name,
+            stock: p.stockQty,
+            cost: p.costCents,
+            value: stockValueCents(p.stockQty, p.costCents),
+          }))
+          .filter((r) => r.value > 0)
+          .sort((a, b) => b.value - a.value),
+      },
       {
         key: "coverage",
         title: "Días de cobertura",
@@ -1152,3 +1182,85 @@ export const REPORTS = {
   result: resultReport,
 } as const;
 export type ReportKind = keyof typeof REPORTS;
+
+/**
+ * Ventas con detalle (para exportar a Excel o CSV): un renglón por ítem vendido, con la venta,
+ * el cajero, el cliente y los medios de pago. Los montos van en pesos.
+ */
+export async function salesDetailRows(
+  db: Db,
+  o: { range: Range; memberId?: string | null },
+): Promise<(string | number | null)[][]> {
+  const b = bounds(o.range);
+  const list = await db
+    .select({ s: sales, cashier: members.name, customer: customers.name })
+    .from(sales)
+    .innerJoin(members, eq(members.id, sales.memberId))
+    .leftJoin(customers, eq(customers.id, sales.customerId))
+    .where(
+      and(
+        gte(sales.createdAt, b.from),
+        lt(sales.createdAt, b.to),
+        o.memberId ? eq(sales.memberId, o.memberId) : undefined,
+      ),
+    )
+    .orderBy(sales.createdAt, sales.number);
+  const ids = list.map((x) => x.s.id);
+  const lines = ids.length
+    ? await db.select().from(saleLines).where(inArray(saleLines.saleId, ids))
+    : [];
+  const pays = ids.length
+    ? await db.select().from(salePayments).where(inArray(salePayments.saleId, ids))
+    : [];
+  const pesos = (c: number) => c / 100;
+  const out: (string | number | null)[][] = [
+    [
+      "Fecha",
+      "Hora",
+      "Venta",
+      "Estado",
+      "Cajero",
+      "Cliente",
+      "Producto",
+      "Cantidad",
+      "Unidad",
+      "Precio unitario",
+      "Descuento",
+      "Total del ítem",
+      "Medios de pago",
+      "Total de la venta",
+    ],
+  ];
+  for (const { s, cashier, customer } of list) {
+    const methods = [
+      ...new Set(pays.filter((p) => p.saleId === s.id).map((p) => METHOD_LABEL[p.method])),
+    ].join(" + ");
+    const at = s.createdAt;
+    for (const l of lines
+      .filter((x) => x.saleId === s.id)
+      .sort((a, z) => a.position - z.position)) {
+      out.push([
+        formatDate(at),
+        new Intl.DateTimeFormat("es-AR", {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+          timeZone: "America/Argentina/Buenos_Aires",
+        }).format(at),
+        String(s.number).padStart(6, "0"),
+        s.status === "voided" ? "Anulada" : "Completa",
+        cashier,
+        customer ?? "",
+        l.description,
+        l.qty,
+        l.unit === "kg" ? "kg" : "u",
+        pesos(l.unitPriceCents),
+        pesos(l.discountCents),
+        pesos(l.totalCents),
+        methods,
+        pesos(s.totalCents),
+      ]);
+    }
+  }
+  return out;
+}
