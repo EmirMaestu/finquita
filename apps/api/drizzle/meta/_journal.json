@@ -85,6 +85,13 @@
       "when": 1791691429572,
       "tag": "0011_price_at_checkout",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1791692445024,
+      "tag": "0012_price_lists",
+      "breakpoints": true
     }
   ]
 }

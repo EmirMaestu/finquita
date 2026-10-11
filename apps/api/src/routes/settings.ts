@@ -52,6 +52,7 @@ const SCHEMAS = {
     .object({
       pin: z.boolean(),
       removeReason: z.boolean(),
+      priceLists: z.boolean(),
       promotions: z.boolean(),
       lots: z.boolean(),
       counts: z.boolean(),
@@ -65,6 +66,7 @@ const SCHEMAS = {
       minMarginBp: z.number().int().min(0).max(50000),
       discountCapBp: z.number().int().min(0).max(10000),
       sellWithoutStock: z.enum(["warn", "pin"]),
+      recalcOnListChange: z.boolean(),
       weighedRoundingCents: z.union([
         z.literal(0),
         z.literal(1000),

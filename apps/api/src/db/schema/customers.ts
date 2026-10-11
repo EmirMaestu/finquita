@@ -18,6 +18,8 @@ export const customers = pgTable(
     /** Saldo: suma de customer_ledger (+ debe, − a favor). */
     balanceCents: money("balance_cents").notNull().default(0),
     notes: text(),
+    /** Lista de precios de venta asignada (null = minorista). */
+    priceListId: uuid(),
     active: boolean().notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

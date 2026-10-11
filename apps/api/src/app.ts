@@ -25,6 +25,7 @@ import { labelRoutes } from "./routes/labels";
 import { offRoutes } from "./routes/off";
 import { orderRoutes } from "./routes/orders";
 import { payableRoutes } from "./routes/payables";
+import { priceListRoutes } from "./routes/pricelists";
 import { priceRoutes } from "./routes/prices";
 import { promotionRoutes } from "./routes/promotions";
 import { purchasingRoutes } from "./routes/purchasing";
@@ -135,6 +136,7 @@ export function createApp(deps: AppDeps) {
   app.route("/api", dashboardRoutes);
   app.route("/api", reportRoutes);
   app.route("/api", settingsRoutes);
+  app.route("/api", priceListRoutes);
   app.route("/api", setupRoutes);
   app.route("/api", eventRoutes());
 

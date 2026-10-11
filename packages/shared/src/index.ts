@@ -13,6 +13,7 @@ export * from "./money";
 export * from "./orders";
 export * from "./payables";
 export * from "./permissions";
+export * from "./pricelists";
 export * from "./pricing";
 export * from "./promotions";
 export * from "./qty";

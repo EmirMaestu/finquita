@@ -39,6 +39,8 @@ export type LocalCustomer = {
   nickname: string | null;
   phone: string | null;
   creditLimitCents: number;
+  /** Lista de precios de venta (null: minorista). */
+  priceListId?: string | null;
   balanceCents: number;
   terms: string;
   termsDays: number;

@@ -29,6 +29,7 @@ import { SelectField, TextField, Toggle } from "../../ui/Field";
 import { ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
 import { useWide } from "../../ui/useMedia";
+import { PriceListsCard } from "./PriceListsCard";
 
 const SECTIONS = [
   ["negocio", "Negocio", "Nombre, dirección, CUIT, condición fiscal y horario"],
@@ -701,72 +702,89 @@ function PricingSection({ s }: { s: SettingsMap }) {
     (e: { target: { value: string } }) =>
       pctBp(e.target.value) !== p[k] && save.mutate({ [k]: pctBp(e.target.value) });
   return (
-    <Card>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <SelectField
-          label="Redondeo del precio"
-          value={String(p.roundingCents)}
-          onChange={(e) => save.mutate({ roundingCents: Number(e.target.value) })}
-        >
-          <option value="100">A $ 1</option>
-          <option value="1000">A $ 10</option>
-          <option value="5000">A $ 50</option>
-          <option value="10000">A $ 100</option>
-        </SelectField>
-        <TextField
-          label="Ganancia por defecto (%)"
-          inputMode="decimal"
-          defaultValue={pctText(p.defaultMarginBp)}
-          onBlur={blurPct("defaultMarginBp")}
-          hint="Cada categoría puede tener la suya."
-        />
-        <TextField
-          label="Ganancia mínima de alerta (%)"
-          inputMode="decimal"
-          defaultValue={pctText(p.minMarginBp)}
-          onBlur={blurPct("minMarginBp")}
-        />
-        <TextField
-          label="Tope de descuento (%)"
-          inputMode="decimal"
-          defaultValue={pctText(p.discountCapBp)}
-          onBlur={blurPct("discountCapBp")}
-          hint={
-            s.features.pin
-              ? "Por encima, el cajero pide el PIN de un encargado."
-              : "Por encima, se hace igual y le llega un aviso al dueño."
-          }
-        />
-        <SelectField
-          label="Vender sin stock"
-          value={p.sellWithoutStock}
-          onChange={(e) => save.mutate({ sellWithoutStock: e.target.value })}
-        >
-          <option value="warn">Con aviso</option>
-          {(s.features.pin || p.sellWithoutStock === "pin") && <option value="pin">Con PIN</option>}
-        </SelectField>
-        <SelectField
-          label="Redondeo de pesables"
-          value={String(p.weighedRoundingCents)}
-          onChange={(e) => save.mutate({ weighedRoundingCents: Number(e.target.value) })}
-          hint="El subtotal de cada pesable en Vender: $ 3.375 a $ 50 da $ 3.400."
-        >
-          <option value="0">Sin redondeo</option>
-          <option value="1000">A $ 10</option>
-          <option value="5000">A $ 50</option>
-          <option value="10000">A $ 100</option>
-        </SelectField>
-        <TextField
-          label="Días de reserva del pedido sugerido"
-          inputMode="numeric"
-          defaultValue={String(p.reserveDays)}
-          onBlur={(e) =>
-            Number(e.target.value) !== p.reserveDays &&
-            save.mutate({ reserveDays: Number(e.target.value) || 0 })
-          }
-        />
-      </div>
-    </Card>
+    <div className="flex flex-col gap-4">
+      <Card>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SelectField
+            label="Redondeo del precio"
+            value={String(p.roundingCents)}
+            onChange={(e) => save.mutate({ roundingCents: Number(e.target.value) })}
+          >
+            <option value="100">A $ 1</option>
+            <option value="1000">A $ 10</option>
+            <option value="5000">A $ 50</option>
+            <option value="10000">A $ 100</option>
+          </SelectField>
+          <TextField
+            label="Ganancia por defecto (%)"
+            inputMode="decimal"
+            defaultValue={pctText(p.defaultMarginBp)}
+            onBlur={blurPct("defaultMarginBp")}
+            hint="Cada categoría puede tener la suya."
+          />
+          <TextField
+            label="Ganancia mínima de alerta (%)"
+            inputMode="decimal"
+            defaultValue={pctText(p.minMarginBp)}
+            onBlur={blurPct("minMarginBp")}
+          />
+          <TextField
+            label="Tope de descuento (%)"
+            inputMode="decimal"
+            defaultValue={pctText(p.discountCapBp)}
+            onBlur={blurPct("discountCapBp")}
+            hint={
+              s.features.pin
+                ? "Por encima, el cajero pide el PIN de un encargado."
+                : "Por encima, se hace igual y le llega un aviso al dueño."
+            }
+          />
+          <SelectField
+            label="Vender sin stock"
+            value={p.sellWithoutStock}
+            onChange={(e) => save.mutate({ sellWithoutStock: e.target.value })}
+          >
+            <option value="warn">Con aviso</option>
+            {(s.features.pin || p.sellWithoutStock === "pin") && (
+              <option value="pin">Con PIN</option>
+            )}
+          </SelectField>
+          <SelectField
+            label="Redondeo de pesables"
+            value={String(p.weighedRoundingCents)}
+            onChange={(e) => save.mutate({ weighedRoundingCents: Number(e.target.value) })}
+            hint="El subtotal de cada pesable en Vender: $ 3.375 a $ 50 da $ 3.400."
+          >
+            <option value="0">Sin redondeo</option>
+            <option value="1000">A $ 10</option>
+            <option value="5000">A $ 50</option>
+            <option value="10000">A $ 100</option>
+          </SelectField>
+          <TextField
+            label="Días de reserva del pedido sugerido"
+            inputMode="numeric"
+            defaultValue={String(p.reserveDays)}
+            onBlur={(e) =>
+              Number(e.target.value) !== p.reserveDays &&
+              save.mutate({ reserveDays: Number(e.target.value) || 0 })
+            }
+          />
+        </div>
+      </Card>
+      {s.features.priceLists && (
+        <>
+          <Card>
+            <Toggle
+              label="Recalcular al cambiar de lista"
+              hint="En Vender, al cambiar de lista (o al elegir un cliente con lista), lo ya cargado toma el precio nuevo."
+              checked={p.recalcOnListChange}
+              onChange={(v) => save.mutate({ recalcOnListChange: v })}
+            />
+          </Card>
+          <PriceListsCard />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -1273,6 +1291,12 @@ function FeaturesSection({ s }: { s: SettingsMap }) {
         }
         checked={f.pin}
         onChange={(v) => save.mutate({ pin: v })}
+      />
+      <Toggle
+        label="Listas de precios"
+        hint="Además de la minorista, listas como Mayorista con precio propio o un % sobre la minorista. Cada cliente puede tener la suya. Se arman en Precios y stock."
+        checked={f.priceLists}
+        onChange={(v) => save.mutate({ priceLists: v })}
       />
       <Toggle
         label="Motivo al quitar un ítem"

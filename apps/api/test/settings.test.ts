@@ -49,6 +49,7 @@ describe("ajustes", () => {
       // Estos tests corren con el PIN prendido (las acciones con PIN).
       pin: true,
       removeReason: false,
+      priceLists: false,
       promotions: true,
       lots: false,
       counts: false,

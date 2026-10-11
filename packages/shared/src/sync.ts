@@ -285,6 +285,8 @@ export const customerUpsert = z.object({
       creditLimitCents: cents.nonnegative(),
       terms: z.enum(["weekly", "biweekly", "30d", "month_end"]),
       notes: z.string().max(500).nullable(),
+      /** Lista de precios de venta (null: minorista). */
+      priceListId: uuid.nullable(),
       active: z.boolean(),
     })
     .partial(),

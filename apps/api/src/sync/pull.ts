@@ -7,6 +7,8 @@ import {
   categories,
   customers,
   members,
+  priceListItems,
+  priceLists,
   products,
   promotionProducts,
   promotions,
@@ -116,6 +118,23 @@ const ENTITIES: Record<string, EntityDef> = {
         products: items
           .filter((i) => i.promotionId === r.id)
           .map((i) => ({ productId: i.productId, qty: i.qty })),
+      }));
+    },
+    shape: notDeleted,
+  },
+  // Listas de precios de venta con sus precios propios (Vender sin conexión).
+  price_lists: {
+    load: async (db, ids) => {
+      const rows = (await db.select().from(priceLists).where(inArray(priceLists.id, ids))) as Row[];
+      const items = await db
+        .select()
+        .from(priceListItems)
+        .where(inArray(priceListItems.listId, ids));
+      return rows.map((r) => ({
+        ...r,
+        items: items
+          .filter((i) => i.listId === r.id)
+          .map((i) => ({ productId: i.productId, priceCents: i.priceCents })),
       }));
     },
     shape: notDeleted,

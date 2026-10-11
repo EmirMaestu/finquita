@@ -48,6 +48,11 @@ export function SaleTable({
               >
                 <span className={cx("truncate", l.id === selected && "font-semibold")}>
                   {l.description}
+                  {l.priceListName && (
+                    <span className="ml-2 text-xs font-semibold text-primario">
+                      {l.priceListName}
+                    </span>
+                  )}
                   {l.discountCents > 0 && (
                     <span className="ml-2 text-xs font-semibold text-exito">
                       −{formatMoney(l.discountCents)}
@@ -117,6 +122,7 @@ export function SaleList({
                 <span className="truncate font-semibold">{l.description}</span>
                 <span className="text-[13px] text-texto-suave">
                   {formatQty(l.qty, l.unit)} × {formatMoney(l.unitPriceCents)}
+                  {l.priceListName ? ` · ${l.priceListName}` : ""}
                 </span>
               </div>
               {l.unit === "unit" ? (

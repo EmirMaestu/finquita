@@ -19,9 +19,19 @@ export type CartLine = {
   ageRestricted?: boolean;
   /** Pesables: el subtotal se redondea a este múltiplo ($ 10, $ 50 o $ 100), en centavos. */
   roundToCents?: number | null;
+  /** Lista de precios con que se cargó (null o ausente: minorista). */
+  priceListName?: string | null;
+  /** Precio tipeado ("precio al cobrar"): no cambia con la lista. */
+  manualPrice?: boolean;
 };
 
-export type Cart = { lines: CartLine[]; customerId: string | null; discountCents: number };
+export type Cart = {
+  lines: CartLine[];
+  customerId: string | null;
+  discountCents: number;
+  /** Lista de precios de la venta (null: minorista). */
+  priceListId?: string | null;
+};
 
 export const emptyCart = (): Cart => ({ lines: [], customerId: null, discountCents: 0 });
 
@@ -55,6 +65,8 @@ export type AddOptions = {
   weighedRoundingCents?: number;
   /** "Precio al cobrar": el importe que se tipeó al agregarlo. */
   priceCents?: number;
+  /** Lista de precios de la venta: su precio para este producto (en la unidad del producto). */
+  list?: { name: string; priceCents: number } | null;
 };
 
 /**
@@ -68,7 +80,8 @@ export function addProduct(
   opts: AddOptions = {},
 ): { cart: Cart; lineId: string } {
   const unit = p.saleUnit === "unit" ? "unit" : "kg";
-  const price = opts.priceCents ?? (p.saleUnit === "100g" ? p.priceCents * 10 : p.priceCents);
+  const base = opts.list?.priceCents ?? p.priceCents;
+  const price = opts.priceCents ?? (p.saleUnit === "100g" ? base * 10 : base);
   if (unit === "unit") {
     const existing = cart.lines.find(
       (l) =>
@@ -101,6 +114,8 @@ export function addProduct(
     ...(unit === "kg" && opts.weighedRoundingCents
       ? { roundToCents: opts.weighedRoundingCents }
       : {}),
+    ...(opts.priceCents !== undefined ? { manualPrice: true } : {}),
+    ...(opts.list && opts.priceCents === undefined ? { priceListName: opts.list.name } : {}),
   };
   return { cart: { ...cart, lines: [...cart.lines, line] }, lineId: line.id };
 }

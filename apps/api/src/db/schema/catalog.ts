@@ -198,3 +198,32 @@ export const promotionProducts = pgTable(
   },
   (t) => [uniqueIndex("promotion_products_pk").on(t.promotionId, t.productId)],
 );
+
+/**
+ * Listas de precios de venta (Mayorista, etc.). La minorista es el precio del producto: no es
+ * una fila. Lo que no tiene precio propio en la lista sale de la minorista con el %.
+ */
+export const priceLists = pgTable("price_lists", {
+  id: id(),
+  name: text().notNull(),
+  /** % sobre la minorista, en puntos básicos (−1000 = 10 % menos). */
+  percentBp: integer().notNull().default(0),
+  active: boolean().notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  deletedAt: ts("deleted_at"),
+});
+
+export const priceListItems = pgTable(
+  "price_list_items",
+  {
+    listId: uuid()
+      .notNull()
+      .references(() => priceLists.id, { onDelete: "cascade" }),
+    productId: uuid()
+      .notNull()
+      .references(() => products.id),
+    priceCents: money("price_cents").notNull(),
+  },
+  (t) => [uniqueIndex("price_list_items_pk").on(t.listId, t.productId)],
+);

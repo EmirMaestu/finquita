@@ -5,8 +5,8 @@ import {
   type ProductFields,
   roundQty,
 } from "@mostrador/shared";
-import { eq, inArray } from "drizzle-orm";
-import { barcodes, customers, products, shortages } from "../db/schema/index";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { barcodes, customers, priceLists, products, shortages } from "../db/schema/index";
 import { audit, diff } from "../lib/audit";
 import { raiseAlert } from "./alerts";
 import { applyStock } from "./stock";
@@ -224,6 +224,18 @@ export async function upsertCustomer(tx: DbOrTx, ctx: OpContext, p: OpPayload<"c
     if (!(current && current.creditLimitCents === p.changes.creditLimitCents)) {
       throw new Rejection("Cambiar el límite de fiado: lo hace un encargado o el dueño");
     }
+  }
+  // La lista de precios del cliente la asigna quien cambia precios (no el cajero).
+  if (p.changes.priceListId !== undefined && ctx.grant("change_prices") !== "allow") {
+    if ((current?.priceListId ?? null) !== p.changes.priceListId)
+      throw new Rejection("Asignar una lista de precios: lo hace un encargado o el dueño");
+  }
+  if (p.changes.priceListId) {
+    const [list] = await tx
+      .select({ id: priceLists.id })
+      .from(priceLists)
+      .where(and(eq(priceLists.id, p.changes.priceListId), isNull(priceLists.deletedAt)));
+    if (!list) throw new Rejection("La lista de precios no existe");
   }
   const termsDays = p.changes.terms
     ? { weekly: 7, biweekly: 15, "30d": 30, month_end: 30 }[p.changes.terms]

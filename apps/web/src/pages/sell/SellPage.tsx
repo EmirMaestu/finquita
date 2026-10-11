@@ -1,6 +1,7 @@
 import {
   addMisc,
   addProduct,
+  applyPriceList,
   applyPromotions,
   bumpQty,
   cartTotals,
@@ -8,10 +9,13 @@ import {
   discountFor,
   formatMoney,
   lineAmount,
+  listPrice,
   METHOD_LABEL,
   overDiscountCap,
   parseMoney,
+  RETAIL_LIST_NAME,
   removeLine,
+  type SalePriceList,
   todayAR,
 } from "@mostrador/shared";
 import { Lock, Menu as MenuIcon, Pause, ShieldAlert, User } from "lucide-react";
@@ -27,6 +31,7 @@ import { localStock } from "../../data/catalog";
 import { localBalance } from "../../data/customers";
 import { localDb } from "../../data/db";
 import { useLive } from "../../data/live";
+import { useLocalPriceLists } from "../../data/priceLists";
 import { useLocalPromotions } from "../../data/promotions";
 import { useSettings } from "../../data/settings";
 import type { LocalProduct } from "../../data/types";
@@ -72,6 +77,7 @@ type Dialog =
   | { kind: "cash" }
   | { kind: "customer" }
   | { kind: "price-check" }
+  | { kind: "list" }
   | { kind: "remove"; lineId: string }
   | { kind: "price"; product: LocalProduct; qty?: number }
   | null;
@@ -156,6 +162,11 @@ export function SellPage() {
   const creditGrant = useGrant("credit_over_limit");
   // Promociones (si están prendidas): se aplican solas y se ven como línea propia.
   const promos = useLocalPromotions(settings.features.promotions);
+  // Listas de precios de venta (si están prendidas): la venta toma la del cliente.
+  const lists = useLocalPriceLists(settings.features.priceLists);
+  const listsRef = useRef<SalePriceList[]>([]);
+  listsRef.current = lists;
+  const currentList = lists.find((l) => l.id === cart.priceListId) ?? null;
   const lineKey = cart.lines
     .filter((l) => l.kind !== "promo")
     .map((l) => `${l.id}:${l.qty}:${l.unitPriceCents}`)
@@ -213,9 +224,13 @@ export function SellPage() {
         return;
       }
       const q = qty ?? sale.get().multiplier ?? 1;
+      const list = listsRef.current.find((l) => l.id === sale.get().cart.priceListId);
       const r = addProduct(sale.get().cart, p, q, {
         weighedRoundingCents: settings.pricing.weighedRoundingCents,
         priceCents,
+        list: list
+          ? { name: list.name, priceCents: listPrice(p, list, settings.pricing.roundingCents) }
+          : null,
       });
       sale.setCart(r.cart, r.lineId);
       sale.set({ multiplier: null });
@@ -236,7 +251,33 @@ export function SellPage() {
         setAdultNotice(`${p.name} es para mayores de 18. Pedí documento si hace falta.`);
       focusSearch();
     },
-    [focusSearch, settings.pricing.weighedRoundingCents],
+    [focusSearch, settings.pricing.weighedRoundingCents, settings.pricing.roundingCents],
+  );
+
+  /** La venta pasa a otra lista: con el ajuste prendido, las líneas cargadas se recalculan. */
+  const switchList = useCallback(
+    async (listId: string | null) => {
+      const current = sale.get().cart;
+      if ((current.priceListId ?? null) === listId) return;
+      const list = listsRef.current.find((l) => l.id === listId) ?? null;
+      const ids = current.lines.map((l) => l.productId).filter((x): x is string => !!x);
+      const prods = new Map(
+        (await localDb().products.bulkGet(ids))
+          .filter((x): x is LocalProduct => !!x)
+          .map((x) => [x.id, x]),
+      );
+      sale.setCart(
+        applyPriceList(
+          sale.get().cart,
+          list,
+          (id) => prods.get(id),
+          settings.pricing.roundingCents,
+          settings.pricing.recalcOnListChange,
+        ),
+        sale.get().selected,
+      );
+    },
+    [settings.pricing.roundingCents, settings.pricing.recalcOnListChange],
   );
 
   /** Quitar un ítem: con el interruptor prendido, se elige el motivo. */
@@ -612,15 +653,46 @@ export function SellPage() {
           onClose={() => setDialog(null)}
           onClear={() => {
             sale.setCart({ ...sale.get().cart, customerId: null });
+            if (lists.length) void switchList(null);
             setDialog(null);
           }}
           onPick={(c) => {
             sale.setCart({ ...sale.get().cart, customerId: c.id });
+            // Al asignar el cliente, la venta pasa a su lista.
+            if (lists.length)
+              void switchList(
+                lists.some((l) => l.id === c.priceListId) ? (c.priceListId ?? null) : null,
+              );
             setDialog(null);
             if (c.overdueCents) toast({ text: `${c.name} tiene deuda vencida`, tone: "error" });
             focusSearch();
           }}
         />
+      )}
+      {dialog?.kind === "list" && (
+        <Sheet open onClose={() => setDialog(null)} title="Lista de precios">
+          <div className="flex flex-col gap-2">
+            <p className="m-0 text-sm text-texto-suave">
+              {settings.pricing.recalcOnListChange
+                ? "Lo ya cargado toma el precio de la lista nueva."
+                : "Lo ya cargado queda con su precio; lo que agregues va con la lista nueva."}
+            </p>
+            {[{ id: null, name: RETAIL_LIST_NAME }, ...lists].map((l) => (
+              <Button
+                key={l.id ?? "retail"}
+                variant={(cart.priceListId ?? null) === l.id ? "primary" : "secondary"}
+                size="lg"
+                onClick={() => {
+                  void switchList(l.id);
+                  setDialog(null);
+                  focusSearch();
+                }}
+              >
+                {l.name}
+              </Button>
+            ))}
+          </div>
+        </Sheet>
       )}
       {dialog?.kind === "price-check" && (
         <PriceCheckDialog
@@ -947,6 +1019,16 @@ export function SellPage() {
             F5
           </kbd>
         </button>
+        {lists.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setDialog({ kind: "list" })}
+            className="flex items-center justify-between rounded-lg border border-borde px-3 py-2 text-left text-sm"
+          >
+            <span className="text-texto-suave">Lista de precios</span>
+            <span className="font-semibold">{currentList?.name ?? RETAIL_LIST_NAME}</span>
+          </button>
+        )}
         <div className="flex-1" />
         <Button onClick={openPay} disabled={!cart.lines.length} className="h-[72px] text-[22px]">
           Cobrar <kbd className="rounded bg-white/20 px-1.5 py-0.5 text-xs">F12</kbd>

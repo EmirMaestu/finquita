@@ -6,6 +6,8 @@ export type Features = {
   pin: boolean;
   /** Al quitar un ítem de la venta se elige un motivo (queda en Actividad y en el reporte de caja). */
   removeReason: boolean;
+  /** Listas de precios de venta (Mayorista, etc.) además de la minorista. */
+  priceLists: boolean;
   promotions: boolean;
   lots: boolean;
   counts: boolean;
@@ -15,6 +17,7 @@ export type Features = {
 export const DEFAULT_FEATURES: Features = {
   pin: false,
   removeReason: false,
+  priceLists: false,
   promotions: false,
   lots: false,
   counts: false,
@@ -33,6 +36,8 @@ export type PricingSettings = {
   reserveDays: number;
   /** Redondeo del subtotal de cada pesable: 0 (apagado), 1000, 5000 o 10000. */
   weighedRoundingCents: number;
+  /** Al cambiar la lista de precios en Vender, las líneas ya cargadas toman el precio nuevo. */
+  recalcOnListChange: boolean;
 };
 
 export const DEFAULT_PRICING: PricingSettings = {
@@ -43,6 +48,7 @@ export const DEFAULT_PRICING: PricingSettings = {
   sellWithoutStock: "warn",
   reserveDays: 2,
   weighedRoundingCents: 0,
+  recalcOnListChange: true,
 };
 
 export type PaymentMethodSettings = {
