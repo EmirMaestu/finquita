@@ -3,7 +3,7 @@ import { cashMovement, closeShift, drawerOpen, openShift } from "./cash";
 import { adjustStock, noteShortage, upsertCustomer, upsertProduct } from "./catalog";
 import { creditPayment } from "./credit";
 import { confirmReceipt } from "./receipts";
-import { createSale, returnSale, voidSale } from "./sales";
+import { createSale, lineRemoved, returnSale, voidSale } from "./sales";
 import type { DbOrTx, OpContext } from "./types";
 
 type Applier = (tx: DbOrTx, ctx: OpContext, payload: never) => Promise<unknown>;
@@ -12,6 +12,7 @@ const APPLIERS: Record<OpType, Applier> = {
   "sale.create": createSale as Applier,
   "sale.void": voidSale as Applier,
   "sale.return": returnSale as Applier,
+  "sale.line_removed": lineRemoved as Applier,
   "cash.shift_open": openShift as Applier,
   "cash.movement": cashMovement as Applier,
   "cash.shift_close": closeShift as Applier,
@@ -28,6 +29,7 @@ export const OP_LABEL: Record<OpType, string> = {
   "sale.create": "venta",
   "sale.void": "anulación de venta",
   "sale.return": "devolución",
+  "sale.line_removed": "ítem quitado",
   "cash.shift_open": "apertura de caja",
   "cash.movement": "movimiento de caja",
   "cash.shift_close": "cierre de caja",

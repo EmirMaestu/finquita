@@ -13,6 +13,8 @@ import {
   type PaymentMethodCode,
   previousRange,
   type Range,
+  REMOVE_REASONS,
+  type RemoveReason,
   type Report,
   toDateStr,
   todayAR,
@@ -20,6 +22,7 @@ import {
 import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
+  auditLog,
   cashMovements,
   categories,
   customerLedger,
@@ -668,6 +671,26 @@ export async function cashReport(db: Db, o: ReportOpts): Promise<Report> {
         lt(cashMovements.createdAt, b.to),
       ),
     );
+  // Ítems quitados de la venta con motivo (Ajustes > Funciones).
+  const removed = await db
+    .select({ after: auditLog.after })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.action, "sale.line_removed"),
+        gte(auditLog.createdAt, b.from),
+        lt(auditLog.createdAt, b.to),
+      ),
+    );
+  const byReason = new Map<string, { count: number; cents: number }>();
+  for (const r of removed) {
+    const a = r.after as { reason?: RemoveReason; totalCents?: number } | null;
+    const label = REMOVE_REASONS[a?.reason ?? "other"] ?? "Otro";
+    const cur = byReason.get(label) ?? { count: 0, cents: 0 };
+    cur.count++;
+    cur.cents += a?.totalCents ?? 0;
+    byReason.set(label, cur);
+  }
   const totalDiff = closes.reduce((s, c) => s + (c.s.differenceCents ?? 0), 0);
   const byCashier = new Map<string, { closes: number; diff: number }>();
   for (const c of closes) {
@@ -760,6 +783,18 @@ export async function cashReport(db: Db, o: ReportOpts): Promise<Report> {
         rows: [...exp.entries()]
           .map(([name, cents]) => ({ name, cents }))
           .sort((a, z) => z.cents - a.cents),
+      },
+      {
+        key: "removed",
+        title: "Ítems quitados de la venta",
+        columns: [
+          { key: "name", label: "Motivo" },
+          { key: "count", label: "Ítems", kind: "int" },
+          { key: "cents", label: "Monto", kind: "money" },
+        ],
+        rows: [...byReason.entries()]
+          .map(([name, v]) => ({ name, count: v.count, cents: v.cents }))
+          .sort((a, z) => z.count - a.count),
       },
     ],
   };

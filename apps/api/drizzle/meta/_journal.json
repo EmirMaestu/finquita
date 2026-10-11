@@ -78,6 +78,13 @@
       "when": 1791689987434,
       "tag": "0010_member_username",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1791691429572,
+      "tag": "0011_price_at_checkout",
+      "breakpoints": true
     }
   ]
 }

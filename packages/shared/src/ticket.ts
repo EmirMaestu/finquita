@@ -27,6 +27,8 @@ export type TicketData = {
   changeCents: number;
   footer?: string | null;
   voided?: boolean;
+  /** Venta fiada con "deuda en el ticket": el saldo total del cliente después de la compra. */
+  customerBalanceCents?: number | null;
 };
 
 export type TicketWidth = 58 | 80;
@@ -95,6 +97,8 @@ export function ticketLines(t: TicketData, width: TicketWidth = 58): string[] {
   out.push(lr("TOTAL", formatMoney(t.totalCents), w));
   for (const p of t.payments) out.push(lr(METHOD_LABEL[p.method], formatMoney(p.amountCents), w));
   if (t.changeCents) out.push(lr("Vuelto", formatMoney(t.changeCents), w));
+  if (t.customerBalanceCents != null)
+    out.push(lr("Saldo de tu cuenta", formatMoney(t.customerBalanceCents), w));
   out.push(rule);
   out.push(center("Documento no válido como factura", w));
   out.push(center(t.footer ?? "¡Gracias por tu compra!", w));

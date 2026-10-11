@@ -51,6 +51,7 @@ const SCHEMAS = {
   features: z
     .object({
       pin: z.boolean(),
+      removeReason: z.boolean(),
       promotions: z.boolean(),
       lots: z.boolean(),
       counts: z.boolean(),
@@ -64,6 +65,12 @@ const SCHEMAS = {
       minMarginBp: z.number().int().min(0).max(50000),
       discountCapBp: z.number().int().min(0).max(10000),
       sellWithoutStock: z.enum(["warn", "pin"]),
+      weighedRoundingCents: z.union([
+        z.literal(0),
+        z.literal(1000),
+        z.literal(5000),
+        z.literal(10000),
+      ]),
       reserveDays: z.number().int().min(0).max(30),
     })
     .partial(),
@@ -92,6 +99,7 @@ const SCHEMAS = {
       footer: z.string().max(200),
       autoPrint: z.boolean(),
       copies: z.number().int().min(1).max(3),
+      showCustomerBalance: z.boolean(),
     })
     .partial(),
   alerts: z.partialRecord(

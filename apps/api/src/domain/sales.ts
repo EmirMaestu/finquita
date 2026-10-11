@@ -20,6 +20,7 @@ import {
   sales,
   settings,
 } from "../db/schema/index";
+import { audit } from "../lib/audit";
 import { raiseAlert } from "./alerts";
 import { addCash, getShift, openShiftOf } from "./cash";
 import { chargeCredit, creditDown, getCustomer } from "./credit";
@@ -310,6 +311,33 @@ export async function voidSale(tx: DbOrTx, ctx: OpContext, p: OpPayload<"sale.vo
     note: p.reason,
   });
   return { saleId: sale.id };
+}
+
+/**
+ * Ítem quitado de la venta en curso con su motivo: no mueve stock ni caja (la venta no se
+ * cobró); queda en Actividad y en el reporte de caja.
+ */
+export async function lineRemoved(tx: DbOrTx, ctx: OpContext, p: OpPayload<"sale.line_removed">) {
+  need(ctx, "sell", "Vender");
+  await audit(tx, {
+    action: "sale.line_removed",
+    entityType: "register",
+    entityId: p.registerId,
+    after: {
+      id: p.id,
+      shiftId: p.shiftId ?? null,
+      productId: p.productId,
+      description: p.description,
+      qty: p.qty,
+      totalCents: p.totalCents,
+      reason: p.reason,
+    },
+    note: p.note ?? null,
+    memberId: ctx.memberId,
+    deviceId: ctx.deviceId,
+    at: ctx.at,
+  });
+  return { id: p.id };
 }
 
 /**

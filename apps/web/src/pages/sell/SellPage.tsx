@@ -7,6 +7,7 @@ import {
   creditNeedsPin,
   discountFor,
   formatMoney,
+  lineAmount,
   METHOD_LABEL,
   overDiscountCap,
   parseMoney,
@@ -20,7 +21,7 @@ import { NoPermissionFor } from "../../app/guards";
 import { useCan, useGrant, useMe } from "../../app/session";
 import { useViewport } from "../../app/useViewport";
 import { requestPin } from "../../auth/pinAuth";
-import { drawerOpenLocal } from "../../cash/local";
+import { drawerOpenLocal, lineRemovedLocal } from "../../cash/local";
 import { useRegister } from "../../cash/useRegister";
 import { localStock } from "../../data/catalog";
 import { localBalance } from "../../data/customers";
@@ -50,6 +51,7 @@ import { QuickButtons } from "./QuickButtons";
 import { SaleDone } from "./SaleDone";
 import { type LineWarning, SaleList, SaleTable } from "./SaleLines";
 import { SearchBox } from "./SearchBox";
+import { PriceAtCheckoutDialog, PriceCheckDialog, RemoveReasonDialog } from "./SellExtras";
 import {
   HeldSalesSheet,
   MiscDialog,
@@ -69,6 +71,9 @@ type Dialog =
   | { kind: "discount" }
   | { kind: "cash" }
   | { kind: "customer" }
+  | { kind: "price-check" }
+  | { kind: "remove"; lineId: string }
+  | { kind: "price"; product: LocalProduct; qty?: number }
   | null;
 
 type Done = {
@@ -144,6 +149,8 @@ export function SellPage() {
   const [adultNotice, setAdultNotice] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState(false);
+  const [priceCode, setPriceCode] = useState<{ value: string; at: number } | null>(null);
+  const lastEmptyEnter = useRef(0);
   const search = useRef<HTMLInputElement>(null);
   const totals = cartTotals(cart);
   const creditGrant = useGrant("credit_over_limit");
@@ -195,13 +202,21 @@ export function SellPage() {
 
   /** Suma un producto a la venta (con el multiplicador "3 *" si lo hay). */
   const addToSale = useCallback(
-    async (p: LocalProduct, qty?: number) => {
+    async (p: LocalProduct, qty?: number, priceCents?: number) => {
       if (p.saleUnit !== "unit" && qty === undefined) {
         setDialog({ kind: "weight", product: p });
         return;
       }
+      // "Precio al cobrar": primero se tipea el importe.
+      if (p.priceAtCheckout && p.saleUnit === "unit" && priceCents === undefined) {
+        setDialog({ kind: "price", product: p, qty });
+        return;
+      }
       const q = qty ?? sale.get().multiplier ?? 1;
-      const r = addProduct(sale.get().cart, p, q);
+      const r = addProduct(sale.get().cart, p, q, {
+        weighedRoundingCents: settings.pricing.weighedRoundingCents,
+        priceCents,
+      });
       sale.setCart(r.cart, r.lineId);
       sale.set({ multiplier: null });
       setQuery("");
@@ -221,13 +236,32 @@ export function SellPage() {
         setAdultNotice(`${p.name} es para mayores de 18. Pedí documento si hace falta.`);
       focusSearch();
     },
-    [focusSearch],
+    [focusSearch, settings.pricing.weighedRoundingCents],
+  );
+
+  /** Quitar un ítem: con el interruptor prendido, se elige el motivo. */
+  const removeItem = useCallback(
+    (lineId: string) => {
+      if (settings.features.removeReason) {
+        setDialog({ kind: "remove", lineId });
+        return;
+      }
+      sale.setCart(removeLine(sale.get().cart, lineId), null);
+      setWarnings((w) => w.filter((x) => x.lineId !== lineId));
+    },
+    [settings.features.removeReason],
   );
 
   const dialogRef = useRef<Dialog>(null);
   dialogRef.current = dialog;
   const onCode = useCallback(
     async (code: string) => {
+      // Consultar precio toma el escaneo sin tocar la venta.
+      if (dialogRef.current?.kind === "price-check") {
+        beep("ok");
+        setPriceCode({ value: code, at: Date.now() });
+        return;
+      }
       // Con el cobro u otra ventana abierta, un escaneo no hace nada.
       if (dialogRef.current) {
         beep("error");
@@ -334,6 +368,12 @@ export function SellPage() {
         });
         if (output !== "none") {
           const t = ticketFromSale(s, me.business, settings.tickets.footer, customer?.name);
+          // "Deuda en el ticket": el saldo total del cliente después de la compra fiada.
+          const fiadoNow = payments
+            .filter((p) => p.method === "account")
+            .reduce((a, p) => a + p.amountCents, 0);
+          if (settings.tickets.showCustomerBalance && fiadoNow && customer)
+            t.customerBalanceCents = customer.balance + fiadoNow;
           if (output === "print")
             void printTicket(t, settings.tickets.width, settings.tickets.copies);
           else void shareTicket(t, settings.tickets.width);
@@ -401,12 +441,24 @@ export function SellPage() {
         e.stopPropagation();
       };
       if (/^F\d{1,2}$/.test(k)) stop();
+      // Doble Enter con el buscador vacío cobra (como F12). El Enter con que termina un
+      // escaneo no cuenta: la pistola ya lo tomó (defaultPrevented).
+      if (k === "Enter" && !searching && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+        const now = Date.now();
+        if (e.defaultPrevented) lastEmptyEnter.current = 0;
+        else if (now - lastEmptyEnter.current < 700) {
+          lastEmptyEnter.current = 0;
+          stop();
+          return openPay();
+        } else lastEmptyEnter.current = now;
+      } else if (k !== "Enter") lastEmptyEnter.current = 0;
       if (k === "F1") return setDialog({ kind: "help" });
       if (k === "F2") return focusSearch();
       if (k === "F3") return setDialog({ kind: "misc" });
       if (k === "F4") return s.cart.lines.length && setDialog({ kind: "discount" });
       if (k === "F5") return setDialog({ kind: "customer" });
       if (k === "F6") return setDialog({ kind: "held" });
+      if (k === "F7") return setDialog({ kind: "price-check" });
       if (k === "F9") return reg.shift && setDialog({ kind: "cash" });
       if (k === "F10") return void openDrawer();
       if (k === "F12" || (k === "Enter" && (e.ctrlKey || e.metaKey))) {
@@ -455,7 +507,7 @@ export function SellPage() {
       }
       if (k === "Delete" && s.selected) {
         stop();
-        return sale.setCart(removeLine(s.cart, s.selected), null);
+        return removeItem(s.selected);
       }
     };
     window.addEventListener("keydown", h, true);
@@ -470,6 +522,7 @@ export function SellPage() {
     focusSearch,
     openPay,
     openDrawer,
+    removeItem,
     reg.shift,
   ]);
 
@@ -569,6 +622,55 @@ export function SellPage() {
           }}
         />
       )}
+      {dialog?.kind === "price-check" && (
+        <PriceCheckDialog
+          code={priceCode}
+          version={version}
+          onClose={() => {
+            setDialog(null);
+            setPriceCode(null);
+            focusSearch();
+          }}
+        />
+      )}
+      {dialog?.kind === "price" && (
+        <PriceAtCheckoutDialog
+          product={dialog.product}
+          onClose={() => setDialog(null)}
+          onAdd={(cents) => {
+            setDialog(null);
+            void addToSale(dialog.product, dialog.qty, cents);
+          }}
+        />
+      )}
+      {dialog?.kind === "remove" &&
+        (() => {
+          const line = cart.lines.find((l) => l.id === dialog.lineId);
+          if (!line) return null;
+          return (
+            <RemoveReasonDialog
+              description={line.description}
+              onClose={() => {
+                setDialog(null);
+                focusSearch();
+              }}
+              onPick={(reason) => {
+                if (me && reg.registerId)
+                  void lineRemovedLocal(me.member.id, reg.registerId, reg.shift?.id ?? null, {
+                    productId: line.productId,
+                    description: line.description,
+                    qty: line.qty,
+                    totalCents: lineAmount(line),
+                    reason,
+                  });
+                sale.setCart(removeLine(sale.get().cart, line.id), null);
+                setWarnings((w) => w.filter((x) => x.lineId !== line.id));
+                setDialog(null);
+                focusSearch();
+              }}
+            />
+          );
+        })()}
       {dialog?.kind === "weight" && (
         <WeightDialog
           product={dialog.product}
@@ -672,7 +774,7 @@ export function SellPage() {
           lines={cart.lines}
           warnings={warnings}
           onQty={(id, dir) => sale.setCart(bumpQty(cart, id, dir))}
-          onRemove={(id) => sale.setCart(removeLine(cart, id), null)}
+          onRemove={removeItem}
         />
         <div className="px-4 pt-3.5 pb-1.5 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
           Sin código
@@ -695,6 +797,14 @@ export function SellPage() {
             onClick={() => setDialog({ kind: "misc" })}
           >
             Varios
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            className="flex-1"
+            onClick={() => setDialog({ kind: "price-check" })}
+          >
+            Precio
           </Button>
           <Button
             variant="secondary"
@@ -748,10 +858,7 @@ export function SellPage() {
             onSelect={(id) => sale.set({ selected: id })}
             warnings={warnings}
             onDismissWarning={(id) => setWarnings((w) => w.filter((x) => x.lineId !== id))}
-            onRemove={(id) => {
-              sale.setCart(removeLine(cart, id), null);
-              setWarnings((w) => w.filter((x) => x.lineId !== id));
-            }}
+            onRemove={removeItem}
           />
           {notices}
           {quick.length > 0 && (
@@ -868,6 +975,13 @@ export function SellPage() {
             Cajón
           </Button>
         </div>
+        <Button
+          variant="secondary"
+          className="h-11 text-[13px]"
+          onClick={() => setDialog({ kind: "price-check" })}
+        >
+          Consultar precio · F7
+        </Button>
         <div className="flex justify-between gap-2 text-xs text-texto-suave">
           <button
             type="button"

@@ -1,0 +1,1 @@
+ALTER TABLE "products" ADD COLUMN "price_at_checkout" boolean DEFAULT false NOT NULL;

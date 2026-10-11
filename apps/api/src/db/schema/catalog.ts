@@ -64,6 +64,8 @@ export const products = pgTable(
     commissionBp: integer(),
     photoUrl: text(),
     quickButton: boolean().notNull().default(false),
+    /** "Precio al cobrar": al agregarlo en Vender se tipea el importe. */
+    priceAtCheckout: boolean().notNull().default(false),
     /** "Completar ficha": alta rápida sin costo ni proveedor. */
     needsReview: boolean().notNull().default(false),
     /** "Revisar precio": cambió el costo en una recepción. */

@@ -4,6 +4,8 @@ import { type AlertMatrix, DEFAULT_ALERTS } from "./alerts";
 export type Features = {
   /** "PIN en el mostrador": apagado, todos entran con contraseña y lo que pedía PIN va con aviso. */
   pin: boolean;
+  /** Al quitar un ítem de la venta se elige un motivo (queda en Actividad y en el reporte de caja). */
+  removeReason: boolean;
   promotions: boolean;
   lots: boolean;
   counts: boolean;
@@ -12,6 +14,7 @@ export type Features = {
 
 export const DEFAULT_FEATURES: Features = {
   pin: false,
+  removeReason: false,
   promotions: false,
   lots: false,
   counts: false,
@@ -28,6 +31,8 @@ export type PricingSettings = {
   discountCapBp: number;
   sellWithoutStock: "warn" | "pin";
   reserveDays: number;
+  /** Redondeo del subtotal de cada pesable: 0 (apagado), 1000, 5000 o 10000. */
+  weighedRoundingCents: number;
 };
 
 export const DEFAULT_PRICING: PricingSettings = {
@@ -37,6 +42,7 @@ export const DEFAULT_PRICING: PricingSettings = {
   discountCapBp: 1000,
   sellWithoutStock: "warn",
   reserveDays: 2,
+  weighedRoundingCents: 0,
 };
 
 export type PaymentMethodSettings = {
@@ -80,6 +86,8 @@ export type TicketSettings = {
   footer: string;
   autoPrint: boolean;
   copies: number;
+  /** El ticket de una venta fiada muestra el saldo total del cliente. */
+  showCustomerBalance: boolean;
 };
 
 export const DEFAULT_TICKETS: TicketSettings = {
@@ -89,6 +97,7 @@ export const DEFAULT_TICKETS: TicketSettings = {
   footer: "¡Gracias por tu compra!",
   autoPrint: false,
   copies: 1,
+  showCustomerBalance: false,
 };
 
 /** Ajustes > Cajas: conteo ciego y billetes y monedas que se cuentan (en pesos). */
@@ -123,6 +132,15 @@ export const DEFAULT_SETTINGS: SettingsMap = {
 };
 
 /** Recargo de un medio sobre un monto: crédito +10 % sobre $ 8.550 → $ 855. */
+/** Motivos al quitar un ítem de la venta (Ajustes > Funciones). */
+export const REMOVE_REASONS = {
+  regret: "Se arrepintió",
+  scan_error: "Error de escaneo",
+  no_money: "Sin plata",
+  other: "Otro",
+} as const;
+export type RemoveReason = keyof typeof REMOVE_REASONS;
+
 export function surchargeFor(amountCents: number, bp: number): number {
   return Math.round((amountCents * bp) / 10000);
 }

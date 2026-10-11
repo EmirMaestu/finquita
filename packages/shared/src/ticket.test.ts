@@ -94,4 +94,18 @@ describe("ticket", () => {
     expect(lines.every((l) => l.length <= 48)).toBe(true);
     expect(lines).toContain(`TOTAL${" ".repeat(48 - 5 - 8)}$ 18.550`);
   });
+
+  it("venta fiada con deuda en el ticket: muestra el saldo del cliente", () => {
+    const lines = ticketLines({
+      ...example,
+      customer: "Rosa Giménez",
+      payments: [{ method: "account", amountCents: 1855000 }],
+      changeCents: 0,
+      customerBalanceCents: 3695000,
+    });
+    expect(lines.find((l) => l.startsWith("Saldo de tu cuenta"))).toMatch(
+      /^Saldo de tu cuenta +\$ 36\.950$/,
+    );
+    expect(ticketLines(example).some((l) => l.startsWith("Saldo"))).toBe(false);
+  });
 });

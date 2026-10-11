@@ -1,4 +1,4 @@
-import { newId, type ShiftSummary, summarizeShift } from "@mostrador/shared";
+import { newId, type RemoveReason, type ShiftSummary, summarizeShift } from "@mostrador/shared";
 import { api, OfflineError } from "../data/api";
 import { localDb } from "../data/db";
 import type { LocalCashMove, LocalShift } from "../data/types";
@@ -138,6 +138,29 @@ export async function drawerOpenLocal(
     authorizedBy: auth?.memberId ?? null,
     deviceAt: new Date().toISOString(),
     payload: { id: newId(), registerId, shiftId },
+  });
+  void syncEngine().kick();
+}
+
+/** Ítem quitado de la venta con su motivo: va a Actividad y al reporte de caja. */
+export async function lineRemovedLocal(
+  memberId: string,
+  registerId: string,
+  shiftId: string | null,
+  l: {
+    productId: string | null;
+    description: string;
+    qty: number;
+    totalCents: number;
+    reason: RemoveReason;
+  },
+) {
+  await syncClient().enqueue({
+    opId: newId(),
+    type: "sale.line_removed",
+    memberId,
+    deviceAt: new Date().toISOString(),
+    payload: { id: newId(), registerId, shiftId, ...l },
   });
   void syncEngine().kick();
 }

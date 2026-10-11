@@ -48,6 +48,7 @@ describe("ajustes", () => {
     expect((await carlos.put("/api/settings/features", { promotions: true })).body).toEqual({
       // Estos tests corren con el PIN prendido (las acciones con PIN).
       pin: true,
+      removeReason: false,
       promotions: true,
       lots: false,
       counts: false,

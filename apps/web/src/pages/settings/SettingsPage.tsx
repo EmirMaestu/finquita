@@ -745,6 +745,17 @@ function PricingSection({ s }: { s: SettingsMap }) {
           <option value="warn">Con aviso</option>
           {(s.features.pin || p.sellWithoutStock === "pin") && <option value="pin">Con PIN</option>}
         </SelectField>
+        <SelectField
+          label="Redondeo de pesables"
+          value={String(p.weighedRoundingCents)}
+          onChange={(e) => save.mutate({ weighedRoundingCents: Number(e.target.value) })}
+          hint="El subtotal de cada pesable en Vender: $ 3.375 a $ 50 da $ 3.400."
+        >
+          <option value="0">Sin redondeo</option>
+          <option value="1000">A $ 10</option>
+          <option value="5000">A $ 50</option>
+          <option value="10000">A $ 100</option>
+        </SelectField>
         <TextField
           label="Días de reserva del pedido sugerido"
           inputMode="numeric"
@@ -974,6 +985,12 @@ function TicketsSection({ s }: { s: SettingsMap }) {
         label="Imprimir solo al cobrar"
         checked={t.autoPrint}
         onChange={(v) => save.mutate({ autoPrint: v })}
+      />
+      <Toggle
+        label="Deuda en el ticket"
+        hint="El ticket de una venta fiada muestra el saldo total del cliente."
+        checked={t.showCustomerBalance}
+        onChange={(v) => save.mutate({ showCustomerBalance: v })}
       />
       <TextField label="Encabezado" value={header} onChange={(e) => setHeader(e.target.value)} />
       <TextField
@@ -1256,6 +1273,12 @@ function FeaturesSection({ s }: { s: SettingsMap }) {
         }
         checked={f.pin}
         onChange={(v) => save.mutate({ pin: v })}
+      />
+      <Toggle
+        label="Motivo al quitar un ítem"
+        hint="Al quitar una línea de la venta se elige por qué: se arrepintió, error de escaneo, sin plata u otro. Queda en Actividad y en el reporte de caja."
+        checked={f.removeReason}
+        onChange={(v) => save.mutate({ removeReason: v })}
       />
       <Toggle
         label="Promociones"

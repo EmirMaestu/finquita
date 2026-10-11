@@ -27,6 +27,8 @@ export type ProductItem = {
   ageRestricted: boolean;
   tracksExpiry: boolean;
   quickButton: boolean;
+  /** Al agregarlo en Vender se tipea el importe. */
+  priceAtCheckout?: boolean;
   needsReview: boolean;
   priceReview: boolean;
   active: boolean;

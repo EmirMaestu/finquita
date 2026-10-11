@@ -116,6 +116,19 @@ export const saleVoid = z.object({
   shiftId: uuid.nullable().optional(),
 });
 
+/** Ítem quitado de la venta en curso, con su motivo (Ajustes > Funciones). No mueve stock ni caja. */
+export const lineRemoved = z.object({
+  id: uuid,
+  registerId: uuid,
+  shiftId: uuid.nullable().optional(),
+  productId: uuid.nullable(),
+  description: z.string().min(1).max(200),
+  qty,
+  totalCents: cents,
+  reason: z.enum(["regret", "scan_error", "no_money", "other"]),
+  note: z.string().max(200).nullable().optional(),
+});
+
 export const saleReturn = z.object({
   id: uuid,
   saleId: uuid,
@@ -229,6 +242,8 @@ export const productFields = z
     ageRestricted: z.boolean(),
     tracksExpiry: z.boolean(),
     quickButton: z.boolean(),
+    /** Al agregarlo en Vender pide el importe (como F3 Varios, pero con el producto). */
+    priceAtCheckout: z.boolean(),
     active: z.boolean(),
     needsReview: z.boolean(),
     purchaseUnitName: z.string().max(30).nullable(),
@@ -330,6 +345,7 @@ export const OP_PAYLOADS = {
   "sale.create": saleCreate,
   "sale.void": saleVoid,
   "sale.return": saleReturn,
+  "sale.line_removed": lineRemoved,
   "cash.shift_open": shiftOpen,
   "cash.movement": cashMovement,
   "cash.shift_close": shiftClose,

@@ -6,8 +6,11 @@ import {
   cartTotals,
   discountFor,
   emptyCart,
+  lineAmount,
+  lineRounding,
   overDiscountCap,
   removeLine,
+  roundToStep,
   saleNumberLabel,
   setQty,
 } from "./cart";
@@ -87,5 +90,45 @@ describe("carrito", () => {
     expect(overDiscountCap(1855000, 278250, 1000)).toBe(true);
     expect(overDiscountCap(1855000, 185500, 1000)).toBe(false);
     expect(saleNumberLabel(4187)).toBe("Venta 004187");
+  });
+});
+
+describe("redondeo de pesables", () => {
+  it("$ 3.375 con múltiplo de $ 50 da $ 3.400", () => {
+    expect(roundToStep(337500, 5000)).toBe(340000);
+    expect(roundToStep(337400, 5000)).toBe(335000);
+    expect(roundToStep(337500, 1000)).toBe(338000);
+    expect(roundToStep(337500, 10000)).toBe(340000);
+    expect(roundToStep(337500, 0)).toBe(337500);
+  });
+
+  it("redondea el subtotal de la línea pesable y se recalcula al cambiar el peso", () => {
+    // Queso a $ 13.500 el kilo: 250 g son $ 3.375 → $ 3.400.
+    const queso = { ...jamon, id: "queso", name: "Queso", priceCents: 1350000 };
+    const r = addProduct(emptyCart(), queso, 0.25, { weighedRoundingCents: 5000 });
+    const line = r.cart.lines[0];
+    expect(line && lineAmount(line)).toBe(340000);
+    expect(line && lineRounding(line)).toBe(2500);
+    expect(cartTotals(r.cart).totalCents).toBe(340000);
+    // 300 g: $ 4.050 → $ 4.050 (ya es múltiplo).
+    const more = setQty(r.cart, r.lineId, 0.3);
+    expect(cartTotals(more).totalCents).toBe(405000);
+  });
+
+  it("apagado, o en productos por unidad, no redondea", () => {
+    const off = addProduct(emptyCart(), { ...jamon, priceCents: 1350000 }, 0.25);
+    expect(cartTotals(off.cart).totalCents).toBe(337500);
+    const unit = addProduct(emptyCart(), { ...coca, priceCents: 337500 }, 1, {
+      weighedRoundingCents: 5000,
+    });
+    expect(cartTotals(unit.cart).totalCents).toBe(337500);
+  });
+
+  it("precio al cobrar: la línea lleva el importe tipeado", () => {
+    const r = addProduct(emptyCart(), coca, 1, { priceCents: 250000 });
+    expect(r.cart.lines[0]?.unitPriceCents).toBe(250000);
+    // Otro con otro precio va en otra línea.
+    const r2 = addProduct(r.cart, coca, 1, { priceCents: 300000 });
+    expect(r2.cart.lines).toHaveLength(2);
   });
 });

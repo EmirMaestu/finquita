@@ -47,6 +47,7 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
   const [fixedPrice, setFixedPrice] = useState(product?.fixedPrice ?? false);
   const [adult, setAdult] = useState(product?.ageRestricted ?? false);
   const [quick, setQuick] = useState(product?.quickButton ?? false);
+  const [askPrice, setAskPrice] = useState(product?.priceAtCheckout ?? false);
   const [error, setError] = useState<string | null>(null);
 
   const priceCents = parseMoney(price);
@@ -67,6 +68,7 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
         fixedPrice,
         ageRestricted: adult,
         quickButton: quick,
+        priceAtCheckout: askPrice,
       };
       if (seeCosts) changes.costCents = costCents;
       const barcodes = codes
@@ -244,6 +246,12 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
             hint="Para lo que no tiene código: pan, fiambres, verdura."
             checked={quick}
             onChange={setQuick}
+          />
+          <Toggle
+            label="Precio al cobrar"
+            hint="Al agregarlo en Vender se tipea el importe (como Varios, pero descuenta stock)."
+            checked={askPrice}
+            onChange={setAskPrice}
           />
         </div>
         {error && (
