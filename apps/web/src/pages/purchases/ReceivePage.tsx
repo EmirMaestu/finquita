@@ -31,6 +31,13 @@ import { Sheet } from "../../ui/Sheet";
 import { ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
 import { PurchasesTabs } from "./PurchasesTabs";
+import {
+  NewFromScan,
+  ScanFromPhoto,
+  type ScanLine,
+  type ScanResult,
+  useScanAvailable,
+} from "./ScanFromPhoto";
 
 type Expected = {
   id: string;
@@ -322,6 +329,13 @@ function Receiving({
   const [active, setActive] = useState<string | null>(null);
   const [extras, setExtras] = useState<Record<string, { damaged: boolean; lot: boolean }>>({});
   const [photoId, setPhotoId] = useState<string | null>(null);
+  // Factura por foto: proveedor y número leídos, y lo que no se relacionó (para dar de alta).
+  const scanAvailable = useScanAvailable();
+  const [scanned, setScanned] = useState<{
+    supplierId: string | null;
+    invoiceNumber: string | null;
+  } | null>(null);
+  const [newItems, setNewItems] = useState<ScanLine[]>([]);
   const [summary, setSummary] = useState(false);
   const [search, setSearch] = useState("");
   const qtyRef = useRef<HTMLInputElement>(null);
@@ -381,6 +395,51 @@ function Receiving({
     activate(key);
   };
 
+  /** Una línea de la factura leída: cantidad y costo cargados, para revisar antes de confirmar. */
+  const addScanned = async (productId: string, qty: number, costCents: number | null) => {
+    const p = await localDb().products.get(productId);
+    if (!p) return;
+    const patch = {
+      received: String(qty).replace(".", ","),
+      ...(costs && costCents != null ? { cost: centsText(costCents) } : {}),
+    };
+    setLines((ls) => {
+      const existing = ls.find((l) => l.productId === productId);
+      if (existing) return ls.map((l) => (l === existing ? { ...l, ...patch } : l));
+      return [
+        ...ls,
+        {
+          key: `x-${productId}`,
+          productId,
+          orderLineId: null,
+          name: p.name,
+          unit: p.saleUnit === "unit" ? "unit" : "kg",
+          ordered: null,
+          tracksExpiry: !!p.tracksExpiry,
+          priceCents: p.priceCents,
+          previousCostCents: p.costCents ?? null,
+          marginBp: null,
+          damaged: "",
+          lotCode: "",
+          expiresOn: "",
+          newPriceCents: null,
+          later: false,
+          cost: costs ? centsText(costCents ?? p.costCents ?? null) : "",
+          received: patch.received,
+        },
+      ];
+    });
+  };
+  const onScanned = async (r: ScanResult, fileId: string) => {
+    setPhotoId(fileId);
+    setScanned({ supplierId: r.supplierId, invoiceNumber: r.invoiceNumber });
+    for (const l of r.lines) if (l.productId) await addScanned(l.productId, l.qty, l.unitCostCents);
+    setNewItems(r.lines.filter((l) => !l.productId));
+    toast({
+      text: `Leímos ${r.lines.length} renglones${r.supplierName ? ` de ${r.supplierName}` : ""}. Revisá antes de confirmar.`,
+    });
+  };
+
   useEffect(() => {
     return scanRouter.claim(async (code) => {
       const key = codes.get(code);
@@ -437,8 +496,9 @@ function Receiving({
         memberId: me.member.id,
         kind,
         orderId: order?.id ?? null,
-        supplierId: supplierId ?? order?.supplier.id ?? null,
+        supplierId: supplierId ?? order?.supplier.id ?? scanned?.supplierId ?? null,
         photoId,
+        invoiceNumber: scanned?.invoiceNumber ?? null,
         lines: touched
           .filter((l) => num(l.received) > 0)
           .map((l) => ({
@@ -694,7 +754,15 @@ function Receiving({
           ))}
         </ul>
       )}
+      <NewFromScan
+        items={newItems}
+        onCreated={(item, p) => {
+          setNewItems((xs) => xs.filter((x) => x !== item));
+          void addScanned(p.id, item.qty, item.unitCostCents);
+        }}
+      />
       <div className="flex flex-wrap items-center gap-2">
+        {scanAvailable && <ScanFromPhoto onResult={(r, id) => void onScanned(r, id)} />}
         <input
           ref={fileRef}
           type="file"

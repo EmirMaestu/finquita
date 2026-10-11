@@ -240,3 +240,20 @@ export const shortages = pgTable("shortages", {
   resolvedAt: ts("resolved_at"),
   createdAt: createdAt(),
 });
+
+export type InvoiceScanStatus = "pending" | "done" | "error";
+
+/**
+ * Factura o remito por foto: el worker lo lee con un modelo de visión y deja la propuesta
+ * (proveedor, líneas y total) para revisar. Nunca confirma nada solo.
+ */
+export const invoiceScans = pgTable("invoice_scans", {
+  id: id(),
+  fileId: uuid().notNull(),
+  status: text().$type<InvoiceScanStatus>().notNull().default("pending"),
+  result: jsonb().$type<Record<string, unknown>>(),
+  error: text(),
+  memberId: uuid(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});

@@ -39,7 +39,16 @@ import { stockRoutes } from "./routes/stock";
 import { supplierRoutes } from "./routes/suppliers";
 import { syncRoutes } from "./routes/sync";
 
-export type AppDeps = { db: Db; auth?: AuthConfig; events?: EventHub; off?: Partial<OffConfig> };
+/** Cola de trabajos (pg-boss): la API encola, el worker hace. */
+export type JobQueue = { send(queue: string, data: Record<string, unknown>): Promise<unknown> };
+
+export type AppDeps = {
+  db: Db;
+  auth?: AuthConfig;
+  events?: EventHub;
+  off?: Partial<OffConfig>;
+  jobs?: JobQueue;
+};
 
 export type AppEnv = {
   Variables: {
@@ -51,6 +60,7 @@ export type AppEnv = {
     authz: Authorization;
     events: EventHub;
     off: OffClient;
+    jobs: JobQueue | null;
   };
 };
 
@@ -67,6 +77,7 @@ export function createApp(deps: AppDeps) {
     c.set("auth", auth);
     c.set("events", events);
     c.set("off", off);
+    c.set("jobs", deps.jobs ?? null);
     const start = performance.now();
     await next();
     c.header("x-request-id", requestId);
