@@ -2,7 +2,7 @@ import { ChevronRight, LogOut, Users } from "lucide-react";
 import { Link } from "react-router";
 import { lockScreen } from "../app/lock";
 import { BOTTOM_BAR, MODULES } from "../app/modules";
-import { useSignOut } from "../app/session";
+import { usePinEnabled, useSignOut } from "../app/session";
 import { isVisible, useShell } from "../app/shell";
 import { credentials } from "../data/api";
 
@@ -11,7 +11,9 @@ export function MorePage() {
   const shell = useShell();
   const items = MODULES.filter((m) => !BOTTOM_BAR.includes(m.id) && isVisible(shell, m.id));
   const signOut = useSignOut();
-  const hasDevice = Boolean(credentials.get().deviceToken);
+  const pinOn = usePinEnabled();
+  // Con el PIN apagado se cambia de usuario con contraseña en cualquier dispositivo.
+  const hasDevice = Boolean(credentials.get().deviceToken) || !pinOn;
   return (
     <ul className="m-0 flex list-none flex-col p-4">
       {items.map((m) => (

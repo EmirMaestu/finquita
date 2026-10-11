@@ -1,16 +1,19 @@
 import type { Permission } from "@mostrador/shared";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
-import { credentials } from "../data/api";
+import { api, credentials } from "../data/api";
 import { localDb, PULL_TABLES } from "../data/db";
 import { isSaleInProgress } from "../lib/saleActivity";
 import { LockScreen } from "../pages/auth/LockScreen";
 import { LoginPage } from "../pages/auth/LoginPage";
+import { SetPinPrompt } from "../pages/auth/SetPinPrompt";
+import { SwitchUser } from "../pages/auth/SwitchUser";
 import { SetupBusinessPage } from "../pages/home/Setup";
 import { primeSaleNumbers } from "../sell/complete";
 import { syncEngine } from "../sync";
 import { SkeletonList } from "../ui/States";
 import { LiveShell } from "./LiveShell";
-import { lockScreen, useLockScreen } from "./lock";
+import { lockScreen, useLockState } from "./lock";
 import type { ModuleId } from "./modules";
 import { type Me, SessionProvider, useSessionQuery } from "./session";
 
@@ -29,9 +32,40 @@ export function modulesFor(me: Me): ModuleId[] {
   return mods;
 }
 
-/** Si no hay sesión: PIN en un dispositivo habilitado o email y contraseña. */
+const LOGIN_OPTIONS = "mostrador.loginOptions";
+
+/** Si el ingreso con PIN está prendido (se recuerda para abrir sin conexión). */
+function usePinLogin(): boolean {
+  const q = useQuery({
+    queryKey: ["login-options"],
+    queryFn: async () => {
+      try {
+        const o = await api<{ pin: boolean }>("/api/login/options");
+        try {
+          localStorage.setItem(LOGIN_OPTIONS, JSON.stringify(o));
+        } catch {}
+        return o;
+      } catch {
+        try {
+          return JSON.parse(localStorage.getItem(LOGIN_OPTIONS) ?? "") as { pin: boolean };
+        } catch {
+          return { pin: false };
+        }
+      }
+    },
+    retry: false,
+    staleTime: 60_000,
+  });
+  return q.data?.pin ?? false;
+}
+
+/**
+ * Si no hay sesión: usuario (o email) y contraseña. Con el PIN prendido, en un dispositivo
+ * habilitado se entra con PIN.
+ */
 export function SessionGate({ children }: { children: ReactNode }) {
   const session = useSessionQuery();
+  const pinLogin = usePinLogin();
   const [screen, setScreen] = useState<"pin" | "password" | null>(null);
   if (session.status === "loading") {
     return (
@@ -41,11 +75,12 @@ export function SessionGate({ children }: { children: ReactNode }) {
     );
   }
   if (session.status === "anonymous") {
-    const usePin = screen === "pin" || (screen === null && session.hasDevice);
+    const pinHere = pinLogin && session.hasDevice;
+    const usePin = pinHere && (screen === "pin" || screen === null);
     return usePin ? (
       <LockScreen onPassword={() => setScreen("password")} />
     ) : (
-      <LoginPage onLockScreen={session.hasDevice ? () => setScreen("pin") : undefined} />
+      <LoginPage onLockScreen={pinHere ? () => setScreen("pin") : undefined} />
     );
   }
   const { me } = session;
@@ -54,7 +89,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
   return (
     <SessionProvider me={me}>
       <SyncOnLogin me={me} />
-      <IdleLock />
+      <IdleLock me={me} />
+      {me.needsPin && <SetPinPrompt memberId={me.member.id} name={me.member.name} />}
       <LiveShell
         base={{
           businessName: me.business?.name ?? "Mostrador",
@@ -71,17 +107,21 @@ export function SessionGate({ children }: { children: ReactNode }) {
 const IDLE_MS = 5 * 60_000;
 
 /**
- * En un dispositivo habilitado, la sesión con PIN se bloquea sola tras unos minutos sin uso
- * (nunca en el medio de una venta).
+ * En un dispositivo habilitado, la sesión se bloquea sola tras unos minutos sin uso (nunca en
+ * el medio de una venta). Con el PIN prendido se vuelve con PIN; apagado, con la contraseña
+ * de quien estaba. "Cambiar de usuario" abre la misma pantalla.
  */
-function IdleLock() {
-  const locked = useLockScreen();
+function IdleLock({ me }: { me: Me }) {
+  const lock = useLockState();
+  const pin = me.pinEnabled ?? false;
   useEffect(() => {
-    if (!credentials.get().pinToken) return;
-    let timer = setTimeout(() => !isSaleInProgress() && lockScreen.open(), IDLE_MS);
+    const { pinToken, deviceToken } = credentials.get();
+    if (pin ? !pinToken : !deviceToken) return;
+    const fire = () => !isSaleInProgress() && lockScreen.open("idle");
+    let timer = setTimeout(fire, IDLE_MS);
     const reset = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => !isSaleInProgress() && lockScreen.open(), IDLE_MS);
+      timer = setTimeout(fire, IDLE_MS);
     };
     const events = ["keydown", "pointerdown", "touchstart"] as const;
     for (const e of events) window.addEventListener(e, reset);
@@ -89,8 +129,16 @@ function IdleLock() {
       clearTimeout(timer);
       for (const e of events) window.removeEventListener(e, reset);
     };
-  }, []);
-  return locked ? <LockScreen onCancel={() => lockScreen.close()} /> : null;
+  }, [pin]);
+  if (!lock) return null;
+  if (pin) return <LockScreen onCancel={() => lockScreen.close()} />;
+  return (
+    <SwitchUser
+      current={lock === "idle" ? { id: me.member.id, name: me.member.name } : null}
+      onDone={() => lockScreen.close()}
+      onCancel={lock === "switch" ? () => lockScreen.close() : undefined}
+    />
+  );
 }
 
 /**

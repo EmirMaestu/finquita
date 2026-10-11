@@ -82,6 +82,7 @@ const ENTITIES: Record<string, EntityDef> = {
       role: r.role,
       active: r.active,
       hasPin: Boolean(r.pinHash),
+      hasPassword: Boolean(r.authUserId),
     }),
   },
   shifts: {

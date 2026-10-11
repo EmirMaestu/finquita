@@ -4,7 +4,10 @@ import { ApiError, api, OfflineError } from "../../data/api";
 import { Button } from "../../ui/Button";
 import { TextField } from "../../ui/Field";
 
-/** Ingreso de dueño y encargado con email y contraseña. La primera vez, el dueño crea su cuenta. */
+/**
+ * Ingreso con usuario (o email) y contraseña: con el PIN apagado, así entran todos.
+ * La primera vez, el dueño crea su cuenta con su email.
+ */
 export function LoginPage({ onLockScreen }: { onLockScreen?: () => void }) {
   const qc = useQueryClient();
   const [mode, setMode] = useState<"in" | "up">("in");
@@ -20,13 +23,10 @@ export function LoginPage({ onLockScreen }: { onLockScreen?: () => void }) {
     setError(null);
     try {
       if (mode === "up") await api("/api/auth/sign-up/email", { body: { name, email, password } });
-      else await api("/api/auth/sign-in/email", { body: { email, password } });
+      else await api("/api/login", { body: { identifier: email.trim(), password } });
       await qc.invalidateQueries({ queryKey: ["me"] });
     } catch (err) {
-      if (err instanceof OfflineError)
-        setError("Sin conexión. Para entrar con email hace falta internet.");
-      else if (err instanceof ApiError && err.status === 401)
-        setError("El email o la contraseña no son correctos.");
+      if (err instanceof OfflineError) setError("Sin conexión. Para entrar hace falta internet.");
       else if (err instanceof ApiError) setError(err.message);
       else setError("No pudimos entrar. Probá de nuevo.");
     } finally {
@@ -59,9 +59,10 @@ export function LoginPage({ onLockScreen }: { onLockScreen?: () => void }) {
           />
         )}
         <TextField
-          label="Email"
-          type="email"
-          autoComplete="email"
+          label={mode === "up" ? "Email" : "Usuario o email"}
+          type={mode === "up" ? "email" : "text"}
+          autoComplete={mode === "up" ? "email" : "username"}
+          autoCapitalize="none"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
@@ -72,7 +73,7 @@ export function LoginPage({ onLockScreen }: { onLockScreen?: () => void }) {
           autoComplete={mode === "in" ? "current-password" : "new-password"}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          minLength={8}
+          minLength={mode === "up" ? 8 : undefined}
           required
           hint={mode === "up" ? "Al menos 8 caracteres." : undefined}
         />

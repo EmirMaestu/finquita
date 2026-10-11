@@ -13,7 +13,7 @@ import { ChevronLeft, Search } from "lucide-react";
 import { useState } from "react";
 import { NavLink, useNavigate, useParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
-import { useCan, useGrant, useMe } from "../../app/session";
+import { useCan, useGrant, useMe, useTakenAway } from "../../app/session";
 import { useViewport } from "../../app/useViewport";
 import { requestPin } from "../../auth/pinAuth";
 import { useRegister } from "../../cash/useRegister";
@@ -332,6 +332,7 @@ function SaleDetailView({ id, onBack }: { id: string; onBack?: () => void }) {
   const voidGrant = useGrant("void_sale");
   const canVoid = voidGrant !== "deny";
   const pinToVoid = voidGrant === "pin";
+  const takenAway = useTakenAway("void_sale");
   const { version } = useSyncStatus();
   const [dialog, setDialog] = useState<null | "return" | "void">(null);
   const q = useQuery({
@@ -444,6 +445,11 @@ function SaleDetailView({ id, onBack }: { id: string; onBack?: () => void }) {
               Anular
             </Button>
           </>
+        )}
+        {takenAway && s.status === "completed" && (
+          <Button variant="secondary" locked disabled>
+            Anular · Pedile a un encargado
+          </Button>
         )}
       </div>
       {dialog === "return" && <ReturnDialog sale={s} onClose={() => setDialog(null)} />}

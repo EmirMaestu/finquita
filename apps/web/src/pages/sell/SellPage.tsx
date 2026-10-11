@@ -20,6 +20,7 @@ import { NoPermissionFor } from "../../app/guards";
 import { useCan, useGrant, useMe } from "../../app/session";
 import { useViewport } from "../../app/useViewport";
 import { requestPin } from "../../auth/pinAuth";
+import { drawerOpenLocal } from "../../cash/local";
 import { useRegister } from "../../cash/useRegister";
 import { localStock } from "../../data/catalog";
 import { localBalance } from "../../data/customers";
@@ -110,7 +111,7 @@ function DiscountDialog({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="10% o 500"
-          hint={`${formatMoney(cents)} · tope sin PIN ${capBp / 100} %`}
+          hint={`${formatMoney(cents)} · tope ${capBp / 100} %`}
         />
         <Button type="submit" size="lg">
           Aplicar · Enter
@@ -351,7 +352,12 @@ export function SellPage() {
   const applyDiscount = useCallback(
     async (cents: number) => {
       const sub = cartTotals(sale.get().cart).subtotalCents;
-      if (overDiscountCap(sub, cents, settings.pricing.discountCapBp) && discountGrant === "pin") {
+      const over = overDiscountCap(sub, cents, settings.pricing.discountCapBp);
+      if (over && discountGrant === "deny") {
+        toast({ text: "Ese descuento pasa el tope: pedile a un encargado", tone: "error" });
+        return;
+      }
+      if (over && discountGrant === "pin") {
         const a = await requestPin(
           "discount_over_cap",
           `Descuento de ${formatMoney(cents)}, sobre el tope del ${settings.pricing.discountCapBp / 100} %. Pedido por ${me?.member.name}.`,
@@ -365,15 +371,22 @@ export function SellPage() {
   );
 
   const openDrawer = useCallback(async () => {
+    if (!me || !reg.registerId) return;
+    if (drawerGrant === "deny") {
+      toast({ text: "Pedile a un encargado que abra el cajón", tone: "error" });
+      return;
+    }
+    let a: Awaited<ReturnType<typeof requestPin>> = null;
     if (drawerGrant === "pin") {
-      const a = await requestPin(
+      a = await requestPin(
         "open_drawer",
-        `Abrir el cajón sin venta · pedido por ${me?.member.name}.`,
+        `Abrir el cajón sin venta · pedido por ${me.member.name}.`,
       );
       if (!a) return;
     }
+    await drawerOpenLocal(me.member.id, reg.registerId, reg.shift?.id ?? null, a);
     toast({ text: "Cajón abierto (sin impresora, abrilo a mano)", tone: "info" });
-  }, [drawerGrant, me]);
+  }, [drawerGrant, me, reg.registerId, reg.shift]);
 
   // Atajos del mostrador. La app captura las teclas F aunque el navegador tenga las suyas.
   useEffect(() => {
@@ -849,7 +862,7 @@ export function SellPage() {
           <Button
             variant="secondary"
             className="h-11 flex-1 text-[13px]"
-            locked={drawerGrant === "pin"}
+            locked={drawerGrant === "pin" || drawerGrant === "deny"}
             onClick={() => void openDrawer()}
           >
             Cajón

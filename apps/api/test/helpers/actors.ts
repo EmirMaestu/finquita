@@ -11,6 +11,7 @@ export type MemberKey = "carlos" | "julian" | "lucia" | "tomas" | "nico";
 
 export const memberId = (key: MemberKey) => seedId(`member:${key}`);
 export const pinOf = (key: MemberKey) => TEAM.find((m) => m.key === key)?.pin ?? "";
+const userOf = (key: MemberKey) => TEAM.find((m) => m.key === key);
 
 /** Habilita la Mac del mostrador directo en la base (sin pasar por la cuenta del dueño). */
 export async function ensureMac(db: Db): Promise<string> {
@@ -59,6 +60,28 @@ export async function as(
   const r = await c.post("/api/pin/login", { memberId: memberId(key), pin: pinOf(key) });
   if (r.status !== 200) throw new Error(`No pudo entrar ${key}: ${JSON.stringify(r.body)}`);
   c.pinToken = r.body.token;
+  return c;
+}
+
+/**
+ * Con el PIN apagado: entra con usuario y contraseña en la Mac del mostrador (cookie de
+ * Better Auth, como el resto).
+ */
+export async function withPassword(
+  // biome-ignore lint/suspicious/noExplicitAny: cualquier app de Hono
+  app: Hono<any>,
+  db: Db,
+  key: MemberKey,
+): Promise<TestClient> {
+  await ensureMac(db);
+  const c = new TestClient(app);
+  c.deviceToken = MAC_TOKEN;
+  const m = userOf(key);
+  const r = await c.post("/api/login", {
+    identifier: m?.username ?? "",
+    password: m?.password ?? "",
+  });
+  if (r.status !== 200) throw new Error(`No pudo entrar ${key}: ${JSON.stringify(r.body)}`);
   return c;
 }
 

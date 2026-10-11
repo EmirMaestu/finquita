@@ -11,9 +11,10 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 /**
  * allow: puede · deny: no puede · pin: pide el PIN de un encargado o del dueño ·
+ * notice: con el PIN apagado, lo que pedía PIN se hace igual y queda en Actividad con aviso ·
  * approval: lo hace pero queda para aprobar · own: solo lo suyo (su turno).
  */
-export type Grant = "allow" | "deny" | "pin" | "approval" | "own";
+export type Grant = "allow" | "deny" | "pin" | "notice" | "approval" | "own";
 
 export type Permission =
   | "sell"
@@ -130,22 +131,39 @@ export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
 /** Ajustes por persona: el dueño prende, apaga o pide PIN. */
 export type Overrides = Partial<Record<Permission, "allow" | "deny" | "pin">>;
 
-export function effectiveGrant(role: Role, perm: Permission, overrides: Overrides = {}): Grant {
+/**
+ * Lo que puede hacer una persona. Con el PIN apagado (Ajustes > Funciones, por defecto),
+ * cada "pin" pasa a "notice": "Sí, con aviso" (spec-cambios C1).
+ */
+export function effectiveGrant(
+  role: Role,
+  perm: Permission,
+  overrides: Overrides = {},
+  pinEnabled = true,
+): Grant {
   if (role === "owner") return "allow";
   // Rentabilidad sigue al permiso de ver costos (el encargado la ve solo con ese permiso).
   if (perm === "reports_profitability") {
     if (role !== "manager") return "deny";
     return effectiveGrant(role, "view_costs", overrides) === "allow" ? "allow" : "deny";
   }
-  const o = overrides[perm];
-  if (o) return o;
-  return PERMISSIONS[perm].grants[role];
+  const g = overrides[perm] ?? PERMISSIONS[perm].grants[role];
+  return g === "pin" && !pinEnabled ? "notice" : g;
 }
 
-export function effectiveGrants(role: Role, overrides: Overrides = {}): Record<Permission, Grant> {
+export function effectiveGrants(
+  role: Role,
+  overrides: Overrides = {},
+  pinEnabled = true,
+): Record<Permission, Grant> {
   return Object.fromEntries(
-    ALL_PERMISSIONS.map((p) => [p, effectiveGrant(role, p, overrides)]),
+    ALL_PERMISSIONS.map((p) => [p, effectiveGrant(role, p, overrides, pinEnabled)]),
   ) as Record<Permission, Grant>;
+}
+
+/** Las acciones que por el rol piden PIN: el dueño se las puede quitar a la persona. */
+export function pinByRole(role: Role, perm: Permission): boolean {
+  return PERMISSIONS[perm].grants[role] === "pin";
 }
 
 /** "Lo puede hacer: Dueño o Encargado." (para el estado sin permiso). */

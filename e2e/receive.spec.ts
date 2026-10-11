@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { loginOwner, loginWithPin, scanWithGun } from "./helpers";
+import { loginAs, loginOwner, scanWithGun } from "./helpers";
 
 test("recepción del pedido 0042 en el iPhone: falta yogur y el dueño completa los costos", async ({
   browser,
@@ -18,7 +18,7 @@ test("recepción del pedido 0042 en el iPhone: falta yogur y el dueño completa 
 
   // Nico recibe en el iPhone.
   const nico = await browser.newPage({ viewport: { width: 393, height: 852 } });
-  await loginWithPin(nico, "Nico", "5678");
+  await loginAs(nico, "nico");
   await nico.goto("/compras/recepcion");
   await nico.getByRole("button", { name: /Pedido 0042 · Lácteos del Sur/ }).click();
   await expect(nico.getByRole("heading", { name: "Recibir pedido 0042" })).toBeVisible();

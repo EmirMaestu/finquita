@@ -2,6 +2,8 @@ import { type AlertMatrix, DEFAULT_ALERTS } from "./alerts";
 /** Ajustes con sus valores por defecto (modo simple). */
 
 export type Features = {
+  /** "PIN en el mostrador": apagado, todos entran con contraseña y lo que pedía PIN va con aviso. */
+  pin: boolean;
   promotions: boolean;
   lots: boolean;
   counts: boolean;
@@ -9,6 +11,7 @@ export type Features = {
 };
 
 export const DEFAULT_FEATURES: Features = {
+  pin: false,
   promotions: false,
   lots: false,
   counts: false,

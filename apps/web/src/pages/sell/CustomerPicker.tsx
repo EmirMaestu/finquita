@@ -58,8 +58,10 @@ export function CustomerPicker({
             placeholder="Opcional"
           />
           <p className="m-0 text-[13px] text-texto-suave">
-            Arranca sin límite de fiado: lo carga un encargado o el dueño. Mientras tanto, fiarle
-            pide PIN.
+            Arranca sin límite de fiado: lo carga un encargado o el dueño. Mientras tanto,
+            {me?.pinEnabled
+              ? " fiarle pide PIN."
+              : " se le puede fiar y le llega un aviso al dueño."}
           </p>
           <div className="flex gap-2">
             <Button variant="secondary" onClick={() => setCreating(false)} className="flex-1">

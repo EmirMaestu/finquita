@@ -124,6 +124,24 @@ export async function addCashMoveLocal(
   void syncEngine().kick();
 }
 
+/** Abrir el cajón sin venta: queda en Actividad (y con el PIN apagado, avisa al dueño). */
+export async function drawerOpenLocal(
+  memberId: string,
+  registerId: string,
+  shiftId: string | null,
+  auth?: { memberId: string; name: string } | null,
+) {
+  await syncClient().enqueue({
+    opId: newId(),
+    type: "cash.drawer_open",
+    memberId,
+    authorizedBy: auth?.memberId ?? null,
+    deviceAt: new Date().toISOString(),
+    payload: { id: newId(), registerId, shiftId },
+  });
+  void syncEngine().kick();
+}
+
 type ServerShift = {
   shift: {
     id: string;

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { loadOverrides } from "../auth/permissions";
 import type { Db } from "../db/client";
 import { members } from "../db/schema/index";
+import { pinEnabled } from "../lib/features";
 import { type OpContext, Rejection } from "./types";
 
 type Member = typeof members.$inferSelect;
@@ -10,6 +11,7 @@ type Member = typeof members.$inferSelect;
 /** Arma el contexto de una operación con la matriz de permisos de quien la hizo. */
 export class ContextBuilder {
   private cache = new Map<string, Promise<{ m: Member; o: Overrides } | null>>();
+  private pin: Promise<boolean> | null = null;
   constructor(private db: Db) {}
 
   private load(id: string) {
@@ -33,6 +35,8 @@ export class ContextBuilder {
     clockSkew?: boolean;
     offline?: boolean;
   }): Promise<OpContext> {
+    this.pin ??= pinEnabled(this.db);
+    const pin = await this.pin;
     const who = await this.load(a.memberId);
     if (!who?.m.active) throw new Rejection("La persona que hizo la operación no está activa");
     const auth = a.authorizedBy ? await this.load(a.authorizedBy) : null;
@@ -40,7 +44,7 @@ export class ContextBuilder {
     return {
       memberId: who.m.id,
       role: who.m.role,
-      grant: (perm) => effectiveGrant(who.m.role, perm, who.o),
+      grant: (perm) => effectiveGrant(who.m.role, perm, who.o, pin),
       authorizedBy: auth ? auth.m.id : null,
       canBeAuthorized: (perm) => (auth ? canAuthorize(auth.m.role, perm, auth.o) : false),
       deviceId: a.deviceId,

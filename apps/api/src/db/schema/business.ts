@@ -33,6 +33,8 @@ export const members = pgTable(
     nickname: text(),
     role: text().$type<Role>().notNull(),
     email: text(),
+    /** Usuario para entrar sin email (cajero y repositor con el PIN apagado). En minúsculas. */
+    username: text(),
     phone: text(),
     authUserId: text(),
     pinHash: text(),
@@ -44,6 +46,7 @@ export const members = pgTable(
   },
   (t) => [
     uniqueIndex("members_email_uq").on(t.email),
+    uniqueIndex("members_username_uq").on(t.username),
     uniqueIndex("members_auth_uq").on(t.authUserId),
   ],
 );

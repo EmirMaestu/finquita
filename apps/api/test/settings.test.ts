@@ -46,6 +46,8 @@ describe("ajustes", () => {
   it("funciones, caja y precios", async () => {
     const carlos = await as(app(), ref.t.db, "carlos");
     expect((await carlos.put("/api/settings/features", { promotions: true })).body).toEqual({
+      // Estos tests corren con el PIN prendido (las acciones con PIN).
+      pin: true,
       promotions: true,
       lots: false,
       counts: false,

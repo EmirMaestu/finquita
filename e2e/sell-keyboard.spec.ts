@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { apiFromPage, ensureShiftOpen, loginWithPin } from "./helpers";
+import { apiFromPage, ensureShiftOpen, loginAs } from "./helpers";
 
 test("vende 4 productos usando solo el teclado", async ({ page }) => {
-  await loginWithPin(page, "Tomás", "4567");
+  await loginAs(page, "tomas");
   await page.goto("/vender");
   await ensureShiftOpen(page);
   const search = page.getByLabel("Escaneá o buscá por nombre");

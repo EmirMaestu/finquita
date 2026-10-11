@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { loginWithPin, scanWithGun } from "./helpers";
+import { loginAs, scanWithGun } from "./helpers";
 
 test("conteo chico: Nico cuenta a ciegas y el encargado aprueba", async ({ browser }) => {
   // El encargado crea el conteo y se lo asigna a Nico.
   const julian = await browser.newPage();
-  await loginWithPin(julian, "Julián", "2345");
+  await loginAs(julian, "julian");
   await julian.goto("/productos/conteos");
   await julian.getByRole("button", { name: "Nuevo conteo" }).click();
   const form = julian.getByRole("dialog", { name: "Nuevo conteo" });
@@ -17,7 +17,7 @@ test("conteo chico: Nico cuenta a ciegas y el encargado aprueba", async ({ brows
 
   // Nico cuenta: escanea la yerba y tipea 2. No ve el stock del sistema.
   const nico = await browser.newPage();
-  await loginWithPin(nico, "Nico", "5678");
+  await loginAs(nico, "nico");
   await nico.goto(url);
   await expect(nico.getByRole("status", { name: "Avance" })).toHaveText("0 de 1");
   await expect(nico.getByText(/Sistema/)).toHaveCount(0);

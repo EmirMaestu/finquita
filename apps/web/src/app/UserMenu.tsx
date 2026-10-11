@@ -2,13 +2,14 @@ import { LogOut, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { credentials } from "../data/api";
 import { lockScreen } from "./lock";
-import { useSignOut } from "./session";
+import { usePinEnabled, useSignOut } from "./session";
 import { useShell } from "./shell";
 
 /** Avatar: cambio rápido de usuario (en dispositivos habilitados) y salir. */
 export function UserMenu() {
   const shell = useShell();
   const signOut = useSignOut();
+  const pinOn = usePinEnabled();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -19,7 +20,8 @@ export function UserMenu() {
     window.addEventListener("mousedown", h);
     return () => window.removeEventListener("mousedown", h);
   }, [open]);
-  const hasDevice = Boolean(credentials.get().deviceToken);
+  // Con el PIN apagado se cambia de usuario con contraseña en cualquier dispositivo.
+  const hasDevice = Boolean(credentials.get().deviceToken) || !pinOn;
   return (
     <div ref={ref} className="relative">
       <button

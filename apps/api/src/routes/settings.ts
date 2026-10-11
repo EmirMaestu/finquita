@@ -6,6 +6,7 @@ import {
   newId,
   PERMISSIONS,
   type Permission,
+  pinByRole,
   type SettingsMap,
   writeCsv,
 } from "@mostrador/shared";
@@ -14,6 +15,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app";
 import { requireActor } from "../auth/actor";
+import { MIN_PASSWORD, setMemberPassword, USERNAME_RE } from "../auth/password";
 import { requireFull } from "../auth/permissions";
 import { hashPin } from "../auth/pin";
 import {
@@ -48,6 +50,7 @@ const methodPatch = z
 const SCHEMAS = {
   features: z
     .object({
+      pin: z.boolean(),
       promotions: z.boolean(),
       lots: z.boolean(),
       counts: z.boolean(),
@@ -232,6 +235,7 @@ settingsRoutes.get("/members", requireActor(), owner, async (c) => {
       nickname: m.nickname,
       role: m.role,
       email: m.email,
+      username: m.username,
       phone: m.phone,
       active: m.active,
       hasPin: !!m.pinHash,
@@ -244,14 +248,32 @@ settingsRoutes.get("/members", requireActor(), owner, async (c) => {
 });
 
 const PIN_RE = /^\d{4,6}$/;
+const username = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(USERNAME_RE, "El usuario va en minúsculas, sin espacios, de 3 a 30 letras o números");
+const password = z
+  .string()
+  .min(MIN_PASSWORD, `La contraseña tiene que tener al menos ${MIN_PASSWORD} caracteres`)
+  .max(200);
 const memberBody = z.object({
   name: z.string().min(1).max(60),
   nickname: z.string().max(30).nullable().optional(),
   role: roles,
   email: z.email().nullable().optional(),
+  /** Para entrar sin email (cajero y repositor). */
+  username: username.nullable().optional(),
   phone: z.string().max(30).nullable().optional(),
   pin: z.string().regex(PIN_RE, "El PIN tiene que tener de 4 a 6 números").optional(),
+  /** Con el PIN apagado, el dueño le pone la contraseña al cargarla. */
+  password: password.optional(),
 });
+
+async function usernameTaken(db: AppEnv["Variables"]["db"], name: string, except?: string) {
+  const [dup] = await db.select({ id: members.id }).from(members).where(eq(members.username, name));
+  return !!dup && dup.id !== except;
+}
 
 /** Invitar: el dueño carga a la persona; si es encargado (o dueño) con email, crea su cuenta desde el ingreso. */
 settingsRoutes.post("/members", requireActor(), owner, validate("json", memberBody), async (c) => {
@@ -270,6 +292,10 @@ settingsRoutes.post("/members", requireActor(), owner, validate("json", memberBo
       .where(eq(members.email, b.email.toLowerCase()));
     if (dup) throw conflict("Ya hay alguien con ese email.");
   }
+  if (b.username && (await usernameTaken(db, b.username)))
+    throw conflict("Ya hay alguien con ese usuario.");
+  if (b.password && !b.email && !b.username)
+    throw new ApiError(400, "validation", "Poné un usuario para que entre con su contraseña.");
   const id = newId();
   await db.insert(members).values({
     id,
@@ -277,17 +303,39 @@ settingsRoutes.post("/members", requireActor(), owner, validate("json", memberBo
     nickname: b.nickname ?? null,
     role: b.role,
     email: b.email?.toLowerCase() ?? null,
+    username: b.username ?? null,
     phone: b.phone ?? null,
     pinHash: b.pin ? await hashPin(b.pin) : null,
   });
+  if (b.password) {
+    const [m] = await db.select().from(members).where(eq(members.id, id));
+    if (m) await setMemberPassword(db, m, b.password);
+  }
   await auditFrom(c, db, {
     action: "member.invited",
     entityType: "member",
     entityId: id,
-    after: { name: b.name, role: b.role, email: b.email ?? null },
+    after: { name: b.name, role: b.role, email: b.email ?? null, username: b.username ?? null },
   });
   return c.json({ id }, 201);
 });
+
+/** El dueño le pone o le cambia la contraseña a una persona (crea su cuenta si no tenía). */
+settingsRoutes.put(
+  "/members/:id/password",
+  requireActor(),
+  owner,
+  validate("json", z.object({ password })),
+  async (c) => {
+    const id = c.req.param("id");
+    const db = c.get("db");
+    const [m] = await db.select().from(members).where(eq(members.id, id));
+    if (!m) throw notFound("No encontramos a esa persona.");
+    await setMemberPassword(db, m, c.req.valid("json").password);
+    await auditFrom(c, db, { action: "member.password_set", entityType: "member", entityId: id });
+    return c.json({ ok: true });
+  },
+);
 
 settingsRoutes.patch(
   "/members/:id",
@@ -295,7 +343,10 @@ settingsRoutes.patch(
   owner,
   validate(
     "json",
-    memberBody.omit({ pin: true }).partial().extend({ active: z.boolean().optional() }),
+    memberBody
+      .omit({ pin: true, password: true })
+      .partial()
+      .extend({ active: z.boolean().optional() }),
   ),
   async (c) => {
     const id = c.req.param("id");
@@ -303,6 +354,16 @@ settingsRoutes.patch(
     const b = c.req.valid("json");
     const [before] = await db.select().from(members).where(eq(members.id, id));
     if (!before) throw notFound("No encontramos a esa persona.");
+    if (b.username && (await usernameTaken(db, b.username, id)))
+      throw conflict("Ya hay alguien con ese usuario.");
+    // El usuario de quien ya tiene cuenta sin email es su forma de entrar: se cambia con ella.
+    if (
+      b.username !== undefined &&
+      before.authUserId &&
+      !before.email &&
+      b.username !== before.username
+    )
+      throw conflict("Para cambiarle el usuario, cargala de nuevo con el usuario nuevo.");
     // Siempre queda un dueño activo.
     if (before.role === "owner" && (b.active === false || (b.role && b.role !== "owner"))) {
       const owners = await db
@@ -325,8 +386,20 @@ settingsRoutes.patch(
       entityType: "member",
       entityId: id,
       ...diff(
-        { name: before.name, role: before.role, active: before.active, email: before.email },
-        { name: after?.name, role: after?.role, active: after?.active, email: after?.email },
+        {
+          name: before.name,
+          role: before.role,
+          active: before.active,
+          email: before.email,
+          username: before.username,
+        },
+        {
+          name: after?.name,
+          role: after?.role,
+          active: after?.active,
+          email: after?.email,
+          username: after?.username,
+        },
       ),
     });
     return c.json({ ok: true });
@@ -359,8 +432,14 @@ settingsRoutes.put(
       Permission,
       "allow" | "deny" | "pin" | null,
     ][]) {
+      // Lo que pide PIN por el rol también se puede quitar a una persona (spec-cambios C1).
       const optional = PERMISSIONS[perm].optional ?? [];
-      if (value && !optional.includes(m.role) && value !== effectiveGrant(m.role, perm, {})) {
+      if (
+        value &&
+        !optional.includes(m.role) &&
+        !pinByRole(m.role, perm) &&
+        value !== effectiveGrant(m.role, perm, {})
+      ) {
         throw new ApiError(
           400,
           "not_optional",

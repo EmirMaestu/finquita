@@ -71,6 +71,13 @@
       "when": 1791231127843,
       "tag": "0009_fixed_expenses",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1791689987434,
+      "tag": "0010_member_username",
+      "breakpoints": true
     }
   ]
 }

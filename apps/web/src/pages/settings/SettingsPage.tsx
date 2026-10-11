@@ -9,6 +9,7 @@ import {
   PERMISSIONS,
   type Permission,
   parseMoney,
+  pinByRole,
   type Role,
   type SettingsMap,
 } from "@mostrador/shared";
@@ -17,7 +18,7 @@ import { ChevronLeft, ChevronRight, FileText, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
-import { useCan } from "../../app/session";
+import { useCan, usePinEnabled } from "../../app/session";
 import { ApiError, api, credentials, downloadFile } from "../../data/api";
 import { useScanner } from "../../scan/useScanner";
 import { syncEngine } from "../../sync";
@@ -31,7 +32,7 @@ import { useWide } from "../../ui/useMedia";
 
 const SECTIONS = [
   ["negocio", "Negocio", "Nombre, dirección, CUIT, condición fiscal y horario"],
-  ["usuarios", "Usuarios", "Invitar, rol, PIN, permisos finos y desactivar"],
+  ["usuarios", "Usuarios", "Invitar, rol, usuario y contraseña, PIN, permisos finos y desactivar"],
   ["cajas", "Cajas", "Puestos de cobro, fondo, tolerancia, conteo ciego y billetes"],
   ["medios", "Medios de pago", "Activar, recargos, alias y CVU, QR y comisiones"],
   ["precios", "Precios y stock", "Redondeo, ganancia, descuentos y vender sin stock"],
@@ -70,6 +71,11 @@ function useSave<K extends keyof SettingsMap>(key: K) {
     onSuccess: async () => {
       toast({ text: "Guardado" });
       await qc.invalidateQueries({ queryKey: ["settings-server"] });
+      // El PIN cambia lo que puede hacer cada uno y cómo se entra.
+      if (key === "features") {
+        await qc.invalidateQueries({ queryKey: ["me"] });
+        await qc.invalidateQueries({ queryKey: ["login-options"] });
+      }
       // Que la copia local (lo que usan Vender y la Caja) se entere enseguida.
       void syncEngine().kick();
     },
@@ -169,6 +175,7 @@ type Member = {
   name: string;
   role: Role;
   email: string | null;
+  username: string | null;
   phone: string | null;
   active: boolean;
   hasPin: boolean;
@@ -176,10 +183,29 @@ type Member = {
   overrides: Partial<Record<Permission, "allow" | "deny" | "pin">>;
 };
 
+const EMPTY_MEMBER = {
+  name: "",
+  role: "cashier" as Role,
+  email: "",
+  username: "",
+  password: "",
+  phone: "",
+  pin: "",
+};
+
+/** Lo que el rol hace por defecto, en palabras. */
+function baseLabel(role: Role, p: Permission, pinOn: boolean): string {
+  const base = PERMISSIONS[p].grants[role];
+  if (base === "allow") return "sí";
+  if (base === "pin") return pinOn ? "con PIN" : "sí, con aviso al dueño";
+  return "no";
+}
+
 function UsersSection() {
   const qc = useQueryClient();
+  const pinOn = usePinEnabled();
   const q = useQuery({ queryKey: ["members"], queryFn: () => api<Member[]>("/api/members") });
-  const [f, setF] = useState({ name: "", role: "cashier" as Role, email: "", phone: "", pin: "" });
+  const [f, setF] = useState(EMPTY_MEMBER);
   const [open, setOpen] = useState<string | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ["members"] });
   const invite = useMutation({
@@ -189,18 +215,23 @@ function UsersSection() {
           name: f.name.trim(),
           role: f.role,
           email: f.email || null,
+          username: f.username.trim() || null,
           phone: f.phone || null,
-          ...(f.pin ? { pin: f.pin } : {}),
+          ...(f.password ? { password: f.password } : {}),
+          ...(f.pin && pinOn ? { pin: f.pin } : {}),
         },
       }),
     onSuccess: async () => {
       toast({
-        text:
-          f.email && (f.role === "manager" || f.role === "owner")
+        text: f.password
+          ? "Listo: ya puede entrar con su usuario y contraseña"
+          : f.email && (f.role === "manager" || f.role === "owner")
             ? "Listo: que cree su cuenta con ese email desde el ingreso"
-            : "Listo: ya puede entrar con su PIN",
+            : pinOn
+              ? "Listo: ya puede entrar con su PIN"
+              : "Listo: ponele una contraseña para que pueda entrar",
       });
-      setF({ name: "", role: "cashier", email: "", phone: "", pin: "" });
+      setF(EMPTY_MEMBER);
       await refresh();
     },
     onError: (e) =>
@@ -227,6 +258,18 @@ function UsersSection() {
     onError: (e) =>
       toast({ text: e instanceof ApiError ? e.message : "No se pudo cambiar.", tone: "error" }),
   });
+  const password = useMutation({
+    mutationFn: (a: { id: string; password: string }) =>
+      api(`/api/members/${a.id}/password`, { method: "PUT", body: { password: a.password } }),
+    onSuccess: async () => {
+      toast({ text: "Contraseña guardada" });
+      await refresh();
+    },
+    onError: (e) =>
+      toast({ text: e instanceof ApiError ? e.message : "No se pudo guardar.", tone: "error" }),
+  });
+  const fine = (role: Role) =>
+    ALL_PERMISSIONS.filter((p) => PERMISSIONS[p].optional?.includes(role) || pinByRole(role, p));
   return (
     <div className="flex flex-col gap-4">
       <Card title="Equipo">
@@ -244,11 +287,14 @@ function UsersSection() {
                   <span className={cx("flex-1", !m.active && "text-texto-apagado line-through")}>
                     <span className="font-semibold">{m.name}</span>
                     <span className="block text-xs text-texto-suave">
-                      {[m.email, m.phone].filter(Boolean).join(" · ") || "Sin email ni teléfono"}
+                      {[m.username && `Usuario: ${m.username}`, m.email, m.phone]
+                        .filter(Boolean)
+                        .join(" · ") || "Sin usuario ni email"}
                     </span>
                   </span>
                   <Chip>{ROLE_LABEL[m.role]}</Chip>
-                  {!m.hasPin && <Chip tone="alerta">Sin PIN</Chip>}
+                  {pinOn && !m.hasPin && <Chip tone="alerta">Sin PIN</Chip>}
+                  {!pinOn && !m.hasAccount && <Chip tone="alerta">Sin contraseña</Chip>}
                   <ChevronRight size={16} className="text-texto-suave" aria-hidden />
                 </button>
                 {open === m.id && (
@@ -265,34 +311,47 @@ function UsersSection() {
                           </option>
                         ))}
                       </SelectField>
-                      <PinField onSave={(p) => pin.mutate({ id: m.id, pin: p })} />
+                      <PasswordField
+                        has={m.hasAccount}
+                        onSave={(p) => password.mutate({ id: m.id, password: p })}
+                      />
+                      {pinOn && <PinField onSave={(p) => pin.mutate({ id: m.id, pin: p })} />}
                     </div>
                     <div className="text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
                       Permisos finos
                     </div>
-                    {ALL_PERMISSIONS.filter((p) => PERMISSIONS[p].optional?.includes(m.role)).map(
-                      (p) => {
-                        const base = PERMISSIONS[p].grants[m.role];
-                        const value = m.overrides[p] ?? base;
-                        return (
-                          <Toggle
-                            key={p}
-                            label={PERMISSIONS[p].label}
-                            hint={`Por el rol: ${base === "allow" ? "sí" : base === "pin" ? "con PIN" : "no"}`}
-                            checked={value === "allow"}
-                            onChange={(v) =>
-                              perms.mutate({
-                                id: m.id,
-                                body: {
-                                  [p]: v === (base === "allow") ? null : v ? "allow" : "deny",
-                                },
-                              })
-                            }
-                          />
-                        );
-                      },
-                    )}
-                    {!ALL_PERMISSIONS.some((p) => PERMISSIONS[p].optional?.includes(m.role)) && (
+                    {fine(m.role).map((p) => {
+                      const base = PERMISSIONS[p].grants[m.role];
+                      const value = m.overrides[p] ?? base;
+                      // Lo que pide PIN (o va con aviso) se puede quitar: "Pedile a un encargado".
+                      const on = base === "pin" ? value !== "deny" : value === "allow";
+                      return (
+                        <Toggle
+                          key={p}
+                          label={PERMISSIONS[p].label}
+                          hint={`Por el rol: ${baseLabel(m.role, p, pinOn)}`}
+                          checked={on}
+                          onChange={(v) =>
+                            perms.mutate({
+                              id: m.id,
+                              body: {
+                                [p]:
+                                  base === "pin"
+                                    ? v
+                                      ? null
+                                      : "deny"
+                                    : v === (base === "allow")
+                                      ? null
+                                      : v
+                                        ? "allow"
+                                        : "deny",
+                              },
+                            })
+                          }
+                        />
+                      );
+                    })}
+                    {!fine(m.role).length && (
                       <div className="text-sm text-texto-suave">
                         Este rol no tiene permisos opcionales.
                       </div>
@@ -344,20 +403,63 @@ function UsersSection() {
             hint="El encargado entra con su email: crea su cuenta desde el ingreso."
           />
           <TextField
+            label="Usuario"
+            autoCapitalize="none"
+            value={f.username}
+            onChange={(e) => setF({ ...f, username: e.target.value.toLowerCase().trim() })}
+            hint="Para entrar sin email (cajero y repositor). Por ejemplo: lucia."
+          />
+          <TextField
+            label="Contraseña"
+            type="password"
+            autoComplete="new-password"
+            value={f.password}
+            onChange={(e) => setF({ ...f, password: e.target.value })}
+            hint="Al menos 8 caracteres. La persona la puede cambiar después."
+          />
+          <TextField
             label="Teléfono"
             inputMode="tel"
             value={f.phone}
             onChange={(e) => setF({ ...f, phone: e.target.value })}
           />
-          <TextField
-            label="PIN"
-            inputMode="numeric"
-            value={f.pin}
-            onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })}
-            hint="De 4 a 6 números, para entrar en la Mac del mostrador."
-          />
+          {pinOn && (
+            <TextField
+              label="PIN"
+              inputMode="numeric"
+              value={f.pin}
+              onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })}
+              hint="De 4 a 6 números, para entrar en la Mac del mostrador."
+            />
+          )}
         </div>
       </Card>
+    </div>
+  );
+}
+
+function PasswordField({ has, onSave }: { has: boolean; onSave: (password: string) => void }) {
+  const [v, setV] = useState("");
+  return (
+    <div className="flex items-end gap-2">
+      <TextField
+        label={has ? "Contraseña nueva" : "Contraseña"}
+        type="password"
+        autoComplete="new-password"
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        className="flex-1"
+      />
+      <Button
+        variant="secondary"
+        disabled={v.length < 8}
+        onClick={() => {
+          onSave(v);
+          setV("");
+        }}
+      >
+        {has ? "Cambiar" : "Poner"}
+      </Button>
     </div>
   );
 }
@@ -625,10 +727,15 @@ function PricingSection({ s }: { s: SettingsMap }) {
           onBlur={blurPct("minMarginBp")}
         />
         <TextField
-          label="Tope de descuento sin PIN (%)"
+          label="Tope de descuento (%)"
           inputMode="decimal"
           defaultValue={pctText(p.discountCapBp)}
           onBlur={blurPct("discountCapBp")}
+          hint={
+            s.features.pin
+              ? "Por encima, el cajero pide el PIN de un encargado."
+              : "Por encima, se hace igual y le llega un aviso al dueño."
+          }
         />
         <SelectField
           label="Vender sin stock"
@@ -636,7 +743,7 @@ function PricingSection({ s }: { s: SettingsMap }) {
           onChange={(e) => save.mutate({ sellWithoutStock: e.target.value })}
         >
           <option value="warn">Con aviso</option>
-          <option value="pin">Con PIN</option>
+          {(s.features.pin || p.sellWithoutStock === "pin") && <option value="pin">Con PIN</option>}
         </SelectField>
         <TextField
           label="Días de reserva del pedido sugerido"
@@ -666,6 +773,7 @@ type Device = {
 /** Habilitar este navegador (la Mac del mostrador o un celular): desde ahí se entra con PIN. */
 function ThisDevice() {
   const qc = useQueryClient();
+  const pinOn = usePinEnabled();
   const regs = useQuery({
     queryKey: ["registers"],
     queryFn: () => api<Register[]>("/api/registers"),
@@ -688,7 +796,11 @@ function ThisDevice() {
     onSuccess: async (r) => {
       credentials.setDevice(r.token);
       setHas(true);
-      toast({ text: "Listo: en este dispositivo se entra con PIN" });
+      toast({
+        text: pinOn
+          ? "Listo: en este dispositivo se entra con PIN"
+          : "Listo: este dispositivo quedó habilitado",
+      });
       await qc.invalidateQueries({ queryKey: ["devices"] });
       await qc.invalidateQueries({ queryKey: ["me"] });
     },
@@ -699,8 +811,9 @@ function ThisDevice() {
     return (
       <Card title="Este dispositivo">
         <p className="m-0 text-sm">
-          Está habilitado: el equipo entra con su PIN y la sesión se bloquea sola a los 5 minutos
-          sin uso.
+          {pinOn
+            ? "Está habilitado: el equipo entra con su PIN y la sesión se bloquea sola a los 5 minutos sin uso."
+            : "Está habilitado: la sesión se bloquea sola a los 5 minutos sin uso y se vuelve con la contraseña."}
         </p>
       </Card>
     );
@@ -715,8 +828,9 @@ function ThisDevice() {
       }
     >
       <p className="m-0 text-sm text-texto-suave">
-        Habilitalo para que el equipo entre con PIN (sin tu contraseña). Lo podés revocar cuando
-        quieras.
+        {pinOn
+          ? "Habilitalo para que el equipo entre con PIN (sin tu contraseña). Lo podés revocar cuando quieras."
+          : "Con el PIN apagado no hace falta: todos entran con usuario y contraseña. Habilitado, la sesión se bloquea sola a los 5 minutos sin uso."}
       </p>
       <div className="grid gap-3 sm:grid-cols-3">
         <TextField
@@ -1133,6 +1247,16 @@ function FeaturesSection({ s }: { s: SettingsMap }) {
       <p className="m-0 text-sm text-texto-suave">
         Mostrador arranca en modo simple. Prendé estas funciones cuando las necesites.
       </p>
+      <Toggle
+        label="PIN en el mostrador"
+        hint={
+          f.pin
+            ? "El equipo entra con PIN en los dispositivos habilitados y el cajero pide el PIN de un encargado para anular, devolver, retirar o fiar de más."
+            : "Apagado: todos entran con usuario y contraseña, y lo que pedía PIN se hace igual: queda en Actividad y le llega un aviso al dueño."
+        }
+        checked={f.pin}
+        onChange={(v) => save.mutate({ pin: v })}
+      />
       <Toggle
         label="Promociones"
         hint="2×1, 3×2, segunda unidad, combos, % por categoría o por día."

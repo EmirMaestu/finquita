@@ -134,7 +134,7 @@ Cada tarea dice qué secciones del spec leer (§) y cuándo está lista. Las tar
 
 ## Hito 11 · PIN opcional y paridad con Cobrando (ver `docs/spec-cambios.md`)
 
-- [ ] T48 · **PIN opcional, apagado por defecto** (C1). Interruptor en Ajustes > Funciones; con el PIN apagado, todos entran con usuario y contraseña, las acciones con PIN pasan a "Sí, con aviso" (Actividad más aviso al dueño), la cola sin conexión no exige autorización y se ocultan las pantallas de PIN; con el PIN prendido, todo queda como hoy. Seed con el PIN apagado y contraseñas de ejemplo.
+- [x] T48 · **PIN opcional, apagado por defecto** (C1). Interruptor en Ajustes > Funciones; con el PIN apagado, todos entran con usuario y contraseña, las acciones con PIN pasan a "Sí, con aviso" (Actividad más aviso al dueño), la cola sin conexión no exige autorización y se ocultan las pantallas de PIN; con el PIN prendido, todo queda como hoy. Seed con el PIN apagado y contraseñas de ejemplo.
   Listo cuando: un e2e entra como Tomás con contraseña, anula una venta sin PIN y el dueño ve el aviso; los tests de PIN existentes pasan con el interruptor prendido; `bun run check` y `bun run e2e` en verde.
 - [ ] T49 · **Vender, extras:** Consultar precio (botón y F7), doble Enter con el buscador vacío como Cobrar, motivo al quitar un ítem (interruptor), producto con precio al cobrar, redondeo del subtotal de pesables y deuda del cliente en el ticket de fiado.
   Listo cuando: hay tests del redondeo ($ 3.375 → $ 3.400 con múltiplo de 50) y un e2e cobra con doble Enter.

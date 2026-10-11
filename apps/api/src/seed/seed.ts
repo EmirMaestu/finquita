@@ -6,8 +6,12 @@ import {
   nextDeliveryAfter,
   todayAR,
 } from "@mostrador/shared";
+import { and, eq, isNull } from "drizzle-orm";
+import { internalEmail } from "../auth/password";
 import type { Db } from "../db/client";
 import {
+  authAccount,
+  authUser,
   barcodes,
   businesses,
   categories,
@@ -47,6 +51,10 @@ export type SeedOptions = {
   today?: DateStr;
   /** Hash del PIN (lo agrega la autenticación). */
   hashPin?: (pin: string) => Promise<string>;
+  /** Hash de la contraseña (Better Auth): con esto, Lucía, Tomás y Nico quedan con cuenta. */
+  hashPassword?: (password: string) => Promise<string>;
+  /** "PIN en el mostrador" (Ajustes > Funciones). Apagado por defecto. */
+  pin?: boolean;
 };
 
 /** Carga el escenario de § Datos de ejemplo. Corre dos veces sin duplicar. */
@@ -61,7 +69,12 @@ export async function seed(db: Db, opts: SeedOptions = {}) {
       .onConflictDoNothing();
 
     for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
-      const v = key === "payments" ? { ...(value as object), ...PAYMENTS } : value;
+      const v =
+        key === "payments"
+          ? { ...(value as object), ...PAYMENTS }
+          : key === "features"
+            ? { ...(value as object), pin: opts.pin ?? false }
+            : value;
       await tx.insert(settings).values({ key, value: v }).onConflictDoNothing();
     }
 
@@ -73,9 +86,39 @@ export async function seed(db: Db, opts: SeedOptions = {}) {
           name: m.name,
           role: m.role,
           email: m.email ?? null,
+          username: m.username ?? null,
           pinHash: opts.hashPin ? await opts.hashPin(m.pin) : null,
         })
         .onConflictDoNothing();
+      // Una base sembrada antes del usuario (T48) lo recibe sin pisar uno ya puesto.
+      if (m.username)
+        await tx
+          .update(members)
+          .set({ username: m.username })
+          .where(and(eq(members.id, seedId(`member:${m.key}`)), isNull(members.username)));
+      if (m.username && m.password && opts.hashPassword) {
+        const userId = seedId(`auth:${m.key}`);
+        const [had] = await tx
+          .select({ id: authUser.id })
+          .from(authUser)
+          .where(eq(authUser.id, userId));
+        if (!had) {
+          await tx
+            .insert(authUser)
+            .values({ id: userId, name: m.name, email: internalEmail(m.username) });
+          await tx.insert(authAccount).values({
+            id: seedId(`auth-account:${m.key}`),
+            accountId: userId,
+            providerId: "credential",
+            userId,
+            password: await opts.hashPassword(m.password),
+          });
+          await tx
+            .update(members)
+            .set({ authUserId: userId })
+            .where(eq(members.id, seedId(`member:${m.key}`)));
+        }
+      }
     }
 
     await tx

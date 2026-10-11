@@ -47,6 +47,7 @@ describe("GET /api/sync/pull", () => {
       role: "cashier",
       active: true,
       hasPin: true,
+      hasPassword: false,
     });
   });
 

@@ -28,8 +28,8 @@ bun run --filter @mostrador/api worker        # opcional: avisos programados y p
 Entrá a http://localhost:5173:
 
 - **Dueño:** "¿Primera vez? Creá la cuenta del dueño" con `carlos@laesquina.example` (el email del escenario) y la contraseña que quieras. Con la base vacía (sin `db:seed`), la primera cuenta es la del dueño y arranca la checklist de primeros pasos.
-- **La Mac del mostrador:** Ajustes > Dispositivos > "Habilitar este dispositivo". Desde ahí se entra con PIN.
-- **PIN del escenario:** Carlos 1234 (dueño), Julián 2345 (encargado), Lucía 3456 y Tomás 4567 (cajeros), Nico 5678 (repositor).
+- **Equipo (PIN apagado, como viene):** todos entran con usuario (o email) y contraseña. Usuarios del escenario: `lucia` / `lucia2026` y `tomas` / `tomas2026` (cajeros), `nico` / `nico2026` (repositor). Julián (encargado) crea su cuenta con `julian@laesquina.example` desde el ingreso. Lo que pedía PIN se hace igual y queda en Actividad con aviso al dueño.
+- **PIN en el mostrador:** se prende en Ajustes > Funciones. Con el PIN prendido, la Mac se habilita en Ajustes > Dispositivos > "Habilitar este dispositivo" y desde ahí se entra con PIN. PIN del escenario: Carlos 1234 (dueño), Julián 2345 (encargado), Lucía 3456 y Tomás 4567 (cajeros), Nico 5678 (repositor).
 
 Para las notificaciones push hacen falta claves VAPID en `.env` (`bunx web-push generate-vapid-keys`); en el iPhone, la app tiene que estar agregada a la pantalla de inicio.
 
@@ -57,7 +57,7 @@ Lo que quedó fuera de v1 o a medias, para la próxima vuelta:
 - **Reportes:** exportan a Excel y CSV; falta PDF y "compartir". Tocar una fila baja de categoría a producto, pero no de producto a sus ventas.
 - **Clientes:** el estado de cuenta se comparte como texto (WhatsApp) y PDF; falta como imagen. La lista de clientes y la ficha necesitan conexión (vender y cobrar fiado andan sin internet).
 - **Conteos y recepción con pedido** necesitan conexión para empezar (la recepción sin pedido y lo que se confirma quedan en cola).
-- **Usuarios:** no hay envío de invitaciones por mail ni SMS: el dueño carga a la persona y el encargado crea su cuenta con ese email desde el ingreso.
+- **Usuarios:** no hay envío de invitaciones por mail ni SMS: el dueño carga a la persona y le pone usuario y contraseña (cajero y repositor), o el encargado crea su cuenta con ese email desde el ingreso. Cambio de usuario con el PIN apagado: hace falta conexión.
 - **Ajustes:** falta subir el logo del negocio y del ticket; la balanza conectada queda para más adelante.
 - **Pedido fijo:** se crea y arma el borrador del día, pero todavía no se edita ni se borra desde la pantalla.
 - **Avisos por WhatsApp** (canal de la matriz) llegan con el bot, en la fase 2.

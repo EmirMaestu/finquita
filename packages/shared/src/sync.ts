@@ -163,6 +163,13 @@ export const cashMovement = z.object({
   invoiceId: uuid.nullable().optional(),
 });
 
+/** Abrir el cajón sin venta: queda en Actividad (y, con el PIN apagado, avisa al dueño). */
+export const drawerOpen = z.object({
+  id: uuid,
+  registerId: uuid,
+  shiftId: uuid.nullable().optional(),
+});
+
 export const shiftClose = z.object({
   shiftId: uuid,
   countedCashCents: cents.nonnegative(),
@@ -326,6 +333,7 @@ export const OP_PAYLOADS = {
   "cash.shift_open": shiftOpen,
   "cash.movement": cashMovement,
   "cash.shift_close": shiftClose,
+  "cash.drawer_open": drawerOpen,
   "stock.adjust": stockAdjust,
   "product.upsert": productUpsert,
   "customer.upsert": customerUpsert,

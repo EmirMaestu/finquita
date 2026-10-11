@@ -17,7 +17,9 @@ import {
   supplierInvoices,
   supplierPayments,
 } from "../db/schema/index";
+import { audit } from "../lib/audit";
 import { raiseAlert } from "./alerts";
+import { memberName, withNotice } from "./notice";
 import { type DbOrTx, need, type OpContext, Rejection } from "./types";
 
 export type Shift = typeof shifts.$inferSelect;
@@ -184,7 +186,57 @@ export async function cashMovement(tx: DbOrTx, ctx: OpContext, p: OpPayload<"cas
     deviceId: ctx.deviceId,
     at: ctx.at,
   });
+  if (p.kind !== "income") {
+    const label = p.kind === "withdrawal" ? "Retiro" : p.kind === "expense" ? "Gasto" : "Pago";
+    await withNotice(tx, ctx, "cash_movement", {
+      action: "cash.movement",
+      entityType: "cash_movement",
+      entityId: p.id,
+      after: { kind: p.kind, amountCents: p.amountCents },
+      note: p.reason,
+      alert: {
+        kind: "cash_withdrawal",
+        title: `${label} de caja: ${formatMoney(p.amountCents)}`,
+        body: `${await memberName(tx, ctx.memberId)}: ${p.reason}`,
+        refType: "shift",
+        refId: p.shiftId,
+      },
+    });
+  }
   return { movementId: p.id };
+}
+
+/** Abrir el cajón sin venta: siempre queda en Actividad; con el PIN apagado, además avisa. */
+export async function drawerOpen(tx: DbOrTx, ctx: OpContext, p: OpPayload<"cash.drawer_open">) {
+  need(ctx, "open_drawer", "Abrir el cajón sin venta");
+  const [reg] = await tx.select().from(registers).where(eq(registers.id, p.registerId));
+  if (!reg) throw new Rejection("La caja no existe");
+  const entry = {
+    action: "cash.drawer_opened",
+    entityType: "register",
+    entityId: reg.id,
+    after: { shiftId: p.shiftId ?? null },
+  };
+  const noticed = await withNotice(tx, ctx, "open_drawer", {
+    ...entry,
+    alert: {
+      kind: "drawer_opened",
+      title: `Cajón abierto sin venta · ${reg.name}`,
+      body: `${await memberName(tx, ctx.memberId)} abrió el cajón.`,
+      refType: "shift",
+      refId: p.shiftId ?? null,
+    },
+  });
+  if (!noticed) {
+    await audit(tx, {
+      ...entry,
+      memberId: ctx.memberId,
+      authorizedBy: ctx.authorizedBy,
+      deviceId: ctx.deviceId,
+      at: ctx.at,
+    });
+  }
+  return { registerId: reg.id };
 }
 
 /**

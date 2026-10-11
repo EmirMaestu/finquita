@@ -95,6 +95,7 @@ const VALID: Record<OpType, () => unknown> = {
     reason: "Artículos de limpieza",
     category: "cleaning",
   }),
+  "cash.drawer_open": () => ({ id: id(), registerId: id(), shiftId: null }),
   "cash.shift_close": () => ({
     shiftId: id(),
     countedCashCents: 12070000,
@@ -157,6 +158,7 @@ const INVALID: Record<OpType, [() => unknown, string]> = {
     "reason",
   ],
   "cash.shift_close": [() => ({ shiftId: id(), countedCashCents: 1.5 }), "countedCashCents"],
+  "cash.drawer_open": [() => ({ id: id() }), "registerId"],
   "stock.adjust": [() => ({ id: id(), productId: id(), reason: "waste" }), "qty"],
   "product.upsert": [() => ({ id: id(), changes: { priceCents: -100 } }), "priceCents"],
   "customer.upsert": [() => ({ id: "no-es-uuid", changes: {} }), "id"],

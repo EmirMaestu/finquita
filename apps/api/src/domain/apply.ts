@@ -1,5 +1,5 @@
 import type { OpType, SyncOp } from "@mostrador/shared";
-import { cashMovement, closeShift, openShift } from "./cash";
+import { cashMovement, closeShift, drawerOpen, openShift } from "./cash";
 import { adjustStock, noteShortage, upsertCustomer, upsertProduct } from "./catalog";
 import { creditPayment } from "./credit";
 import { confirmReceipt } from "./receipts";
@@ -15,6 +15,7 @@ const APPLIERS: Record<OpType, Applier> = {
   "cash.shift_open": openShift as Applier,
   "cash.movement": cashMovement as Applier,
   "cash.shift_close": closeShift as Applier,
+  "cash.drawer_open": drawerOpen as Applier,
   "stock.adjust": adjustStock as Applier,
   "product.upsert": upsertProduct as Applier,
   "customer.upsert": upsertCustomer as Applier,
@@ -30,6 +31,7 @@ export const OP_LABEL: Record<OpType, string> = {
   "cash.shift_open": "apertura de caja",
   "cash.movement": "movimiento de caja",
   "cash.shift_close": "cierre de caja",
+  "cash.drawer_open": "apertura del cajón",
   "stock.adjust": "ajuste de stock",
   "product.upsert": "producto",
   "customer.upsert": "cliente",

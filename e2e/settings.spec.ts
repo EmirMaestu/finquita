@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ensureShiftOpen, loginOwner, loginWithPin, scanWithGun } from "./helpers";
+import { ensureShiftOpen, loginAs, loginOwner, scanWithGun } from "./helpers";
 
 test("Ajustes: el dueño cambia el recargo de crédito y el cobro lo usa", async ({ browser }) => {
   const owner = await browser.newPage();
@@ -12,7 +12,7 @@ test("Ajustes: el dueño cambia el recargo de crédito y el cobro lo usa", async
 
   // En la Mac del mostrador, el cobro ya muestra el recargo nuevo.
   const mac = await browser.newPage();
-  await loginWithPin(mac, "Tomás", "4567");
+  await loginAs(mac, "tomas");
   await mac.goto("/vender");
   await ensureShiftOpen(mac);
   await expect(mac.getByRole("button", { name: /Pan francés/ })).toBeVisible({ timeout: 20_000 });

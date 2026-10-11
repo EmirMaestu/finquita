@@ -1,4 +1,11 @@
-import { formatMoney, type OpPayload, roundQty } from "@mostrador/shared";
+import {
+  DEFAULT_PRICING,
+  formatMoney,
+  type OpPayload,
+  overDiscountCap,
+  type PricingSettings,
+  roundQty,
+} from "@mostrador/shared";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   cashMovements,
@@ -11,11 +18,16 @@ import {
   saleReturnLines,
   saleReturns,
   sales,
+  settings,
 } from "../db/schema/index";
 import { raiseAlert } from "./alerts";
 import { addCash, getShift, openShiftOf } from "./cash";
 import { chargeCredit, creditDown, getCustomer } from "./credit";
+import { memberName, withNotice } from "./notice";
 import { applyStock } from "./stock";
+
+const saleNo = (n: number) => String(n).padStart(6, "0");
+
 import { type DbOrTx, need, type OpContext, Rejection } from "./types";
 
 export type Sale = typeof sales.$inferSelect;
@@ -146,6 +158,28 @@ export async function createSale(tx: DbOrTx, ctx: OpContext, p: OpPayload<"sale.
     credit = await chargeCredit(tx, ctx, { customerId, amountCents: fiado, saleId: p.id });
   }
 
+  // Descuento por encima del tope: con el PIN apagado se hace igual y avisa.
+  if (p.discountCents > 0 && ctx.grant("discount_over_cap") === "notice") {
+    const [row] = await tx.select().from(settings).where(eq(settings.key, "pricing"));
+    const cap = { ...DEFAULT_PRICING, ...((row?.value as Partial<PricingSettings>) ?? {}) }
+      .discountCapBp;
+    if (overDiscountCap(p.subtotalCents, p.discountCents, cap)) {
+      await withNotice(tx, ctx, "discount_over_cap", {
+        action: "sale.discount_over_cap",
+        entityType: "sale",
+        entityId: p.id,
+        after: { discountCents: p.discountCents, subtotalCents: p.subtotalCents, capBp: cap },
+        alert: {
+          kind: "discount_over_cap",
+          title: `Descuento de ${formatMoney(p.discountCents)} en la venta ${saleNo(p.number)}`,
+          body: `${await memberName(tx, ctx.memberId)}: por encima del tope del ${cap / 100} %.`,
+          refType: "sale",
+          refId: p.id,
+        },
+      });
+    }
+  }
+
   if (ctx.clockSkew) {
     await raiseAlert(tx, {
       kind: "clock_skew",
@@ -267,6 +301,13 @@ export async function voidSale(tx: DbOrTx, ctx: OpContext, p: OpPayload<"sale.vo
     refType: "sale",
     refId: sale.id,
     dedupeKey: `sale_voided:${sale.id}`,
+  });
+  await withNotice(tx, ctx, "void_sale", {
+    action: "sale.voided",
+    entityType: "sale",
+    entityId: sale.id,
+    after: { number: sale.number, totalCents: sale.totalCents },
+    note: p.reason,
   });
   return { saleId: sale.id };
 }
@@ -391,6 +432,20 @@ export async function returnSale(tx: DbOrTx, ctx: OpContext, p: OpPayload<"sale.
       });
     }
   }
+  await withNotice(tx, ctx, "void_sale", {
+    action: "sale.returned",
+    entityType: "sale",
+    entityId: sale.id,
+    after: { returnId: p.id, totalCents: p.totalCents, refundMethod: p.refundMethod },
+    note: REASON[p.reason],
+    alert: {
+      kind: "sale_returned",
+      title: `Devolución de ${formatMoney(p.totalCents)} · venta ${saleNo(sale.number)}`,
+      body: `${await memberName(tx, ctx.memberId)}: ${REASON[p.reason]}`,
+      refType: "sale",
+      refId: sale.id,
+    },
+  });
   const [c] = sale.customerId
     ? await tx
         .select({ balance: customers.balanceCents })
