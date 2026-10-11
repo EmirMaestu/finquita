@@ -60,6 +60,7 @@ import {
   PriceAtCheckoutDialog,
   PriceCheckDialog,
   RemoveReasonDialog,
+  TutorialBanner,
   VariantPickerDialog,
 } from "./SellExtras";
 import {
@@ -216,6 +217,12 @@ export function SellPage() {
   }, [query, version]);
 
   const focusSearch = useCallback(() => search.current?.focus(), []);
+
+  // En la Mac, el buscador arranca con el foco (en el iPhone abriría el teclado).
+  const shiftOpen = Boolean(reg.shift);
+  useEffect(() => {
+    if (desktop && shiftOpen) search.current?.focus();
+  }, [desktop, shiftOpen]);
 
   /** Suma un producto a la venta (con el multiplicador "3 *" si lo hay). */
   const addToSale = useCallback(
@@ -842,6 +849,7 @@ export function SellPage() {
 
   const notices = (
     <>
+      <TutorialBanner version={version} hasLines={cart.lines.length > 0} sold={!!done} />
       {adultNotice && (
         <div className="flex items-center gap-2.5 rounded-lg bg-alerta-suave px-3.5 py-2.5 text-[13px] font-medium text-alerta">
           <ShieldAlert size={16} aria-hidden />

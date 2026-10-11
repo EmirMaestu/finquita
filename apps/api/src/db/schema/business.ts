@@ -7,6 +7,10 @@ export const businesses = pgTable("businesses", {
   name: text().notNull(),
   address: text(),
   city: text(),
+  /** Provincia (para la factura de la fase 2 y el catálogo). */
+  province: text(),
+  /** Rubro: almacén, kiosco, verdulería… (categorías sugeridas al dar de alta). */
+  kind: text(),
   cuit: text(),
   taxCondition: text().$type<"monotributo" | "responsable_inscripto">(),
   hours: text(),

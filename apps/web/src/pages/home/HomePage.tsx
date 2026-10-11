@@ -29,7 +29,7 @@ import { scanRouter } from "../../scan/GlobalScan";
 import { Button } from "../../ui/Button";
 import { cx } from "../../ui/cx";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
-import { FirstSteps, useSetupStatus } from "./Setup";
+import { FirstSteps, useSetupStatus, Welcome } from "./Setup";
 
 type Attention = {
   key: string;
@@ -427,6 +427,7 @@ export function HomePage() {
     return (
       <div className="mx-auto flex max-w-2xl flex-col gap-4 p-4 lg:p-6">
         <Header />
+        {!setup.data.welcome && <Welcome />}
         <FirstSteps status={setup.data} />
       </div>
     );

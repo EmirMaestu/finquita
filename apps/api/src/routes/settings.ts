@@ -1,11 +1,13 @@
 import {
   ALERT_KINDS,
   ALL_PERMISSIONS,
+  BUSINESS_KINDS,
   DEFAULT_SETTINGS,
   effectiveGrant,
   newId,
   PERMISSIONS,
   type Permission,
+  PROVINCES,
   pinByRole,
   type SettingsMap,
   writeCsv,
@@ -194,6 +196,8 @@ const businessBody = z
     name: z.string().min(1).max(80),
     address: z.string().max(120).nullable(),
     city: z.string().max(80).nullable(),
+    province: z.enum(PROVINCES).nullable(),
+    kind: z.enum(BUSINESS_KINDS.map((k) => k.id) as [string, ...string[]]).nullable(),
     cuit: z
       .string()
       .regex(/^\d{2}-?\d{8}-?\d$/, "El CUIT tiene 11 números: 20-12345678-9")

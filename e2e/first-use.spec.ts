@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { E2E } from "./env";
-import { ensureShiftOpen, scanWithGun } from "./helpers";
+import { apiFromPage, ensureShiftOpen, scanWithGun } from "./helpers";
 
 const at = (path: string) => `${E2E.empty.webUrl}${path}`;
 
@@ -14,8 +14,17 @@ test("primer uso: de la base vacía a la primera venta", async ({ page }) => {
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await expect(page.getByRole("heading", { name: "¡Hola, Ana!" })).toBeVisible();
   await page.getByLabel("Nombre del negocio").fill("Almacén Don Pepe");
+  // El rubro trae las categorías armadas.
+  await page.getByLabel("Rubro").selectOption({ label: "Almacén" });
+  await expect(page.getByText(/Te cargamos estas categorías: Almacén, Bebidas/)).toBeVisible();
+  await page.getByLabel("Provincia").selectOption("Mendoza");
   await page.getByLabel("Localidad").fill("Maipú");
   await page.getByRole("button", { name: "Empezar" }).click();
+
+  // La bienvenida muestra las categorías del rubro.
+  const welcome = page.getByRole("region", { name: "Bienvenida" });
+  await expect(welcome).toContainText("Fiambres y quesos");
+  await expect(welcome).toContainText("Congelados");
 
   // La checklist reemplaza al panel mientras no hay ventas.
   const steps = page.getByRole("region", { name: "Primeros pasos" });
@@ -42,10 +51,15 @@ test("primer uso: de la base vacía a la primera venta", async ({ page }) => {
   await ensureShiftOpen(page);
   await expect(page.getByRole("region", { name: "Efectivo esperado" })).toBeVisible();
 
-  // Vender: lo que no está cargado se da de alta al escanearlo.
-  await page.getByRole("link", { name: "Vender" }).click();
+  // El tutorial lleva a Vender y no le saca el foco al buscador: se escanea sin hacer clic.
+  await page.getByRole("link", { name: "Inicio" }).click();
+  await welcome.getByRole("button", { name: "Hacer el tutorial" }).click();
   const search = page.getByLabel("Escaneá o buscá por nombre");
   await expect(search).toBeVisible();
+  await expect(page.getByRole("status", { name: "Tutorial" })).toContainText("Paso 1 de 3", {
+    timeout: 20_000,
+  });
+  await expect(search).toBeFocused();
   const unknown = page.getByRole("dialog", { name: "El código 7790000099990 no está cargado" });
   await expect(async () => {
     if (!(await unknown.isVisible())) await scanWithGun(page, "7790000099990");
@@ -55,13 +69,22 @@ test("primer uso: de la base vacía a la primera venta", async ({ page }) => {
   await unknown.getByLabel("Precio").fill("1500");
   await unknown.getByRole("button", { name: "Crear y sumar a la venta" }).click();
   await expect(page.getByRole("status", { name: "Total" })).toHaveText("$ 1.500");
+  await expect(page.getByRole("status", { name: "Tutorial" })).toContainText("Paso 2 de 3");
   await page.keyboard.press("F12");
   const pay = page.getByRole("dialog", { name: "Cobrar" });
   await pay.getByRole("button", { name: "Justo" }).click();
   await pay.getByRole("button", { name: /Confirmar cobro/ }).click();
   await expect(page.getByRole("button", { name: "Venta lista" })).toContainText("$ 1.500");
 
-  // Con la primera venta, Inicio muestra el panel del día.
+  // Con la primera venta (ya en el servidor), Inicio muestra el panel del día.
+  await expect
+    .poll(
+      async () => (await apiFromPage<{ hasSales: boolean }>(page, "/api/setup/status")).hasSales,
+      {
+        timeout: 20_000,
+      },
+    )
+    .toBe(true);
   await page.goto(at("/inicio"));
   await expect(page.getByRole("region", { name: "Ventas", exact: true })).toContainText("$ 1.500", {
     timeout: 20_000,

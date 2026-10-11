@@ -99,6 +99,13 @@
       "when": 1791693227211,
       "tag": "0013_variants_combos",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1791694461998,
+      "tag": "0014_business_kind",
+      "breakpoints": true
     }
   ]
 }

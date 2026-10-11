@@ -1,4 +1,4 @@
-import { newId, type OpPayload, roundQty } from "@mostrador/shared";
+import { newId, type OpPayload } from "@mostrador/shared";
 import { stockDeltas } from "../data/catalog";
 import { localDb } from "../data/db";
 import type { Delta } from "../data/types";

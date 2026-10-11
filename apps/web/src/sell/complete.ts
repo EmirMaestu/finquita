@@ -5,7 +5,6 @@ import {
   newId,
   type OpPayload,
   type PaymentMethodCode,
-  roundQty,
 } from "@mostrador/shared";
 import { api } from "../data/api";
 import { stockDeltas } from "../data/catalog";

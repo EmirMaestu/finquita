@@ -8,6 +8,7 @@ import {
 import { type FormEvent, useEffect, useState } from "react";
 import { findByCode, localStock } from "../../data/catalog";
 import { localDb } from "../../data/db";
+import { useLive } from "../../data/live";
 import type { LocalProduct } from "../../data/types";
 import { productIndex } from "../../sell/searchIndex";
 import { Button } from "../../ui/Button";
@@ -255,5 +256,66 @@ export function VariantPickerDialog({
         ))}
       </div>
     </Sheet>
+  );
+}
+
+const TUTORIAL_DONE = "mostrador.tutorialDone";
+
+/**
+ * Tutorial de la bienvenida, en Vender: un aviso con el paso que sigue. No toma el foco
+ * (la pistola y el buscador siguen andando igual).
+ */
+export function TutorialBanner({
+  version,
+  hasLines,
+  sold,
+}: {
+  version: number;
+  hasLines: boolean;
+  sold: boolean;
+}) {
+  const [closed, setClosed] = useState(() => {
+    try {
+      return localStorage.getItem(TUTORIAL_DONE) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [didSell, setDidSell] = useState(false);
+  useEffect(() => {
+    if (sold) setDidSell(true);
+  }, [sold]);
+  const on = useLive(
+    async () =>
+      ((await localDb().settings.get("onboarding"))?.value as { welcome?: string } | undefined)
+        ?.welcome === "tutorial",
+    [version],
+    false,
+  );
+  if (!on || closed) return null;
+  const finish = () => {
+    try {
+      localStorage.setItem(TUTORIAL_DONE, "1");
+    } catch {}
+    setClosed(true);
+  };
+  const step = didSell ? 3 : hasLines ? 2 : 1;
+  const text =
+    step === 1
+      ? "Paso 1 de 3 · Escaneá un producto o buscalo por nombre. Si no está cargado, lo das de alta ahí mismo."
+      : step === 2
+        ? "Paso 2 de 3 · Cobrá: F12, o Enter dos veces con el buscador vacío."
+        : "Paso 3 de 3 · ¡Listo, primera venta hecha! Seguí con los primeros pasos en Inicio.";
+  return (
+    <div
+      role="status"
+      aria-label="Tutorial"
+      className="flex items-center gap-3 rounded-lg border border-primario bg-primario-suave px-3.5 py-2.5 text-[13px] font-medium"
+    >
+      <span className="flex-1">{text}</span>
+      <button type="button" tabIndex={-1} className="font-semibold" onClick={finish}>
+        {step === 3 ? "Terminar" : "Salir del tutorial"}
+      </button>
+    </div>
   );
 }

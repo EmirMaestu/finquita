@@ -3,11 +3,13 @@ import {
   ALERT_LABEL,
   ALL_PERMISSIONS,
   type AlertKindCode,
+  BUSINESS_KINDS,
   formatDate,
   formatTime,
   METHOD_LABEL,
   PERMISSIONS,
   type Permission,
+  PROVINCES,
   parseMoney,
   pinByRole,
   type Role,
@@ -110,6 +112,8 @@ function Card({
 
 type Business = {
   name: string;
+  kind?: string | null;
+  province?: string | null;
   address: string | null;
   city: string | null;
   cuit: string | null;
@@ -141,6 +145,22 @@ function BusinessSection() {
     <Card footer={<Button onClick={() => save.mutate()}>Guardar</Button>}>
       <TextField label="Nombre" value={f.name} onChange={set("name")} />
       <div className="grid gap-3 sm:grid-cols-2">
+        <SelectField label="Rubro" value={f.kind ?? ""} onChange={set("kind")}>
+          <option value="">Sin cargar</option>
+          {BUSINESS_KINDS.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.label}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField label="Provincia" value={f.province ?? ""} onChange={set("province")}>
+          <option value="">Sin cargar</option>
+          {PROVINCES.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </SelectField>
         <TextField label="Dirección" value={f.address ?? ""} onChange={set("address")} />
         <TextField label="Localidad" value={f.city ?? ""} onChange={set("city")} />
         <TextField
