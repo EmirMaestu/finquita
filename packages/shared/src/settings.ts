@@ -1,4 +1,5 @@
 import { type AlertMatrix, DEFAULT_ALERTS } from "./alerts";
+import { type CatalogSettings, DEFAULT_CATALOG } from "./catalog";
 import { DEFAULT_SCALE, type ScaleSettings } from "./scale";
 /** Ajustes con sus valores por defecto (modo simple). */
 
@@ -131,6 +132,8 @@ export type SettingsMap = {
   tickets: TicketSettings;
   /** Ajustes > Dispositivos: balanza por puerto serie y etiquetas con peso o importe. */
   scale: ScaleSettings;
+  /** Ajustes > Catálogo: página pública con pedido por WhatsApp (apagado). */
+  catalog: CatalogSettings;
 };
 
 export const DEFAULT_SETTINGS: SettingsMap = {
@@ -142,6 +145,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   payments: DEFAULT_PAYMENTS,
   tickets: DEFAULT_TICKETS,
   scale: DEFAULT_SCALE,
+  catalog: DEFAULT_CATALOG,
 };
 
 /** Recargo de un medio sobre un monto: crédito +10 % sobre $ 8.550 → $ 855. */

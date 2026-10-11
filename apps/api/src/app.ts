@@ -28,6 +28,7 @@ import { payableRoutes } from "./routes/payables";
 import { priceListRoutes } from "./routes/pricelists";
 import { priceRoutes } from "./routes/prices";
 import { promotionRoutes } from "./routes/promotions";
+import { publicRoutes } from "./routes/public";
 import { purchasingRoutes } from "./routes/purchasing";
 import { receiptRoutes } from "./routes/receipts";
 import { reportRoutes } from "./routes/reports";
@@ -150,6 +151,7 @@ export function createApp(deps: AppDeps) {
   app.route("/api", settingsRoutes);
   app.route("/api", priceListRoutes);
   app.route("/api", resetRoutes);
+  app.route("/api", publicRoutes);
   app.route("/api", setupRoutes);
   app.route("/api", eventRoutes());
 

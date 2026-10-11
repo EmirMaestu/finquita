@@ -4,6 +4,7 @@ import {
   ALL_PERMISSIONS,
   type AlertKindCode,
   BUSINESS_KINDS,
+  catalogSlug,
   formatDate,
   formatKg,
   formatTime,
@@ -45,6 +46,7 @@ const SECTIONS = [
   ["dispositivos", "Dispositivos", "Prueba de la pistola, impresora, planilla de códigos"],
   ["tickets", "Tickets", "Encabezado, pie, impresión automática y copias"],
   ["whatsapp", "WhatsApp", "Fase 2: el bot. Hoy, pedidos con enlace"],
+  ["catalogo", "Catálogo", "Página pública con pedido por WhatsApp"],
   ["avisos", "Avisos", "Qué aviso le llega a cada rol, en la app y por push"],
   ["facturacion", "Facturación electrónica", "Próximamente"],
   ["datos", "Datos", "Importar, exportar y copias de seguridad"],
@@ -1432,6 +1434,80 @@ function ActivitySection() {
   );
 }
 
+/** Catálogo online: qué categorías se muestran, el WhatsApp y el texto de bienvenida. */
+function CatalogSection({ s }: { s: SettingsMap }) {
+  const save = useSave("catalog");
+  const me = useMe();
+  const c = s.catalog;
+  const cats = useQuery({
+    queryKey: ["categories"],
+    queryFn: () => api<{ id: string; name: string; parentId: string | null }[]>("/api/categories"),
+  });
+  const slug = c.slug || catalogSlug(me?.business.name ?? "");
+  const url = `${window.location.origin}/c/${slug}`;
+  const chosen = new Set(c.categoryIds);
+  return (
+    <div className="flex flex-col gap-4">
+      <Card>
+        <p className="m-0 text-sm text-texto-suave">
+          Una página pública con tus productos, el precio y si hay o no (sin cantidades). El cliente
+          arma el pedido y te lo manda por WhatsApp. No hay pago online.
+        </p>
+        <Toggle
+          label="Publicar el catálogo"
+          checked={c.enabled}
+          onChange={(v) => save.mutate({ enabled: v })}
+        />
+        <TextField
+          label="Dirección"
+          defaultValue={c.slug}
+          placeholder={catalogSlug(me?.business.name ?? "")}
+          onBlur={(e) => e.target.value !== c.slug && save.mutate({ slug: e.target.value })}
+          hint={url}
+        />
+        <TextField
+          label="WhatsApp del local"
+          inputMode="tel"
+          defaultValue={c.whatsapp}
+          placeholder="261 456-7890"
+          onBlur={(e) => e.target.value !== c.whatsapp && save.mutate({ whatsapp: e.target.value })}
+          hint="Ahí llegan los pedidos."
+        />
+        <TextField
+          label="Texto de bienvenida"
+          defaultValue={c.welcome}
+          placeholder="Hacé tu pedido y pasá a buscarlo"
+          onBlur={(e) => e.target.value !== c.welcome && save.mutate({ welcome: e.target.value })}
+        />
+        {c.enabled && (
+          <a href={`/c/${slug}`} target="_blank" rel="noreferrer" className="text-sm font-semibold">
+            Ver el catálogo
+          </a>
+        )}
+      </Card>
+      <Card title="Categorías que se muestran">
+        <p className="m-0 text-sm text-texto-suave">Sin marcar ninguna, se muestran todas.</p>
+        {(cats.data ?? [])
+          .filter((x) => !x.parentId)
+          .map((x) => (
+            <Toggle
+              key={x.id}
+              label={x.name}
+              checked={chosen.has(x.id)}
+              onChange={(v) =>
+                save.mutate({
+                  categoryIds: v
+                    ? [...c.categoryIds, x.id]
+                    : c.categoryIds.filter((id) => id !== x.id),
+                })
+              }
+            />
+          ))}
+      </Card>
+    </div>
+  );
+}
+
 function FeaturesSection({ s }: { s: SettingsMap }) {
   const save = useSave("features");
   const f = s.features;
@@ -1524,6 +1600,8 @@ function Section({ id, s }: { id: SectionId; s: SettingsMap }) {
       return <ActivitySection />;
     case "funciones":
       return <FeaturesSection s={s} />;
+    case "catalogo":
+      return <CatalogSection s={s} />;
   }
 }
 

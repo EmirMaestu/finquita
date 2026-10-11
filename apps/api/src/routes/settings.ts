@@ -108,6 +108,22 @@ const SCHEMAS = {
       showCustomerBalance: z.boolean(),
     })
     .partial(),
+  catalog: z
+    .object({
+      enabled: z.boolean(),
+      slug: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(
+          /^([a-z0-9][a-z0-9-]{1,58}[a-z0-9])?$/,
+          "La dirección va en minúsculas, con números y guiones",
+        ),
+      categoryIds: z.array(z.uuid()).max(200),
+      whatsapp: z.string().max(30),
+      welcome: z.string().max(300),
+    })
+    .partial(),
   scale: z
     .object({
       serial: z.boolean(),

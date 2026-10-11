@@ -150,7 +150,7 @@ Cada tarea dice qué secciones del spec leer (§) y cuándo está lista. Las tar
   Listo cuando: hay tests del parser (peso e importe) y del lector serie con un puerto simulado.
 - [x] T55 · **Factura por foto:** "Cargar desde foto" en Recepción; job en pg-boss que llama a un modelo de visión y devuelve proveedor, líneas y total para revisar; relación con productos por código del proveedor o nombre. Sin clave en `.env`, el botón no aparece.
   Listo cuando: un test con la respuesta del modelo simulada arma la recepción y no confirma nada sola.
-- [ ] T56 · **Catálogo online:** página pública por negocio con las categorías elegidas, precio minorista, "Hay" o "No hay", carrito y "Pedir por WhatsApp" (wa.me). Ajustes > Catálogo, apagado por defecto. Caddy sirve la ruta pública.
+- [x] T56 · **Catálogo online:** página pública por negocio con las categorías elegidas, precio minorista, "Hay" o "No hay", carrito y "Pedir por WhatsApp" (wa.me). Ajustes > Catálogo, apagado por defecto. Caddy sirve la ruta pública.
   Listo cuando: un e2e abre el catálogo sin sesión, arma un carrito y el enlace wa.me trae el pedido escrito.
 - [ ] T57 · **Reportes extra y repaso:** "Plata en stock" por producto en la lista, "Los que más ganancia dejan" en rentabilidad, exportar ventas con detalle; README y pendientes al día.
   Listo cuando: hay tests de plata en stock y del orden por ganancia, y `bun run check` y `bun run e2e` salen con 0.

@@ -34,8 +34,8 @@ export async function loginAs(page: Page, who: keyof typeof E2E.team) {
   await counterReady(page);
 }
 
-/** El dueño prende o apaga "PIN en el mostrador" (Ajustes > Funciones) por la API. */
-export async function setPin(on: boolean) {
+/** El dueño cambia una sección de Ajustes por la API (sin pasar por la pantalla). */
+export async function putSetting(key: string, value: Record<string, unknown>) {
   const ctx = await request.newContext({
     baseURL: E2E.webUrl,
     extraHTTPHeaders: { origin: E2E.webUrl },
@@ -45,11 +45,16 @@ export async function setPin(on: boolean) {
       data: { email: E2E.owner.email, password: E2E.owner.password },
     });
     expect(login.ok()).toBe(true);
-    const r = await ctx.put("/api/settings/features", { data: { pin: on } });
+    const r = await ctx.put(`/api/settings/${key}`, { data: value });
     expect(r.ok()).toBe(true);
   } finally {
     await ctx.dispose();
   }
+}
+
+/** El dueño prende o apaga "PIN en el mostrador" (Ajustes > Funciones) por la API. */
+export async function setPin(on: boolean) {
+  return putSetting("features", { pin: on });
 }
 
 /** Con el PIN prendido: la Mac del mostrador ya está habilitada y entra alguien con su PIN. */
