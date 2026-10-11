@@ -37,7 +37,8 @@ export const products = pgTable(
     id: id(),
     name: text().notNull(),
     categoryId: uuid().references(() => categories.id),
-    kind: text().$type<"product" | "service">().notNull().default("product"),
+    /** combo: se vende como producto y descuenta stock de cada componente (combo_items). */
+    kind: text().$type<"product" | "service" | "combo">().notNull().default("product"),
     /** Código interno o PLU (pesables y botones rápidos). */
     internalCode: text(),
     saleUnit: text().$type<SaleUnit>().notNull().default("unit"),
@@ -46,6 +47,9 @@ export const products = pgTable(
     /** Presentación vinculada: comparte el stock de otro producto (maple × 30 → huevo suelto). */
     stockBaseId: uuid().references((): AnyPgColumn => products.id),
     stockBaseFactor: qty("stock_base_factor"),
+    /** Variante (sabor, color, talle): stock y código propios, el precio del producto padre. */
+    variantOfId: uuid().references((): AnyPgColumn => products.id),
+    variantName: text(),
     costCents: money("cost_cents"),
     avgCostCents: money("avg_cost_cents"),
     marginBp: integer(),
@@ -226,4 +230,19 @@ export const priceListItems = pgTable(
     priceCents: money("price_cents").notNull(),
   },
   (t) => [uniqueIndex("price_list_items_pk").on(t.listId, t.productId)],
+);
+
+/** Componentes de un combo: al venderlo, sale `qty` de cada uno por combo. */
+export const comboItems = pgTable(
+  "combo_items",
+  {
+    comboId: uuid()
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    productId: uuid()
+      .notNull()
+      .references(() => products.id),
+    qty: qty("qty").notNull().default(1),
+  },
+  (t) => [uniqueIndex("combo_items_pk").on(t.comboId, t.productId)],
 );

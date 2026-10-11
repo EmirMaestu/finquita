@@ -8,7 +8,9 @@ export type ProductItem = {
   categoryId: string | null;
   categoryName: string | null;
   supplierName: string | null;
-  kind: "product" | "service";
+  kind: "product" | "service" | "combo";
+  variantOfId?: string | null;
+  variantName?: string | null;
   internalCode: string | null;
   saleUnit: "unit" | "kg" | "100g";
   priceCents: number;

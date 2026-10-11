@@ -56,7 +56,12 @@ import { QuickButtons } from "./QuickButtons";
 import { SaleDone } from "./SaleDone";
 import { type LineWarning, SaleList, SaleTable } from "./SaleLines";
 import { SearchBox } from "./SearchBox";
-import { PriceAtCheckoutDialog, PriceCheckDialog, RemoveReasonDialog } from "./SellExtras";
+import {
+  PriceAtCheckoutDialog,
+  PriceCheckDialog,
+  RemoveReasonDialog,
+  VariantPickerDialog,
+} from "./SellExtras";
 import {
   HeldSalesSheet,
   MiscDialog,
@@ -78,6 +83,7 @@ type Dialog =
   | { kind: "customer" }
   | { kind: "price-check" }
   | { kind: "list" }
+  | { kind: "variant"; product: LocalProduct; variants: { product: LocalProduct; stock: number }[] }
   | { kind: "remove"; lineId: string }
   | { kind: "price"; product: LocalProduct; qty?: number }
   | null;
@@ -214,6 +220,21 @@ export function SellPage() {
   /** Suma un producto a la venta (con el multiplicador "3 *" si lo hay). */
   const addToSale = useCallback(
     async (p: LocalProduct, qty?: number, priceCents?: number) => {
+      // Producto con variantes: primero se elige cuál (cada una tiene su stock).
+      if (settings.features.variants && !p.variantOfId) {
+        const vs = await localDb()
+          .products.filter((x) => x.variantOfId === p.id && x.active !== false)
+          .toArray();
+        if (vs.length) {
+          const variants = await Promise.all(
+            vs
+              .sort((a, b) => (a.variantName ?? "").localeCompare(b.variantName ?? ""))
+              .map(async (v) => ({ product: v, stock: await localStock(v) })),
+          );
+          setDialog({ kind: "variant", product: p, variants });
+          return;
+        }
+      }
       if (p.saleUnit !== "unit" && qty === undefined) {
         setDialog({ kind: "weight", product: p });
         return;
@@ -251,7 +272,12 @@ export function SellPage() {
         setAdultNotice(`${p.name} es para mayores de 18. Pedí documento si hace falta.`);
       focusSearch();
     },
-    [focusSearch, settings.pricing.weighedRoundingCents, settings.pricing.roundingCents],
+    [
+      focusSearch,
+      settings.pricing.weighedRoundingCents,
+      settings.pricing.roundingCents,
+      settings.features.variants,
+    ],
   );
 
   /** La venta pasa a otra lista: con el ajuste prendido, las líneas cargadas se recalculan. */
@@ -666,6 +692,17 @@ export function SellPage() {
             setDialog(null);
             if (c.overdueCents) toast({ text: `${c.name} tiene deuda vencida`, tone: "error" });
             focusSearch();
+          }}
+        />
+      )}
+      {dialog?.kind === "variant" && (
+        <VariantPickerDialog
+          product={dialog.product}
+          variants={dialog.variants}
+          onClose={() => setDialog(null)}
+          onPick={(v) => {
+            setDialog(null);
+            void addToSale(v);
           }}
         />
       )}

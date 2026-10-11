@@ -53,6 +53,7 @@ const SCHEMAS = {
       pin: z.boolean(),
       removeReason: z.boolean(),
       priceLists: z.boolean(),
+      variants: z.boolean(),
       promotions: z.boolean(),
       lots: z.boolean(),
       counts: z.boolean(),

@@ -229,7 +229,7 @@ export const productFields = z
   .object({
     name: z.string().min(1).max(120),
     categoryId: uuid.nullable(),
-    kind: z.enum(["product", "service"]),
+    kind: z.enum(["product", "service", "combo"]),
     internalCode: z.string().max(20).nullable(),
     saleUnit: z.enum(["unit", "kg", "100g"]),
     priceCents: cents.nonnegative(),
@@ -251,6 +251,9 @@ export const productFields = z
     /** Presentación vinculada: comparte el stock de otro producto. */
     stockBaseId: uuid.nullable(),
     stockBaseFactor: qty.refine((v) => v > 0, "Tiene que ser mayor a cero").nullable(),
+    /** Variante de otro producto (sabor, color, talle): su stock y su código, el mismo precio. */
+    variantOfId: uuid.nullable(),
+    variantName: z.string().trim().min(1).max(40).nullable(),
     /** Servicios (recargas): comisión en puntos básicos. */
     commissionBp: z.number().int().min(0).max(10000).nullable(),
     /** Envase retornable que se cobra aparte. */
@@ -269,6 +272,16 @@ export const productUpsert = z.object({
   barcodes: z.array(z.string().min(3).max(32)).optional(),
   /** Stock inicial del alta rápida. */
   initialStock: qty.optional(),
+  /** Combo: sus componentes (reemplazan a los que tenía). */
+  comboItems: z
+    .array(
+      z.object({
+        productId: uuid,
+        qty: qty.refine((v) => v > 0, "La cantidad tiene que ser positiva"),
+      }),
+    )
+    .max(30)
+    .optional(),
 });
 
 // ── Clientes y fiado ─────────────────────────────────────────────────────────

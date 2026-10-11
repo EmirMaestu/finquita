@@ -222,3 +222,38 @@ export function PriceAtCheckoutDialog({
     </Sheet>
   );
 }
+
+/** Un producto con variantes: se elige cuál (sabor, color, talle), cada una con su stock. */
+export function VariantPickerDialog({
+  product,
+  variants,
+  onPick,
+  onClose,
+}: {
+  product: LocalProduct;
+  variants: { product: LocalProduct; stock: number }[];
+  onPick: (p: LocalProduct) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet open onClose={onClose} title={product.name}>
+      <div className="flex flex-col gap-2">
+        <p className="m-0 text-sm text-texto-suave">¿Cuál?</p>
+        {variants.map((v, i) => (
+          <Button
+            key={v.product.id}
+            variant="secondary"
+            size="lg"
+            autoFocus={i === 0}
+            onClick={() => onPick(v.product)}
+          >
+            {v.product.variantName ?? v.product.name}
+            <span className="ml-2 text-sm font-normal text-texto-suave">
+              {formatQty(v.stock)} en stock
+            </span>
+          </Button>
+        ))}
+      </div>
+    </Sheet>
+  );
+}

@@ -1,4 +1,5 @@
 import { newId, type OpPayload, roundQty } from "@mostrador/shared";
+import { stockDeltas } from "../data/catalog";
 import { localDb } from "../data/db";
 import type { Delta } from "../data/types";
 import { syncClient, syncEngine } from "../sync";
@@ -12,19 +13,6 @@ type SaleRef = {
   customerId: string | null;
   changeCents: number;
 };
-
-async function stockDelta(
-  productId: string,
-  qty: number,
-): Promise<Omit<Delta, "opId" | "id"> | null> {
-  const p = await localDb().products.get(productId);
-  if (!p || p.kind === "service") return null;
-  return {
-    kind: "stock",
-    key: p.stockBaseId ?? p.id,
-    amount: roundQty(qty * (p.stockBaseId ? (p.stockBaseFactor ?? 1) : 1)),
-  };
-}
 
 /** Devolución desde el ticket: viaja por la cola; lo que vuelve a la góndola suma stock. */
 export async function returnSaleLocal(a: {
@@ -43,8 +31,7 @@ export async function returnSaleLocal(a: {
   for (const r of a.lines) {
     const l = a.sale.lines.find((x) => x.id === r.saleLineId);
     if (!l?.productId || r.destination !== "shelf") continue;
-    const d = await stockDelta(l.productId, r.qty);
-    if (d) deltas.push(d);
+    deltas.push(...(await stockDeltas(l.productId, r.qty)));
   }
   if (a.refundMethod === "credit" && a.sale.customerId)
     deltas.push({ kind: "balance", key: a.sale.customerId, amount: -total });
@@ -98,8 +85,7 @@ export async function voidSaleLocal(a: {
   const deltas: Omit<Delta, "opId" | "id">[] = [];
   for (const l of a.sale.lines) {
     if (!l.productId || (l.kind !== "product" && l.kind !== "container")) continue;
-    const d = await stockDelta(l.productId, l.qty);
-    if (d) deltas.push(d);
+    deltas.push(...(await stockDeltas(l.productId, l.qty)));
   }
   const fiado = a.sale.payments
     .filter((p) => p.method === "account")

@@ -1299,6 +1299,12 @@ function FeaturesSection({ s }: { s: SettingsMap }) {
         onChange={(v) => save.mutate({ priceLists: v })}
       />
       <Toggle
+        label="Variantes"
+        hint="Sabor, color o talle: cada variante con su stock y su código, al precio del producto. Al vender, se elige cuál."
+        checked={f.variants}
+        onChange={(v) => save.mutate({ variants: v })}
+      />
+      <Toggle
         label="Motivo al quitar un ítem"
         hint="Al quitar una línea de la venta se elige por qué: se arrepintió, error de escaneo, sin plata u otro. Queda en Actividad y en el reporte de caja."
         checked={f.removeReason}

@@ -5,6 +5,7 @@ import type { Db } from "../db/client";
 import {
   barcodes,
   categories,
+  comboItems,
   customers,
   members,
   priceListItems,
@@ -45,7 +46,21 @@ const COSTS = ["costCents", "avgCostCents", "marginBp"];
 /** Lo que baja a cada dispositivo. Lo que el rol no puede ver, no viaja. */
 const ENTITIES: Record<string, EntityDef> = {
   products: {
-    load: byIds(products),
+    // Con los componentes de los combos (Vender calcula cuántos hay).
+    load: async (db, ids) => {
+      const rows = (await db.select().from(products).where(inArray(products.id, ids))) as Row[];
+      const items = await db.select().from(comboItems).where(inArray(comboItems.comboId, ids));
+      return rows.map((r) =>
+        r.kind === "combo"
+          ? {
+              ...r,
+              comboItems: items
+                .filter((i) => i.comboId === r.id)
+                .map((i) => ({ productId: i.productId, qty: i.qty })),
+            }
+          : r,
+      );
+    },
     shape: (row, v) => {
       if (row.deletedAt) return null;
       if (effectiveGrant(v.role, "view_costs", v.overrides) === "allow") return row;

@@ -4,10 +4,12 @@ import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { useCan } from "../../app/session";
 import { fetchProduct, type ProductDetail } from "../../data/products";
+import { useSettings } from "../../data/settings";
 import { Button } from "../../ui/Button";
 import { ErrorState, Skeleton } from "../../ui/States";
 import { Tabs } from "../../ui/Tabs";
 import { AdjustStockSheet } from "./AdjustStockSheet";
+import { ComboSummary, VariantsCard } from "./ProductExtras";
 import { ProductChips, StockChip } from "./StockChip";
 
 type Tab = "general" | "precio" | "stock" | "proveedores" | "historial";
@@ -106,6 +108,7 @@ export function ProductDetailView({
   const seeCosts = useCan("view_costs");
   const canEdit = useCan("change_prices");
   const canAdjust = useCan("adjust_stock");
+  const variantsOn = useSettings().features.variants;
   const [adjust, setAdjust] = useState(initialAdjust ?? false);
   const q = useQuery({ queryKey: ["product", id], queryFn: () => fetchProduct(id) });
   if (q.isPending) {
@@ -171,9 +174,11 @@ export function ProductDetailView({
             <Row label="Tipo">
               {p.kind === "service"
                 ? "Servicio"
-                : p.saleUnit === "kg"
-                  ? "Pesable (por kilo)"
-                  : "Por unidad"}
+                : p.kind === "combo"
+                  ? "Combo"
+                  : p.saleUnit === "kg"
+                    ? "Pesable (por kilo)"
+                    : "Por unidad"}
             </Row>
             <Row label="Códigos de barras">
               {p.barcodes.length ? p.barcodes.join(", ") : "Sin código"}
@@ -198,6 +203,11 @@ export function ProductDetailView({
             )}
             {p.kind === "service" && p.commissionBp != null && (
               <Row label="Comisión">{formatPercent(p.commissionBp, { decimals: 1 })}</Row>
+            )}
+            {p.kind === "combo" && <ComboSummary id={p.id} />}
+            {p.variantOfId && <Row label="Variante">{p.variantName}</Row>}
+            {variantsOn && p.kind === "product" && !p.variantOfId && (
+              <VariantsCard product={p} canEdit={canEdit} />
             )}
           </div>
         )}

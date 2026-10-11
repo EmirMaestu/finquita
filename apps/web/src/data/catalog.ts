@@ -1,3 +1,4 @@
+import { roundQty } from "@mostrador/shared";
 import { localDb } from "./db";
 import type { LocalProduct } from "./types";
 
@@ -23,9 +24,44 @@ export async function findByCode(code: string): Promise<LocalProduct | null> {
   return byPlu && byPlu.active !== false ? byPlu : null;
 }
 
+/**
+ * Lo que mueve en el stock local vender (−) o devolver (+) `qty` de un producto: el producto
+ * base en las presentaciones y cada componente en los combos.
+ */
+export async function stockDeltas(
+  productId: string,
+  qty: number,
+): Promise<{ kind: "stock"; key: string; amount: number }[]> {
+  const p = await localDb().products.get(productId);
+  if (!p || p.kind === "service") return [];
+  if (p.kind === "combo") {
+    const out = [];
+    for (const it of p.comboItems ?? [])
+      out.push(...(await stockDeltas(it.productId, roundQty(qty * it.qty))));
+    return out;
+  }
+  return [
+    {
+      kind: "stock",
+      key: p.stockBaseId ?? p.id,
+      amount: roundQty(qty * (p.stockBaseId ? (p.stockBaseFactor ?? 1) : 1)),
+    },
+  ];
+}
+
 /** Stock que se ve en el dispositivo: el del servidor más lo vendido sin confirmar. */
 export async function localStock(p: LocalProduct): Promise<number> {
   const db = localDb();
+  // Un combo alcanza para lo que dé su componente más escaso.
+  if (p.kind === "combo") {
+    let min = Number.POSITIVE_INFINITY;
+    for (const it of p.comboItems ?? []) {
+      const c = await db.products.get(it.productId);
+      if (!c || c.kind === "service") continue;
+      min = Math.min(min, Math.floor((await localStock(c)) / it.qty));
+    }
+    return Number.isFinite(min) ? min : 0;
+  }
   const baseId = p.stockBaseId ?? p.id;
   const base = p.stockBaseId ? await db.products.get(baseId) : p;
   const deltas = await db.deltas.where("[kind+key]").equals(["stock", baseId]).toArray();

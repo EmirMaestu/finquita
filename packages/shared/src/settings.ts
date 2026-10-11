@@ -8,6 +8,8 @@ export type Features = {
   removeReason: boolean;
   /** Listas de precios de venta (Mayorista, etc.) además de la minorista. */
   priceLists: boolean;
+  /** Variantes de producto (sabor, color, talle) con stock y código propios. */
+  variants: boolean;
   promotions: boolean;
   lots: boolean;
   counts: boolean;
@@ -18,6 +20,7 @@ export const DEFAULT_FEATURES: Features = {
   pin: false,
   removeReason: false,
   priceLists: false,
+  variants: false,
   promotions: false,
   lots: false,
   counts: false,

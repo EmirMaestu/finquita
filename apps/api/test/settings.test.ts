@@ -50,6 +50,7 @@ describe("ajustes", () => {
       pin: true,
       removeReason: false,
       priceLists: false,
+      variants: false,
       promotions: true,
       lots: false,
       counts: false,

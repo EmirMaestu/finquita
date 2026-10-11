@@ -92,6 +92,13 @@
       "when": 1791692445024,
       "tag": "0012_price_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1791693227211,
+      "tag": "0013_variants_combos",
+      "breakpoints": true
     }
   ]
 }

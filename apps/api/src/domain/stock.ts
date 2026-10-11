@@ -1,6 +1,12 @@
 import { formatQty, newId, roundQty } from "@mostrador/shared";
 import { and, eq, ne } from "drizzle-orm";
-import { alerts, products, type StockMovementKind, stockMovements } from "../db/schema/index";
+import {
+  alerts,
+  comboItems,
+  products,
+  type StockMovementKind,
+  stockMovements,
+} from "../db/schema/index";
 import { raiseAlert } from "./alerts";
 import { type DbOrTx, Rejection } from "./types";
 
@@ -26,12 +32,26 @@ export type StockResult = { movementId: string; productId: string; resultingQty:
 /**
  * Agrega un movimiento al libro de stock y actualiza el total en la misma transacción.
  * Las presentaciones vinculadas (maple × 30) mueven el stock de su producto base.
- * Los servicios no llevan stock. El stock puede quedar negativo: se avisa, no se bloquea.
+ * Los servicios no llevan stock; los combos mueven el de cada componente. El stock puede
+ * quedar negativo: se avisa, no se bloquea.
  */
 export async function applyStock(tx: DbOrTx, ch: StockChange): Promise<StockResult | null> {
   const [p] = await tx.select().from(products).where(eq(products.id, ch.productId)).for("update");
   if (!p) throw new Rejection("El producto no existe");
   if (p.kind === "service") return null;
+  if (p.kind === "combo") {
+    const items = await tx.select().from(comboItems).where(eq(comboItems.comboId, p.id));
+    for (const it of items) {
+      await applyStock(tx, {
+        ...ch,
+        id: undefined,
+        productId: it.productId,
+        qty: roundQty(ch.qty * it.qty),
+        note: ch.note ?? `Combo: ${p.name}`,
+      });
+    }
+    return null;
+  }
 
   let target = p;
   let q = ch.qty;

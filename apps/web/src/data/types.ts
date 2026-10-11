@@ -5,11 +5,16 @@ export type LocalProduct = {
   id: string;
   name: string;
   categoryId: string | null;
-  kind: "product" | "service";
+  kind: "product" | "service" | "combo";
   internalCode: string | null;
   saleUnit: "unit" | "kg" | "100g";
   stockBaseId: string | null;
   stockBaseFactor: number | null;
+  /** Variante (sabor, color, talle) de otro producto. */
+  variantOfId?: string | null;
+  variantName?: string | null;
+  /** Combo: sus componentes. */
+  comboItems?: { productId: string; qty: number }[];
   priceCents: number;
   costCents?: number | null;
   marginBp?: number | null;

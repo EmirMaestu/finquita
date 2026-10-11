@@ -5,6 +5,7 @@ import {
   marginOnCostBp,
   newId,
   productFields,
+  productUpsert,
   qty as qtySchema,
   stockState,
   todayAR,
@@ -312,13 +313,22 @@ catalogRoutes.get("/products/:id", requireActor(), async (c) => {
   });
 });
 
-const createProduct = productFields.extend({
-  id: z.uuid().optional(),
-  name: z.string().min(1).max(120),
-  priceCents: z.number().int().nonnegative(),
-  barcodes: z.array(z.string().min(3).max(32)).max(20).optional(),
-  initialStock: qtySchema.optional(),
-});
+const comboItemsSchema = productUpsert.shape.comboItems;
+
+const createProduct = productFields
+  .extend({
+    id: z.uuid().optional(),
+    /** Una variante toma el nombre del producto y su nombre de variante si no se manda. */
+    name: z.string().min(1).max(120).optional(),
+    priceCents: z.number().int().nonnegative().optional(),
+    barcodes: z.array(z.string().min(3).max(32)).max(20).optional(),
+    initialStock: qtySchema.optional(),
+    comboItems: comboItemsSchema,
+  })
+  .refine((b) => b.variantOfId || (b.name && b.priceCents !== undefined), {
+    message: "Poné el nombre y el precio",
+    path: ["name"],
+  });
 
 async function assertCodesFree(db: Db, codes: string[], productId: string) {
   if (!codes.length) return;
@@ -347,23 +357,33 @@ async function assertPluFree(db: Db, plu: string | null | undefined, productId: 
 
 /** Alta de producto (dueño o encargado; el alta rápida del cajero va por la cola). */
 catalogRoutes.post("/products", requireActor(), validate("json", createProduct), async (c) => {
-  const { id: given, barcodes: codes = [], initialStock, ...changes } = c.req.valid("json");
+  const {
+    id: given,
+    barcodes: codes = [],
+    initialStock,
+    comboItems,
+    ...changes
+  } = c.req.valid("json");
   const id = given ?? newId();
   const db = c.get("db");
   await assertCodesFree(db, codes, id);
   await assertPluFree(db, changes.internalCode, id);
-  if (changes.costCents && changes.marginBp === undefined) {
+  if (changes.costCents && changes.priceCents !== undefined && changes.marginBp === undefined) {
     changes.marginBp = marginOnCostBp(changes.costCents, changes.priceCents);
   }
   await runDomain(c, (tx, ctx) =>
-    upsertProduct(tx, ctx, { id, changes, barcodes: codes, initialStock }),
+    upsertProduct(tx, ctx, { id, changes, barcodes: codes, initialStock, comboItems }),
   );
   const [row] = await db.select().from(products).where(eq(products.id, id));
   const [item] = await present(db, row ? [row] : [], await canSeeCosts(c));
   return c.json(item, 201);
 });
 
-const patchProduct = z.object({ changes: productFields, base: productFields.optional() });
+const patchProduct = z.object({
+  changes: productFields,
+  base: productFields.optional(),
+  comboItems: comboItemsSchema,
+});
 
 /** Edición campo por campo (los campos que no se mandan no se tocan). */
 catalogRoutes.patch("/products/:id", requireActor(), validate("json", patchProduct), async (c) => {
@@ -371,14 +391,14 @@ catalogRoutes.patch("/products/:id", requireActor(), validate("json", patchProdu
   const db = c.get("db");
   const [row] = await db.select().from(products).where(eq(products.id, id));
   if (!row || row.deletedAt) throw notFound("Ese producto no existe.");
-  const { changes, base } = c.req.valid("json");
+  const { changes, base, comboItems } = c.req.valid("json");
   if ("costCents" in changes || "priceCents" in changes) {
     const cost = changes.costCents ?? row.costCents;
     const price = changes.priceCents ?? row.priceCents;
     if (cost && changes.marginBp === undefined) changes.marginBp = marginOnCostBp(cost, price);
   }
   await assertPluFree(db, changes.internalCode, id);
-  await runDomain(c, (tx, ctx) => upsertProduct(tx, ctx, { id, changes, base }));
+  await runDomain(c, (tx, ctx) => upsertProduct(tx, ctx, { id, changes, base, comboItems }));
   const [next] = await db.select().from(products).where(eq(products.id, id));
   const [item] = await present(db, next ? [next] : [], await canSeeCosts(c));
   return c.json(item);

@@ -140,7 +140,7 @@ Cada tarea dice qué secciones del spec leer (§) y cuándo está lista. Las tar
   Listo cuando: hay tests del redondeo ($ 3.375 → $ 3.400 con múltiplo de 50) y un e2e cobra con doble Enter.
 - [x] T50 · **Listas de precios de venta:** Minorista por defecto, listas extra con precio por producto o % sobre la minorista, lista asignada al cliente, cambio de lista en Vender con o sin recálculo; funciona sin conexión.
   Listo cuando: un test vende el mismo producto a dos clientes con listas distintas y da precios distintos.
-- [ ] T51 · **Variantes y combos como producto:** variantes con stock y código propios; combos que descuentan stock de cada componente, aunque las promociones estén apagadas.
+- [x] T51 · **Variantes y combos como producto:** variantes con stock y código propios; combos que descuentan stock de cada componente, aunque las promociones estén apagadas.
   Listo cuando: hay tests de stock de un combo y de una variante.
 - [ ] T52 · **Alta del negocio y bienvenida:** rubro, provincia y localidad en la pantalla de datos del negocio (T45), categorías precargadas por rubro, categoría no obligatoria y bienvenida con tutorial interactivo, videos u omitir, sin robar el foco de Vender.
   Listo cuando: un e2e crea el negocio, elige Almacén, ve las categorías y escanea sin hacer clic.
