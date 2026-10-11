@@ -1,15 +1,31 @@
-import { type ImportRow, marginOnCostBp, newId, normalizeSheet } from "@mostrador/shared";
+import {
+  type ImportRow,
+  marginOnCostBp,
+  newId,
+  normalizeSheet,
+  readCategories,
+  readCustomers,
+  readSuppliers,
+} from "@mostrador/shared";
 import { and, eq, ilike, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app";
 import { requireActor } from "../auth/actor";
-import { requirePermission } from "../auth/permissions";
-import { barcodes, categories, products, supplierProducts, suppliers } from "../db/schema/index";
+import { requireFull, requirePermission } from "../auth/permissions";
+import {
+  barcodes,
+  categories,
+  customers,
+  products,
+  supplierProducts,
+  suppliers,
+} from "../db/schema/index";
 import { upsertProduct } from "../domain/catalog";
 import { runDomain } from "../domain/request";
 import type { DbOrTx } from "../domain/types";
 import { auditFrom } from "../lib/audit";
+import { notFound } from "../lib/errors";
 import { validate } from "../lib/validate";
 
 const body = z.object({
@@ -227,5 +243,177 @@ importRoutes.post(
       after: result,
     });
     return c.json({ summary: result });
+  },
+);
+
+// ── Clientes, proveedores y categorías (plantillas CSV de columnas fijas) ─────────
+
+const simpleBody = z.object({
+  rows: z
+    .array(z.array(z.string().max(500)))
+    .min(1)
+    .max(5001),
+});
+
+type Planned = { line: number; name: string; action: "new" | "exists" | "error"; error?: string };
+
+/** Qué pasaría con cada fila: nueva, ya existe (por nombre) o con error. No cambia nada. */
+async function planSimple(
+  db: DbOrTx,
+  kind: "customers" | "suppliers" | "categories",
+  rows: string[][],
+) {
+  const lower = (s: string) => s.trim().toLowerCase();
+  const out: Planned[] = [];
+  if (kind === "customers") {
+    const have = new Set(
+      (
+        await db.select({ name: customers.name }).from(customers).where(isNull(customers.deletedAt))
+      ).map((c) => lower(c.name)),
+    );
+    const read = readCustomers(rows);
+    for (const r of read) {
+      if (!r.data) out.push({ line: r.line, name: "", action: "error", error: r.error ?? "" });
+      else if (have.has(lower(r.data.name)))
+        out.push({ line: r.line, name: r.data.name, action: "exists" });
+      else {
+        have.add(lower(r.data.name));
+        out.push({ line: r.line, name: r.data.name, action: "new" });
+      }
+    }
+    return { out, customers: read, suppliers: [], categories: [] };
+  }
+  if (kind === "suppliers") {
+    const have = new Set(
+      (
+        await db.select({ name: suppliers.name }).from(suppliers).where(isNull(suppliers.deletedAt))
+      ).map((s) => lower(s.name)),
+    );
+    const read = readSuppliers(rows);
+    for (const r of read) {
+      if (!r.data) out.push({ line: r.line, name: "", action: "error", error: r.error ?? "" });
+      else if (have.has(lower(r.data.name)))
+        out.push({ line: r.line, name: r.data.name, action: "exists" });
+      else {
+        have.add(lower(r.data.name));
+        out.push({ line: r.line, name: r.data.name, action: "new" });
+      }
+    }
+    return { out, customers: [], suppliers: read, categories: [] };
+  }
+  const cats = await db
+    .select({ id: categories.id, name: categories.name, parentId: categories.parentId })
+    .from(categories)
+    .where(isNull(categories.deletedAt));
+  const key = (parent: string, child: string | null) =>
+    `${lower(parent)}>${child ? lower(child) : ""}`;
+  const byId = new Map(cats.map((c) => [c.id, c]));
+  const have = new Set(
+    cats.map((c) => {
+      const p = c.parentId ? byId.get(c.parentId) : undefined;
+      return p ? key(p.name, c.name) : key(c.name, null);
+    }),
+  );
+  const read = readCategories(rows);
+  for (const r of read) {
+    if (!r.data) {
+      out.push({ line: r.line, name: "", action: "error", error: r.error ?? "" });
+      continue;
+    }
+    const k = key(r.data.name, r.data.child);
+    const name = r.data.child ? `${r.data.name} › ${r.data.child}` : r.data.name;
+    if (have.has(k)) out.push({ line: r.line, name, action: "exists" });
+    else {
+      have.add(k);
+      out.push({ line: r.line, name, action: "new" });
+    }
+  }
+  return { out, customers: [], suppliers: [], categories: read };
+}
+
+const simpleSummary = (out: Planned[]) => ({
+  new: out.filter((o) => o.action === "new").length,
+  existing: out.filter((o) => o.action === "exists").length,
+  errors: out.filter((o) => o.action === "error").length,
+});
+
+const SIMPLE = ["customers", "suppliers", "categories"] as const;
+const simpleKind = (k: string) => {
+  if (!(SIMPLE as readonly string[]).includes(k)) throw notFound("No hay importación para eso.");
+  return k as (typeof SIMPLE)[number];
+};
+
+importRoutes.post(
+  "/import/:kind/preview",
+  requireActor(),
+  requireFull("settings"),
+  validate("json", simpleBody),
+  async (c) => {
+    const kind = simpleKind(c.req.param("kind"));
+    const { out } = await planSimple(c.get("db"), kind, c.req.valid("json").rows);
+    return c.json({ summary: simpleSummary(out), items: out.slice(0, 2000) });
+  },
+);
+
+/** Confirmar: agrega lo nuevo en una transacción; lo que ya existe (mismo nombre) no se toca. */
+importRoutes.post(
+  "/import/:kind/confirm",
+  requireActor(),
+  requireFull("settings"),
+  validate("json", simpleBody),
+  async (c) => {
+    const kind = simpleKind(c.req.param("kind"));
+    const { rows } = c.req.valid("json");
+    const db = c.get("db");
+    const summary = await db.transaction(async (tx) => {
+      const plan = await planSimple(tx, kind, rows);
+      const isNew = new Set(plan.out.filter((o) => o.action === "new").map((o) => o.line));
+      for (const r of plan.customers) {
+        if (!r.data || !isNew.has(r.line)) continue;
+        const termsDays = { weekly: 7, biweekly: 15, "30d": 30, month_end: 30 }[r.data.terms];
+        await tx.insert(customers).values({ id: newId(), ...r.data, termsDays });
+      }
+      for (const r of plan.suppliers) {
+        if (!r.data || !isNew.has(r.line)) continue;
+        await tx.insert(suppliers).values({ id: newId(), ...r.data });
+      }
+      const catId = new Map<string, string>();
+      for (const r of plan.categories) {
+        if (!r.data || !isNew.has(r.line)) continue;
+        const findOrCreate = async (
+          name: string,
+          parentId: string | null,
+          marginBp: number | null,
+        ) => {
+          const k = `${parentId ?? ""}>${name.toLowerCase()}`;
+          const cached = catId.get(k);
+          if (cached) return cached;
+          const [found] = await tx
+            .select({ id: categories.id })
+            .from(categories)
+            .where(
+              and(
+                ilike(categories.name, name),
+                isNull(categories.deletedAt),
+                parentId ? eq(categories.parentId, parentId) : isNull(categories.parentId),
+              ),
+            );
+          const id = found?.id ?? newId();
+          if (!found)
+            await tx.insert(categories).values({ id, name, parentId, defaultMarginBp: marginBp });
+          catId.set(k, id);
+          return id;
+        };
+        const parent = await findOrCreate(r.data.name, null, r.data.child ? null : r.data.marginBp);
+        if (r.data.child) await findOrCreate(r.data.child, parent, r.data.marginBp);
+      }
+      return simpleSummary(plan.out);
+    });
+    await auditFrom(c, db, {
+      action: `import.${kind}`,
+      entityType: kind,
+      after: summary,
+    });
+    return c.json({ summary });
   },
 );

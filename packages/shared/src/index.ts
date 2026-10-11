@@ -23,6 +23,7 @@ export * from "./reports";
 export * from "./settings";
 export * from "./suggested";
 export * from "./sync";
+export * from "./templates";
 export * from "./ticket";
 export * from "./weights";
 export * from "./xlsx";

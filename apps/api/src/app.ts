@@ -31,6 +31,7 @@ import { promotionRoutes } from "./routes/promotions";
 import { purchasingRoutes } from "./routes/purchasing";
 import { receiptRoutes } from "./routes/receipts";
 import { reportRoutes } from "./routes/reports";
+import { resetRoutes } from "./routes/reset";
 import { salesRoutes } from "./routes/sales";
 import { settingsRoutes } from "./routes/settings";
 import { setupRoutes } from "./routes/setup";
@@ -137,6 +138,7 @@ export function createApp(deps: AppDeps) {
   app.route("/api", reportRoutes);
   app.route("/api", settingsRoutes);
   app.route("/api", priceListRoutes);
+  app.route("/api", resetRoutes);
   app.route("/api", setupRoutes);
   app.route("/api", eventRoutes());
 

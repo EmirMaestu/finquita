@@ -20,7 +20,7 @@ import { ChevronLeft, ChevronRight, FileText, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
-import { useCan, usePinEnabled } from "../../app/session";
+import { useCan, useMe, usePinEnabled } from "../../app/session";
 import { ApiError, api, credentials, downloadFile } from "../../data/api";
 import { useScanner } from "../../scan/useScanner";
 import { syncEngine } from "../../sync";
@@ -31,6 +31,7 @@ import { SelectField, TextField, Toggle } from "../../ui/Field";
 import { ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
 import { useWide } from "../../ui/useMedia";
+import { ImportCard, ResetCard } from "./DataImport";
 import { PriceListsCard } from "./PriceListsCard";
 
 const SECTIONS = [
@@ -1155,21 +1156,10 @@ function WhatsappSection() {
 }
 
 function DataSection() {
-  const navigate = useNavigate();
+  const me = useMe();
   return (
     <div className="flex flex-col gap-4">
-      <Card
-        title="Importar"
-        footer={
-          <Button variant="secondary" onClick={() => navigate("/productos/importar")}>
-            Importar productos desde Excel
-          </Button>
-        }
-      >
-        <p className="m-0 text-sm text-texto-suave">
-          Las listas de precios de proveedores se importan desde Compras.
-        </p>
-      </Card>
+      <ImportCard />
       <Card
         title="Exportar"
         footer={
@@ -1206,6 +1196,7 @@ function DataSection() {
           local (7 diarias, 4 semanales y 12 mensuales). Una vez por mes se prueba restaurar.
         </p>
       </Card>
+      {me?.member.role === "owner" && <ResetCard businessName={me.business.name} />}
     </div>
   );
 }

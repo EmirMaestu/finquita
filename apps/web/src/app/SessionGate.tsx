@@ -9,8 +9,10 @@ import { LoginPage } from "../pages/auth/LoginPage";
 import { SetPinPrompt } from "../pages/auth/SetPinPrompt";
 import { SwitchUser } from "../pages/auth/SwitchUser";
 import { SetupBusinessPage } from "../pages/home/Setup";
+import { clearLocalData } from "../pages/settings/DataImport";
 import { primeSaleNumbers } from "../sell/complete";
 import { syncEngine } from "../sync";
+import { useSyncStatus } from "../sync/status";
 import { SkeletonList } from "../ui/States";
 import { LiveShell } from "./LiveShell";
 import { lockScreen, useLockState } from "./lock";
@@ -89,6 +91,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   return (
     <SessionProvider me={me}>
       <SyncOnLogin me={me} />
+      <ResetWatcher />
       <IdleLock me={me} />
       {me.needsPin && <SetPinPrompt memberId={me.member.id} name={me.member.name} />}
       <LiveShell
@@ -139,6 +142,31 @@ function IdleLock({ me }: { me: Me }) {
       onCancel={lock === "switch" ? () => lockScreen.close() : undefined}
     />
   );
+}
+
+/**
+ * "Restablecer negocio" desde otro dispositivo: cuando baja el ajuste "reset", este vacía su
+ * copia local (ventas y cola de prueba incluidas) y vuelve a bajar todo.
+ */
+function ResetWatcher() {
+  const { version } = useSyncStatus();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: se revisa después de cada sincronización
+  useEffect(() => {
+    void (async () => {
+      const db = localDb();
+      const at = ((await db.settings.get("reset"))?.value as { at?: string } | undefined)?.at;
+      if (!at) return;
+      const seen = await db.getMeta<string>("reset.seen");
+      if (seen === at) return;
+      // Un dispositivo que se instaló después del restablecimiento no tiene nada viejo.
+      if (seen !== undefined || (await db.sales.count()) > 0) {
+        await clearLocalData();
+        await syncEngine().kick();
+      }
+      await db.setMeta("reset.seen", at);
+    })();
+  }, [version]);
+  return null;
 }
 
 /**
