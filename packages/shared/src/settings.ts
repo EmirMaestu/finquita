@@ -1,4 +1,5 @@
 import { type AlertMatrix, DEFAULT_ALERTS } from "./alerts";
+import { DEFAULT_SCALE, type ScaleSettings } from "./scale";
 /** Ajustes con sus valores por defecto (modo simple). */
 
 export type Features = {
@@ -128,6 +129,8 @@ export type SettingsMap = {
   pricing: PricingSettings;
   payments: PaymentsSettings;
   tickets: TicketSettings;
+  /** Ajustes > Dispositivos: balanza por puerto serie y etiquetas con peso o importe. */
+  scale: ScaleSettings;
 };
 
 export const DEFAULT_SETTINGS: SettingsMap = {
@@ -138,6 +141,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   pricing: DEFAULT_PRICING,
   payments: DEFAULT_PAYMENTS,
   tickets: DEFAULT_TICKETS,
+  scale: DEFAULT_SCALE,
 };
 
 /** Recargo de un medio sobre un monto: crédito +10 % sobre $ 8.550 → $ 855. */

@@ -146,7 +146,7 @@ Cada tarea dice qué secciones del spec leer (§) y cuándo está lista. Las tar
   Listo cuando: un e2e crea el negocio, elige Almacén, ve las categorías y escanea sin hacer clic.
 - [x] T53 · **Plantillas CSV y Restablecer negocio:** plantilla descargable en cada importación (productos, clientes, proveedores y categorías) y Restablecer negocio con confirmación escrita, solo para el dueño.
   Listo cuando: un test importa la plantilla con dos filas y otro restablece sin borrar usuarios ni ajustes.
-- [ ] T54 · **Balanza:** Web Serial en Ajustes > Dispositivos, "Leer balanza" (F8) en el teclado de peso y lectura de etiquetas de balanza con formato configurable que no choque con los códigos internos de T22.
+- [x] T54 · **Balanza:** Web Serial en Ajustes > Dispositivos, "Leer balanza" (F8) en el teclado de peso y lectura de etiquetas de balanza con formato configurable que no choque con los códigos internos de T22.
   Listo cuando: hay tests del parser (peso e importe) y del lector serie con un puerto simulado.
 - [ ] T55 · **Factura por foto:** "Cargar desde foto" en Recepción; job en pg-boss que llama a un modelo de visión y devuelve proveedor, líneas y total para revisar; relación con productos por código del proveedor o nombre. Sin clave en `.env`, el botón no aparece.
   Listo cuando: un test con la respuesta del modelo simulada arma la recepción y no confirma nada sola.

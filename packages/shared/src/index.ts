@@ -20,6 +20,7 @@ export * from "./promotions";
 export * from "./qty";
 export * from "./receiving";
 export * from "./reports";
+export * from "./scale";
 export * from "./settings";
 export * from "./suggested";
 export * from "./sync";

@@ -10,6 +10,7 @@ import {
   PROVINCES,
   pinByRole,
   type SettingsMap,
+  validScalePrefix,
   writeCsv,
 } from "@mostrador/shared";
 import { and, asc, eq, isNull, max } from "drizzle-orm";
@@ -105,6 +106,39 @@ const SCHEMAS = {
       autoPrint: z.boolean(),
       copies: z.number().int().min(1).max(3),
       showCustomerBalance: z.boolean(),
+    })
+    .partial(),
+  scale: z
+    .object({
+      serial: z.boolean(),
+      baudRate: z.union([
+        z.literal(1200),
+        z.literal(2400),
+        z.literal(4800),
+        z.literal(9600),
+        z.literal(19200),
+        z.literal(38400),
+      ]),
+      command: z.string().max(10),
+      labels: z
+        .object({
+          enabled: z.boolean(),
+          prefixes: z
+            .array(
+              z
+                .string()
+                .refine(
+                  validScalePrefix,
+                  "Los prefijos van de 21 a 29 (el 20 es de los códigos internos)",
+                ),
+            )
+            .min(1)
+            .max(9),
+          pluDigits: z.union([z.literal(4), z.literal(5), z.literal(6)]),
+          value: z.enum(["weight", "price"]),
+          priceDecimals: z.union([z.literal(0), z.literal(2)]),
+        })
+        .partial(),
     })
     .partial(),
   alerts: z.partialRecord(

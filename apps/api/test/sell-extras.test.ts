@@ -87,4 +87,20 @@ describe("Vender, extras", () => {
       400,
     );
   });
+
+  it("balanza: las etiquetas no pueden usar el prefijo de los códigos internos", async () => {
+    const carlos = await as(app(), ref.t.db, "carlos");
+    const bad = await carlos.put("/api/settings/scale", { labels: { prefixes: ["20"] } });
+    expect(bad.status).toBe(400);
+    const ok = await carlos.put("/api/settings/scale", {
+      serial: true,
+      labels: { enabled: true, prefixes: ["21", "22"], value: "price" },
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({
+      serial: true,
+      baudRate: 9600,
+      labels: { enabled: true, prefixes: ["21", "22"], pluDigits: 5, value: "price" },
+    });
+  });
 });

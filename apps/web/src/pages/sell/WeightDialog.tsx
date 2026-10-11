@@ -9,6 +9,7 @@ import {
 } from "@mostrador/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LocalProduct } from "../../data/types";
+import { readScale } from "../../scan/scale";
 import { Button } from "../../ui/Button";
 import { cx } from "../../ui/cx";
 import { NumPad } from "../../ui/NumPad";
@@ -28,12 +29,17 @@ export function WeightDialog({
   onAdd,
   onClose,
   initialMode = "weight",
+  scale,
 }: {
   product: LocalProduct;
   onAdd: (kg: number) => void;
   onClose: () => void;
   initialMode?: Mode;
+  /** Balanza conectada (Ajustes > Dispositivos): "Leer balanza" (F8). */
+  scale?: { baudRate: number; command: string } | null;
 }) {
+  const [reading, setReading] = useState(false);
+  const [scaleError, setScaleError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>(initialMode);
   const [grams, setGrams] = useState("");
   const [money, setMoney] = useState("");
@@ -69,9 +75,28 @@ export function WeightDialog({
     if (kg > 0) onAdd(kg);
   }, [mode, field, moneyCents, suggested, kg, onAdd]);
 
+  /** Trae el peso estable de la balanza y lo pone como si se hubiera tipeado. */
+  const readFromScale = useCallback(async () => {
+    if (!scale || reading) return;
+    setReading(true);
+    setScaleError(null);
+    try {
+      const kgRead = await readScale(scale);
+      setGrams(String(Math.round(kgRead * 1000)));
+      setField("grams");
+    } catch (err) {
+      setScaleError((err as Error).message);
+    } finally {
+      setReading(false);
+    }
+  }, [scale, reading]);
+
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.key === "Enter") {
+      if (e.key === "F8") {
+        e.preventDefault();
+        void readFromScale();
+      } else if (e.key === "Enter") {
         e.preventDefault();
         next();
       } else if (e.key === "Escape") {
@@ -81,7 +106,7 @@ export function WeightDialog({
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [next, onClose]);
+  }, [next, onClose, readFromScale]);
 
   const amount = priceForWeight(product.priceCents, kg);
   return (
@@ -189,6 +214,23 @@ export function WeightDialog({
           )}
         </div>
         <div className="flex flex-col gap-2">
+          {scale && (
+            <>
+              <Button
+                variant="secondary"
+                size="lg"
+                onClick={() => void readFromScale()}
+                disabled={reading}
+              >
+                {reading ? "Leyendo la balanza…" : "Leer balanza · F8"}
+              </Button>
+              {scaleError && (
+                <div role="alert" className="text-xs font-semibold text-peligro">
+                  {scaleError}
+                </div>
+              )}
+            </>
+          )}
           <div className="flex gap-1.5">
             {WEIGHT_SHORTCUTS.map(([label, g]) => (
               <button

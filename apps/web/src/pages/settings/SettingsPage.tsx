@@ -5,6 +5,7 @@ import {
   type AlertKindCode,
   BUSINESS_KINDS,
   formatDate,
+  formatKg,
   formatTime,
   METHOD_LABEL,
   PERMISSIONS,
@@ -22,6 +23,7 @@ import { useNavigate, useParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
 import { useCan, useMe, usePinEnabled } from "../../app/session";
 import { ApiError, api, credentials, downloadFile } from "../../data/api";
+import { connectScale, readScale, scaleSupported } from "../../scan/scale";
 import { useScanner } from "../../scan/useScanner";
 import { syncEngine } from "../../sync";
 import { Button } from "../../ui/Button";
@@ -914,7 +916,151 @@ function ThisDevice() {
   );
 }
 
-function DevicesSection() {
+/** Balanza por puerto serie (Web Serial) y etiquetas de balanza con peso o importe. */
+function ScaleCards({ s }: { s: SettingsMap }) {
+  const save = useSave("scale");
+  const sc = s.scale;
+  const [weight, setWeight] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast({ text: (e as Error).message, tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const [prefixes, setPrefixes] = useState(sc.labels.prefixes.join(", "));
+  return (
+    <>
+      <Card title="Balanza">
+        <p className="m-0 text-sm text-texto-suave">
+          Con una balanza conectada por USB o serie (Chrome en la Mac), el teclado de peso suma
+          "Leer balanza" (F8). Si no hay balanza, todo sigue igual.
+        </p>
+        <Toggle
+          label="Hay balanza conectada"
+          checked={sc.serial}
+          onChange={(v) => save.mutate({ serial: v })}
+        />
+        {sc.serial && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SelectField
+                label="Velocidad (baudios)"
+                value={String(sc.baudRate)}
+                onChange={(e) => save.mutate({ baudRate: Number(e.target.value) })}
+              >
+                {[1200, 2400, 4800, 9600, 19200, 38400].map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </SelectField>
+              <TextField
+                label="Comando para pedir el peso"
+                defaultValue={sc.command}
+                onBlur={(e) =>
+                  e.target.value !== sc.command && save.mutate({ command: e.target.value })
+                }
+                hint="Vacío si la balanza manda el peso sola (por ejemplo: P o W)."
+              />
+            </div>
+            {!scaleSupported() && (
+              <div className="text-sm text-peligro">
+                Este navegador no puede usar la balanza: abrí Mostrador en Chrome en la Mac.
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                disabled={busy || !scaleSupported()}
+                onClick={() => void run(() => connectScale(sc.baudRate))}
+              >
+                Conectar balanza
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={busy || !scaleSupported()}
+                onClick={() => void run(async () => setWeight(formatKg(await readScale(sc))))}
+              >
+                Probar
+              </Button>
+              {weight && (
+                <output aria-label="Peso de prueba" className="tnum text-lg font-semibold">
+                  {weight}
+                </output>
+              )}
+            </div>
+          </>
+        )}
+      </Card>
+      <Card title="Etiquetas de balanza">
+        <p className="m-0 text-sm text-texto-suave">
+          Para una balanza que imprime etiquetas con el peso o el importe en el código: prefijo +
+          PLU + valor + verificador. Los códigos internos de la planilla empiezan con 20: usá otro
+          prefijo (21 a 29).
+        </p>
+        <Toggle
+          label="Leer etiquetas de balanza"
+          checked={sc.labels.enabled}
+          onChange={(v) => save.mutate({ labels: { enabled: v } })}
+        />
+        {sc.labels.enabled && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField
+              label="Prefijos"
+              value={prefixes}
+              onChange={(e) => setPrefixes(e.target.value)}
+              onBlur={() =>
+                save.mutate({
+                  labels: {
+                    prefixes: prefixes
+                      .split(/[,\s]+/)
+                      .map((x) => x.trim())
+                      .filter(Boolean),
+                  },
+                })
+              }
+              hint="Por ejemplo: 21 o 21, 22."
+            />
+            <SelectField
+              label="Dígitos del PLU"
+              value={String(sc.labels.pluDigits)}
+              onChange={(e) => save.mutate({ labels: { pluDigits: Number(e.target.value) } })}
+            >
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+            </SelectField>
+            <SelectField
+              label="Qué trae la etiqueta"
+              value={sc.labels.value}
+              onChange={(e) => save.mutate({ labels: { value: e.target.value } })}
+            >
+              <option value="weight">El peso (en gramos)</option>
+              <option value="price">El importe</option>
+            </SelectField>
+            {sc.labels.value === "price" && (
+              <SelectField
+                label="Importe"
+                value={String(sc.labels.priceDecimals)}
+                onChange={(e) => save.mutate({ labels: { priceDecimals: Number(e.target.value) } })}
+              >
+                <option value="0">En pesos ($ 3375)</option>
+                <option value="2">Con centavos ($ 33,75)</option>
+              </SelectField>
+            )}
+          </div>
+        )}
+      </Card>
+    </>
+  );
+}
+
+function DevicesSection({ s }: { s: SettingsMap }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["devices"], queryFn: () => api<Device[]>("/api/devices") });
@@ -927,6 +1073,7 @@ function DevicesSection() {
   return (
     <div className="flex flex-col gap-4">
       <ThisDevice />
+      <ScaleCards s={s} />
       <Card title="Prueba de la pistola">
         <p className="m-0 text-sm">
           Escaneá cualquier código con la pistola: tiene que aparecer acá abajo, entero.
@@ -1362,7 +1509,7 @@ function Section({ id, s }: { id: SectionId; s: SettingsMap }) {
     case "precios":
       return <PricingSection s={s} />;
     case "dispositivos":
-      return <DevicesSection />;
+      return <DevicesSection s={s} />;
     case "tickets":
       return <TicketsSection s={s} />;
     case "whatsapp":

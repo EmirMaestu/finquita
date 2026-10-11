@@ -13,8 +13,10 @@ import {
   METHOD_LABEL,
   overDiscountCap,
   parseMoney,
+  parseScaleLabel,
   RETAIL_LIST_NAME,
   removeLine,
+  roundQty,
   type SalePriceList,
   todayAR,
 } from "@mostrador/shared";
@@ -355,6 +357,22 @@ export function SellPage() {
         await addToSale(p);
         return;
       }
+      // Etiqueta de balanza con peso o importe (prefijo configurado, 21 a 29).
+      const labels = settings.scale?.labels;
+      const label = labels?.enabled ? parseScaleLabel(code, labels) : null;
+      if (label) {
+        const byPlu = await localDb().products.where("internalCode").equals(label.plu).first();
+        if (byPlu && byPlu.active !== false) {
+          beep("ok");
+          if (label.kind === "weight") await addToSale(byPlu, label.kg);
+          else {
+            // Por importe: el peso sale del precio por kilo y se cobra lo que dice la etiqueta.
+            const kg = roundQty(label.priceCents / (byPlu.priceCents || 1));
+            await addToSale(byPlu, kg, kg > 0 ? Math.round(label.priceCents / kg) : undefined);
+          }
+          return;
+        }
+      }
       const { findByCode } = await import("../../data/catalog");
       const found = await findByCode(code);
       if (found) {
@@ -365,7 +383,7 @@ export function SellPage() {
       beep("error");
       setDialog({ kind: "unknown", code });
     },
-    [addToSale, version],
+    [addToSale, version, settings.scale],
   );
 
   // La venta toma los escaneos (pistola y cámara).
@@ -790,6 +808,7 @@ export function SellPage() {
       {dialog?.kind === "weight" && (
         <WeightDialog
           product={dialog.product}
+          scale={settings.scale?.serial ? settings.scale : null}
           onClose={() => setDialog(null)}
           onAdd={(kg) => {
             setDialog(null);
