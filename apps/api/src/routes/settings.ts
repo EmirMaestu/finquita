@@ -20,6 +20,7 @@ import { z } from "zod";
 import type { AppEnv } from "../app";
 import { requireActor } from "../auth/actor";
 import { MIN_PASSWORD, setMemberPassword, USERNAME_RE } from "../auth/password";
+import { unlinkPatio } from "../auth/patio";
 import { requireFull } from "../auth/permissions";
 import { hashPin, pinInUse } from "../auth/pin";
 import {
@@ -301,6 +302,7 @@ settingsRoutes.get("/members", requireActor(), owner, async (c) => {
       active: m.active,
       hasPin: !!m.pinHash,
       hasAccount: !!m.authUserId,
+      patio: !!m.patioSub,
       overrides: Object.fromEntries(
         overrides.filter((o) => o.memberId === m.id).map((o) => [o.permission, o.value]),
       ),
@@ -416,6 +418,15 @@ settingsRoutes.put(
     return c.json({ ok: true });
   },
 );
+
+/** Desunir su cuenta Patio (la unió con el usuario de otra persona, o cambió de cuenta). */
+settingsRoutes.delete("/members/:id/patio", requireActor(), owner, async (c) => {
+  const id = c.req.param("id");
+  const db = c.get("db");
+  if (!(await unlinkPatio(db, id))) throw notFound("No tiene una cuenta Patio unida.");
+  await auditFrom(c, db, { action: "member.patio_unlinked", entityType: "member", entityId: id });
+  return c.json({ ok: true });
+});
 
 settingsRoutes.patch(
   "/members/:id",

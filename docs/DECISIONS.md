@@ -121,3 +121,8 @@ Formato: AAAA-MM-DD · Tarea · Decisión · Por qué
 2026-12-29 · T76 · Los íconos se generan con Playwright (`make-icons.ts`) en lugar de Python · Usa lo que el repo ya tiene.
 2026-12-29 · T77 · Una pantalla que falla muestra "Esta pantalla no se pudo abrir" con la opción de volver a Inicio o probar de nuevo (`CrashScreen`) · Antes se veía el error crudo del enrutador.
 2026-12-29 · T78 · Donde se cruzaban el VPS y main quedan los dos comportamientos, con las validaciones de main. Las migraciones 0010 a 0015 corren recién al publicar · Producción estaba en main, sin esos cambios.
+2026-12-29 · T79 · La cuenta Patio dice quién es la persona; rol, permisos y sesión siguen siendo de Mostrador (cookie de Better Auth con `patio_sid`, `members.patio_sub`) · Se apaga vaciando dos variables y no cambia nada para el resto.
+2026-12-29 · T79 · El email solo une solo si Patio lo confirmó y el dueño lo había cargado; si no, se pide una vez el usuario y la contraseña (cinco intentos y 15 minutos de espera) · Tener una cuenta Patio no alcanza para entrar a un almacén.
+2026-12-29 · T79 · En un dispositivo habilitado, al cambiar de persona y en el bloqueo por inactividad, Patio pide la clave aunque haya una cuenta abierta · La Mac la usan varios: si no, el que sigue entraría como el anterior.
+2026-12-29 · T79 · Con Patio prendido, un invitado ya no crea su cuenta con contraseña desde el ingreso: entra con Patio · Sin confirmar el email, cualquiera podía registrarse con el de un encargado invitado.
+2026-12-29 · T79 · Cerrar la cuenta Patio no cierra las sesiones con PIN ni con contraseña · No las abrió Patio.

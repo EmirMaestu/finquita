@@ -6,6 +6,7 @@ import { localDb, PULL_TABLES } from "../data/db";
 import { isSaleInProgress } from "../lib/saleActivity";
 import { LockScreen } from "../pages/auth/LockScreen";
 import { LoginPage } from "../pages/auth/LoginPage";
+import { PatioLinkPage } from "../pages/auth/PatioSignIn";
 import { SetPinPrompt } from "../pages/auth/SetPinPrompt";
 import { SwitchUser } from "../pages/auth/SwitchUser";
 import { SetupBusinessPage } from "../pages/home/Setup";
@@ -16,7 +17,9 @@ import { useSyncStatus } from "../sync/status";
 import { SkeletonList } from "../ui/States";
 import { LiveShell } from "./LiveShell";
 import { lockScreen, useLockState } from "./lock";
+import { useLoginOptions } from "./loginOptions";
 import type { ModuleId } from "./modules";
+import { clearPatioReturn, patioReturn } from "./patio";
 import { type Me, SessionProvider, useSessionQuery, useSignOut } from "./session";
 
 /** Módulos que ve cada uno según sus permisos (lo que no puede usar, no aparece). */
@@ -36,42 +39,26 @@ export function modulesFor(me: Me): ModuleId[] {
   return mods;
 }
 
-const LOGIN_OPTIONS = "mostrador.loginOptions";
-
-/** Si el ingreso con PIN está prendido (se recuerda para abrir sin conexión). */
-function usePinLogin(): boolean {
-  const q = useQuery({
-    queryKey: ["login-options"],
-    queryFn: async () => {
-      try {
-        const o = await api<{ pin: boolean }>("/api/login/options");
-        try {
-          localStorage.setItem(LOGIN_OPTIONS, JSON.stringify(o));
-        } catch {}
-        return o;
-      } catch {
-        try {
-          return JSON.parse(localStorage.getItem(LOGIN_OPTIONS) ?? "") as { pin: boolean };
-        } catch {
-          return { pin: false };
-        }
-      }
-    },
-    retry: false,
-    staleTime: 60_000,
-  });
-  return q.data?.pin ?? false;
-}
-
 /**
  * Si no hay sesión: usuario (o email) y contraseña. Con el PIN prendido, en un dispositivo
  * habilitado se entra con PIN.
  */
 export function SessionGate({ children }: { children: ReactNode }) {
   const session = useSessionQuery();
-  const pinLogin = usePinLogin();
+  const options = useLoginOptions();
   const [screen, setScreen] = useState<"pin" | "password" | null>(null);
-  if (session.status === "loading") {
+  const [back, setBack] = useState(patioReturn);
+  const pending = useQuery({
+    queryKey: ["patio-pending"],
+    queryFn: () => api<{ email: string | null }>("/api/patio/estado"),
+    enabled: back.link,
+    retry: false,
+  });
+  const signedIn = session.status === "ready";
+  useEffect(() => {
+    if (signedIn) clearPatioReturn();
+  }, [signedIn]);
+  if (session.status === "loading" || (back.link && pending.isPending)) {
     return (
       <div className="p-6">
         <SkeletonList />
@@ -79,12 +66,24 @@ export function SessionGate({ children }: { children: ReactNode }) {
     );
   }
   if (session.status === "anonymous") {
-    const pinHere = pinLogin && session.hasDevice;
-    const usePin = pinHere && (screen === "pin" || screen === null);
+    if (back.link && pending.data?.email)
+      return (
+        <PatioLinkPage
+          email={pending.data.email}
+          onCancel={() => setBack({ link: false, error: null })}
+        />
+      );
+    const pinHere = options.pin && session.hasDevice;
+    // Quien vuelve de Patio con un problema lo tiene que ver, no la lista del PIN.
+    const usePin = pinHere && (screen === "pin" || (screen === null && !back.error));
     return usePin ? (
       <LockScreen onPassword={() => setScreen("password")} />
     ) : (
-      <LoginPage onLockScreen={pinHere ? () => setScreen("pin") : undefined} />
+      <LoginPage
+        onLockScreen={pinHere ? () => setScreen("pin") : undefined}
+        patio={options.patio}
+        patioError={back.error}
+      />
     );
   }
   const { me } = session;
@@ -94,7 +93,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     <SessionProvider me={me}>
       <SyncOnLogin me={me} />
       <ResetWatcher />
-      <IdleLock me={me} onPassword={() => setScreen("password")} />
+      <IdleLock me={me} patio={options.patio} onPassword={() => setScreen("password")} />
       {me.needsPin && <SetPinPrompt memberId={me.member.id} name={me.member.name} />}
       <LiveShell
         base={{
@@ -116,7 +115,7 @@ const IDLE_MS = 5 * 60_000;
  * el medio de una venta). Con el PIN prendido se vuelve con PIN; apagado, con la contraseña
  * de quien estaba. "Cambiar de usuario" abre la misma pantalla.
  */
-function IdleLock({ me, onPassword }: { me: Me; onPassword: () => void }) {
+function IdleLock({ me, patio, onPassword }: { me: Me; patio: boolean; onPassword: () => void }) {
   const lock = useLockState();
   const signOut = useSignOut();
   const pin = me.pinEnabled ?? false;
@@ -152,6 +151,7 @@ function IdleLock({ me, onPassword }: { me: Me; onPassword: () => void }) {
     );
   return (
     <SwitchUser
+      patio={patio}
       current={lock === "idle" ? { id: me.member.id, name: me.member.name } : null}
       onDone={() => lockScreen.close()}
       onCancel={lock === "switch" ? () => lockScreen.close() : undefined}

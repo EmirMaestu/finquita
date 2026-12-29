@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app";
 import { actorOf, requireActor } from "../auth/actor";
-import { loginEmailOf } from "../auth/password";
+import { findLogin } from "../auth/password";
 import { loadOverrides } from "../auth/permissions";
 import { hashPin, PIN_RE, verifyMemberPin } from "../auth/pin";
 import { businesses, devices, members, pinSessions } from "../db/schema/index";
@@ -20,7 +20,7 @@ export const authRoutes = new Hono<AppEnv>();
 
 /** Cómo se entra en esta instalación (antes de tener sesión). */
 authRoutes.get("/login/options", async (c) => {
-  return c.json({ pin: await pinEnabled(c.get("db")) });
+  return c.json({ pin: await pinEnabled(c.get("db")), patio: c.get("patio") });
 });
 
 const login = z.object({
@@ -36,30 +36,14 @@ const login = z.object({
  * sesión de Better Auth (cookie). Es el ingreso de todos con el PIN apagado.
  */
 authRoutes.post("/login", validate("json", login), async (c) => {
-  const db = c.get("db");
-  const { identifier, memberId, password } = c.req.valid("json");
-  const id = identifier?.toLowerCase();
-  const [m] = memberId
-    ? await db.select().from(members).where(eq(members.id, memberId))
-    : id
-      ? await db
-          .select()
-          .from(members)
-          .where(id.includes("@") ? eq(members.email, id) : eq(members.username, id))
-      : [];
-  const wrong = () => unauthorized("El usuario o la contraseña no son correctos.");
-  if (m && !m.active) throw forbidden("Esta persona está desactivada. Hablá con el dueño.");
-  const email = m ? await loginEmailOf(db, m) : id?.includes("@") ? id : null;
-  if (!email) {
-    if (m) throw unauthorized("Todavía no tenés contraseña. Pedile al dueño que te la ponga.");
-    throw wrong();
-  }
+  const { password, ...who } = c.req.valid("json");
+  const { email } = await findLogin(c.get("db"), who);
   const res = await c.get("auth").api.signInEmail({
     body: { email, password },
     headers: c.req.raw.headers,
     asResponse: true,
   });
-  if (!res.ok) throw wrong();
+  if (!res.ok) throw unauthorized("El usuario o la contraseña no son correctos.");
   return res;
 });
 

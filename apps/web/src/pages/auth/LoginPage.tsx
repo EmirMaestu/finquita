@@ -5,18 +5,29 @@ import { Button } from "../../ui/Button";
 import { TextField } from "../../ui/Field";
 import { PasswordInput } from "../../ui/PasswordInput";
 import { AuthError, AuthLayout } from "./AuthLayout";
+import { PatioButton } from "./PatioSignIn";
 
 /**
  * Ingreso con usuario (o email) y contraseña: con el PIN apagado, así entran todos.
  * La primera vez, el dueño crea su cuenta con su email.
  */
-export function LoginPage({ onLockScreen }: { onLockScreen?: () => void }) {
+export function LoginPage({
+  onLockScreen,
+  patio,
+  patioError = null,
+}: {
+  onLockScreen?: () => void;
+  /** Se puede entrar con la cuenta Patio. */
+  patio?: boolean;
+  /** Con qué error volvió de Patio. */
+  patioError?: string | null;
+}) {
   const qc = useQueryClient();
   const [mode, setMode] = useState<"in" | "up">("in");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(patioError);
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
@@ -43,11 +54,19 @@ export function LoginPage({ onLockScreen }: { onLockScreen?: () => void }) {
       detail={
         up
           ? "Es la cuenta del dueño. A tu equipo lo sumás después, desde Ajustes."
-          : "Con el usuario que te dieron o con tu email."
+          : patio
+            ? "Con tu cuenta Patio, la misma para todas las apps."
+            : "Con el usuario que te dieron o con tu email."
       }
       onSubmit={submit}
     >
       <div className="pui-form">
+        {patio && !up && (
+          <>
+            <PatioButton onOffline={setError} />
+            <div className="pui-auth__or">o con el usuario que te dieron</div>
+          </>
+        )}
         {up && (
           <TextField
             label="Tu nombre"
@@ -84,6 +103,7 @@ export function LoginPage({ onLockScreen }: { onLockScreen?: () => void }) {
         <Button
           type="submit"
           size="lg"
+          variant={patio && !up ? "outline" : "primary"}
           busy={busy}
           busyLabel={up ? "Creando la cuenta…" : "Entrando…"}
         >

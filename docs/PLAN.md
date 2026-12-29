@@ -229,3 +229,6 @@ Pedido del dueño el 29/12: que todas las apps de Patio se vean y funcionen con 
 
 - [x] T78 · **Sumar lo que estaba solo en el VPS.** Pedido del dueño el 29/12: los 11 commits del servidor entran al repo y al diseño nuevo, con su ingreso.
   Listo cuando: están en la rama y sus pantallas usan los mismos componentes que el resto.
+
+- [x] T79 · **Entrar con la cuenta Patio.** Pedido del dueño el 29/12: un solo ingreso para todas las apps y para todo el equipo. Apagado hasta que se carguen `PATIO_URL` y `PATIO_CLIENT_SECRET`. §Usuarios y permisos.
+  Listo cuando: dueño y encargado entran por su email confirmado, cajero y repositor unen su usuario una vez, cerrar la cuenta corta las sesiones de acá, y sin las variables todo sigue como estaba (con tests).

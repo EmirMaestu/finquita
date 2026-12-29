@@ -48,6 +48,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
+import { useLoginOptions } from "../../app/loginOptions";
 import { useCan, useMe, usePinEnabled } from "../../app/session";
 import { ApiError, api, credentials, downloadFile } from "../../data/api";
 import { guessDevice } from "../../lib/device";
@@ -301,6 +302,8 @@ type Member = {
   active: boolean;
   hasPin: boolean;
   hasAccount: boolean;
+  /** Unió su cuenta Patio. */
+  patio: boolean;
   overrides: Partial<Record<Permission, "allow" | "deny" | "pin">>;
 };
 
@@ -325,6 +328,7 @@ function baseLabel(role: Role, p: Permission, pinOn: boolean): string {
 function UsersSection() {
   const qc = useQueryClient();
   const pinOn = usePinEnabled();
+  const patioOn = useLoginOptions().patio;
   const q = useQuery({ queryKey: ["members"], queryFn: () => api<Member[]>("/api/members") });
   const [f, setF] = useState(EMPTY_MEMBER);
   const [open, setOpen] = useState<string | null>(null);
@@ -368,7 +372,9 @@ function UsersSection() {
         text: f.password
           ? `Listo: ya puede entrar con su ${byUser ? "usuario" : "email"} y contraseña`
           : f.email && (f.role === "manager" || f.role === "owner")
-            ? "Listo: que cree su cuenta con ese email desde el ingreso"
+            ? patioOn
+              ? "Listo: que toque «Entrar con Patio» y use ese email"
+              : "Listo: que cree su cuenta con ese email desde el ingreso"
             : !pinOn
               ? "Listo: ponele una contraseña para que pueda entrar"
               : credentials.get().deviceToken
@@ -415,6 +421,15 @@ function UsersSection() {
     onError: (e) =>
       toast({ text: e instanceof ApiError ? e.message : "No se pudo guardar.", tone: "error" }),
   });
+  const unlink = useMutation({
+    mutationFn: (id: string) => api(`/api/members/${id}/patio`, { method: "DELETE" }),
+    onSuccess: async () => {
+      toast({ text: "Cuenta Patio desunida" });
+      await refresh();
+    },
+    onError: (e) =>
+      toast({ text: e instanceof ApiError ? e.message : "No se pudo desunir.", tone: "error" }),
+  });
   const fine = (role: Role) =>
     ALL_PERMISSIONS.filter((p) => PERMISSIONS[p].optional?.includes(role) || pinByRole(role, p));
   return (
@@ -448,7 +463,7 @@ function UsersSection() {
                   <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">
                     {!m.active && <Chip tone="neutro">Desactivado</Chip>}
                     {m.active && pinOn && !m.hasPin && <Chip tone="alerta">Sin PIN</Chip>}
-                    {m.active && !pinOn && !m.hasAccount && (
+                    {m.active && !pinOn && !m.hasAccount && !(patioOn && m.email) && (
                       <Chip tone="alerta">Sin contraseña</Chip>
                     )}
                     <Chip tone="marca">{ROLE_LABEL[m.role]}</Chip>
@@ -508,6 +523,32 @@ function UsersSection() {
                         <p className="text-texto-suave">Este rol no tiene permisos opcionales.</p>
                       )}
                     </div>
+                    {m.patio && (
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <p>
+                          Entra con su cuenta Patio.{" "}
+                          <span className="text-texto-suave">
+                            Desunila si la unió con el usuario equivocado.
+                          </span>
+                        </p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          busy={unlink.isPending}
+                          onClick={async () => {
+                            const ok = await askConfirm({
+                              title: `¿Desunir la cuenta Patio de ${m.name}?`,
+                              body: "Se cierra lo que tenga abierto con Patio. Para volver a usarla, la une de nuevo al entrar.",
+                              confirm: "Desunir",
+                              danger: true,
+                            });
+                            if (ok) unlink.mutate(m.id);
+                          }}
+                        >
+                          Desunir
+                        </Button>
+                      </div>
+                    )}
                     <Button
                       variant={m.active ? "danger-soft" : "outline"}
                       size="sm"
@@ -593,7 +634,9 @@ function UsersSection() {
               hint={
                 byUser
                   ? `Al menos ${MIN_PASSWORD} caracteres. La persona la puede cambiar después.`
-                  : "Si la dejás vacía, la crea la persona al entrar con ese email."
+                  : patioOn
+                    ? "Dejala vacía si va a entrar con Patio y ese email."
+                    : "Si la dejás vacía, la crea la persona al entrar con ese email."
               }
               error={passwordError}
             />

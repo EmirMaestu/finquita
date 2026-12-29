@@ -1,8 +1,10 @@
 import { newId } from "@mostrador/shared";
-import { betterAuth } from "better-auth";
+import { type BetterAuthPlugin, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthEndpoint } from "better-auth/api";
+import { setSessionCookie } from "better-auth/cookies";
 import { and, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
 import type { Db } from "../db/client";
 import { authAccount, authSession, authUser, authVerification, members } from "../db/schema/index";
 
@@ -19,11 +21,31 @@ export function authConfigFromEnv(): AuthConfig {
   };
 }
 
+/** Abre la sesión de quien ya se identificó con la cuenta Patio. Solo se llama desde el servidor. */
+const patioSession = {
+  id: "patio-session",
+  endpoints: {
+    openPatioSession: createAuthEndpoint(
+      { method: "POST", body: z.object({ userId: z.string(), patioSid: z.string() }) },
+      async (ctx) => {
+        const { userId, patioSid } = ctx.body;
+        const user = await ctx.context.internalAdapter.findUserById(userId);
+        if (!user) throw new APIError("NOT_FOUND");
+        const session = await ctx.context.internalAdapter.createSession(userId, false, {
+          patioSid,
+        });
+        await setSessionCookie(ctx, { session, user }, false);
+        return ctx.json({ ok: true });
+      },
+    ),
+  },
+} satisfies BetterAuthPlugin;
+
 /**
  * Better Auth para dueño y encargado (email y contraseña, sesiones en Postgres).
  * La primera cuenta es la del dueño; después, solo pueden crear cuenta los invitados.
  */
-export function createAuth(db: Db, config: AuthConfig) {
+export function createAuth(db: Db, config: AuthConfig, opts: { patio?: boolean } = {}) {
   return betterAuth({
     secret: config.secret,
     baseURL: config.baseURL,
@@ -40,7 +62,14 @@ export function createAuth(db: Db, config: AuthConfig) {
       },
     }),
     emailAndPassword: { enabled: true, minPasswordLength: 8 },
-    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
+    session: {
+      expiresIn: 60 * 60 * 24 * 30,
+      updateAge: 60 * 60 * 24,
+      additionalFields: {
+        patioSid: { type: "string", required: false, input: false, returned: false },
+      },
+    },
+    plugins: [patioSession],
     databaseHooks: {
       user: {
         create: {
@@ -51,6 +80,11 @@ export function createAuth(db: Db, config: AuthConfig) {
               .where(and(eq(members.role, "owner"), eq(members.active, true)))
               .limit(1);
             if (!owner) return { data: user };
+            // Con Patio, el email lo confirma la cuenta: nadie se registra con el de otro.
+            if (opts.patio)
+              throw new APIError("FORBIDDEN", {
+                message: "Entrá con Patio, con el email que le diste al dueño.",
+              });
             const [invited] = await db
               .select({ id: members.id, role: members.role })
               .from(members)
