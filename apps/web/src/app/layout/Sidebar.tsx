@@ -10,7 +10,7 @@ import { UserMenu } from "../UserMenu";
 export function Sidebar({ onToggle }: { onToggle: () => void }) {
   const shell = useShell();
   return (
-    <aside className="pui-side" data-print-hide>
+    <aside className="pui-side overflow-visible" data-print-hide>
       <div className="flex items-center gap-1">
         <div className="pui-brand min-w-0 flex-1 text-base">
           <BrandMark />

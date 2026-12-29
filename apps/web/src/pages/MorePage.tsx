@@ -7,7 +7,7 @@ import { credentials } from "../data/api";
 import { Avatar, IconBubble } from "../ui/Avatar";
 import { GroupLabel } from "../ui/Card";
 import { List, Row } from "../ui/List";
-import { Page } from "../ui/Page";
+import { Page, PageHeader } from "../ui/Page";
 import { ThemePicker } from "../ui/ThemePicker";
 
 /** "Más" del celular: los módulos que no entran en la barra inferior, la cuenta y el aspecto. */
@@ -20,6 +20,7 @@ export function MorePage() {
   const hasDevice = Boolean(credentials.get().deviceToken) || !pinOn;
   return (
     <Page width="list">
+      <PageHeader root title="Más" />
       <List className="-mx-3">
         {items.map((m) => (
           <Row

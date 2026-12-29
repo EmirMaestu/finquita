@@ -266,23 +266,25 @@ export function FirstSteps({ status }: { status: SetupStatus }) {
       <Progress label="Avance" value={status.done} max={status.total} />
       <ul className="m-0 flex list-none flex-col p-0">
         {status.steps.map((s) => (
-          <li key={s.key} className="flex min-h-16 items-center gap-3.5 py-2">
+          <li key={s.key} className="flex min-h-16 items-start gap-3.5 py-3 sm:items-center">
             {s.done ? (
               <CircleCheck size={24} className="shrink-0 text-exito" aria-label="Hecho" />
             ) : (
               <Circle size={24} className="shrink-0 text-texto-apagado" aria-label="Pendiente" />
             )}
-            <span className="min-w-0 flex-1">
-              <span className={s.done ? "text-texto-suave" : "font-semibold"}>{s.title}</span>
-              {s.detail && !s.done && (
-                <span className="block text-sm text-texto-suave">{s.detail}</span>
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-2.5 sm:flex-row sm:items-center sm:gap-3.5">
+              <span className="min-w-0 flex-1">
+                <span className={s.done ? "text-texto-suave" : "font-semibold"}>{s.title}</span>
+                {s.detail && !s.done && (
+                  <span className="block text-sm text-texto-suave">{s.detail}</span>
+                )}
+              </span>
+              {!s.done && (
+                <Button variant="secondary" size="sm" onClick={() => navigate(s.path)}>
+                  {s.action}
+                </Button>
               )}
-            </span>
-            {!s.done && (
-              <Button variant="secondary" size="sm" onClick={() => navigate(s.path)}>
-                {s.action}
-              </Button>
-            )}
+            </div>
           </li>
         ))}
       </ul>

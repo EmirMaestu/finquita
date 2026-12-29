@@ -2,7 +2,7 @@
 
 Sistema de gestión para un almacén de un local: vender, caja, stock, compras, fiado y reportes. PWA para la Mac del mostrador (con pistola lectora USB) y para el iPhone de los dueños. Vende sin conexión y sincroniza cuando vuelve internet.
 
-- Spec: `docs/spec.md` (con los cambios de `docs/spec-cambios.md`, que mandan) · Diseño: `docs/design/` · Plan: `docs/PLAN.md`
+- Spec: `docs/spec.md` (con los cambios de `docs/spec-cambios.md`, que mandan) · Diseño: kit de Patio en `apps/web/src/patio-ui/` (`docs/design/` es el anterior) · Plan: `docs/PLAN.md`
 - Decisiones tomadas en el camino: `docs/DECISIONS.md` · Avance: `docs/PROGRESS.md`
 - Despliegue en el VPS: `docs/DEPLOY.md`
 - Reglas para Claude Code: `CLAUDE.md` · Correr Claude Code de noche: `docs/NOCHE.md`

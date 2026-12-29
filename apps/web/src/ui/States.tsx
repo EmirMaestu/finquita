@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Button } from "./Button";
 import { cx } from "./cx";
 import { Notice } from "./Notice";
+import { useWide } from "./useMedia";
 
 /** Esqueleto de carga. */
 export function Skeleton({ className }: { className?: string }) {
@@ -37,6 +38,7 @@ export function EmptyState({
   action,
   icon,
   small,
+  as: Title = "div",
 }: {
   title: string;
   body?: ReactNode;
@@ -44,13 +46,15 @@ export function EmptyState({
   icon?: ReactNode;
   /** Dentro de una tarjeta o un panel. */
   small?: boolean;
+  /** "h1" cuando es lo único en la pantalla. */
+  as?: "div" | "h1" | "h2";
 }) {
   return (
     <div className={cx("pui-empty", small && "pui-empty--sm")}>
       <span className="pui-empty__icon" aria-hidden>
         {icon ?? <Inbox />}
       </span>
-      <div className="pui-empty__title">{title}</div>
+      <Title className="pui-empty__title">{title}</Title>
       {body && <div className="text-pretty">{body}</div>}
       {action && <div className="pui-empty__actions">{action}</div>}
     </div>
@@ -84,8 +88,10 @@ export function ErrorState({ message, onRetry }: { message?: string; onRetry?: (
 
 /** Sin permiso: dice qué rol puede. */
 export function NoPermission({ who }: { who: string }) {
+  const wide = useWide();
   return (
     <EmptyState
+      as={wide ? "h1" : "h2"}
       icon={<Lock />}
       // Sirve para ver y para hacer (vender, ajustar), no solo para "ver esto".
       title="Tu usuario no tiene permiso para esto"

@@ -212,17 +212,20 @@ Pedido del dueño el 29/12: que todas las apps de Patio se vean y funcionen con 
 
 - [x] T70 · **Tests que vencían.** Dos tests usaban un vencimiento fijo que ya pasó y dejaban `check` en rojo desde antes del rediseño.
   Listo cuando: las fechas son relativas a hoy y los dos pasan.
-- [ ] T71 · **Base del rediseño:** tokens claro y oscuro, tipografía y componentes de `ui/` con el kit; lo que se repetía en cada pantalla (encabezado, tarjeta, lista, dato, buscador, aviso) pasa a componentes. §Sistema de diseño.
+- [x] T71 · **Base del rediseño:** tokens claro y oscuro, tipografía y componentes de `ui/` con el kit; lo que se repetía en cada pantalla (encabezado, tarjeta, lista, dato, buscador, aviso) pasa a componentes. §Sistema de diseño.
   Listo cuando: ninguna pantalla usa colores fuera de los tokens (con su test) y el contraste de texto da AA en los dos temas.
-- [ ] T72 · **Armazón y entrada:** barra lateral, barras superior e inferior, modo mostrador, búsqueda global, menús, login, "¿Quién sos?", PIN, primeros pasos e Inicio. §Navegación · §Inicio · §Usuarios y permisos.
+- [x] T72 · **Armazón y entrada:** barra lateral, barras superior e inferior, modo mostrador, búsqueda global, menús, login, "¿Quién sos?", PIN, primeros pasos e Inicio. §Navegación · §Inicio · §Usuarios y permisos.
   Listo cuando: iPhone (393 px) y Mac (1280 px) sin desbordes en claro y oscuro, con cada rol.
-- [ ] T73 · **Vender y Caja:** venta, cobro, peso, venta lista, historial, abrir turno, turno en curso, arqueo, cierre y comprobantes. §Vender · §Caja.
+- [x] T73 · **Vender y Caja:** venta, cobro, peso, venta lista, historial, abrir turno, turno en curso, arqueo, cierre y comprobantes. §Vender · §Caja.
   Listo cuando: los e2e de venta y caja pasan y Cobrar se ve sin desplazar en 375 px.
-- [ ] T74 · **Productos y Compras:** todas sus pantallas y hojas. §Productos y stock · §Proveedores y compras.
+- [x] T74 · **Productos y Compras:** todas sus pantallas y hojas. §Productos y stock · §Proveedores y compras.
   Listo cuando: los e2e de productos, conteos y recepción pasan en 393 px y 1280 px.
-- [ ] T75 · **Clientes, Reportes, Avisos y Ajustes:** todas sus pantallas. §Clientes y fiado · §Reportes · §Ajustes.
+- [x] T75 · **Clientes, Reportes, Avisos y Ajustes:** todas sus pantallas. §Clientes y fiado · §Reportes · §Ajustes.
   Listo cuando: iPhone y Mac sin desbordes en claro y oscuro.
-- [ ] T76 · **Fuera de la app:** ícono y colores de la PWA, panel de soporte (`/api/admin`), PDF y recibos.
+- [x] T76 · **Fuera de la app:** ícono y colores de la PWA, panel de soporte (`/api/admin`), PDF y recibos.
   Listo cuando: el test del build de la PWA pasa y el panel se ve con el mismo estilo.
-- [ ] T77 · **Repaso final del rediseño:** contraste, sin conexión, teclado y capturas en los dos tamaños.
+- [x] T77 · **Repaso final del rediseño:** contraste, sin conexión, teclado y capturas en los dos tamaños.
   Listo cuando: `bun run check` y `bun run e2e` salen con 0.
+
+- [x] T78 · **Sumar lo que estaba solo en el VPS.** Pedido del dueño el 29/12: los 11 commits del servidor entran al repo y al diseño nuevo, con su ingreso.
+  Listo cuando: están en la rama y sus pantallas usan los mismos componentes que el resto.

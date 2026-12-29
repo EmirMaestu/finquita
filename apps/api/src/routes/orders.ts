@@ -499,7 +499,7 @@ export async function orderPdf(
   }
   y -= 8;
   const cols = costs
-    ? { code: left, desc: left + 70, qty: right - 200, cost: right - 90, sub: right }
+    ? { code: left, desc: left + 70, qty: right - 158, cost: right - 76, sub: right }
     : { code: left, desc: left + 70, qty: right, cost: 0, sub: 0 };
   const header = () => {
     page.drawText("Código", { x: cols.code, y, size: 9, font: bold, color: gray });
@@ -541,10 +541,12 @@ export async function orderPdf(
       header();
     }
     page.drawText(fit(l.supplierCode ?? "", font, 9, 64), { x: cols.code, y, size: 9, font });
-    page.drawText(
-      fit(l.description, font, 10, cols.qty - 124 - cols.desc),
-      { x: cols.desc, y, size: 10, font },
-    );
+    page.drawText(fit(l.description, font, 10, cols.qty - 124 - cols.desc), {
+      x: cols.desc,
+      y,
+      size: 10,
+      font,
+    });
     const q = fit(
       orderQty({
         description: l.description,

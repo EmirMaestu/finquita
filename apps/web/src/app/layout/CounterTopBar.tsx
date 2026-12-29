@@ -20,6 +20,7 @@ export function CounterTopBar() {
       data-print-hide
       className="flex h-16 shrink-0 items-center gap-3 border-b border-borde bg-fondo pr-4 pl-3"
     >
+      <h1 className="sr-only">Vender</h1>
       <button
         type="button"
         onClick={() => navigate(cashier ? "/caja" : "/inicio")}

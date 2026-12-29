@@ -38,16 +38,17 @@ export function OpenShift({
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [total, setTotal] = useState("");
   const [note, setNote] = useState("");
-  const [prev, setPrev] = useState<{ shift: LocalShift; name: string } | null>(null);
+  // undefined: todavía se está leyendo. Si se dibuja antes, el campo desaparece bajo los dedos.
+  const [prev, setPrev] = useState<{ shift: LocalShift; name: string } | null | undefined>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void (async () => {
       const s = await lastClosedOf(registerId);
-      if (!s) return;
+      if (!s) return setPrev(null);
       const m = await localDb().members.get(s.memberId);
       setPrev({ shift: s, name: (m?.name as string | undefined) ?? "El turno anterior" });
-    })();
+    })().catch(() => setPrev(null));
   }, [registerId]);
 
   const counted = mode === "bills" ? countTotal(counts) : (parseMoney(total) ?? 0);
@@ -81,6 +82,8 @@ export function OpenShift({
       setBusy(false);
     }
   };
+
+  if (prev === undefined) return null;
 
   return (
     <section

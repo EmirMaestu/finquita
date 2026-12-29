@@ -106,6 +106,7 @@ export async function ensureShiftOpen(page: Page, floatPesos = "20000") {
   await expect(open.or(search).or(shiftView).first()).toBeVisible({ timeout: 20_000 });
   if (await open.isVisible().catch(() => false)) {
     const other = open.getByRole("button", { name: "Hay otra cantidad" });
+    await expect(other.or(open.getByLabel("Fondo inicial")).first()).toBeVisible();
     if (await other.isVisible().catch(() => false)) await other.click();
     await open.getByLabel("Fondo inicial").fill(floatPesos);
     const comment = open.getByLabel("Comentario");

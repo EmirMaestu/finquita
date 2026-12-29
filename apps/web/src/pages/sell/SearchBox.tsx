@@ -22,7 +22,7 @@ export const SearchBox = forwardRef<HTMLInputElement, Props>(function SearchBox(
   ref,
 ) {
   return (
-    <div className="pui-combo min-w-0 flex-1">
+    <div className="pui-combo min-w-0 lg:flex-1">
       <div className="flex items-center gap-2">
         <div className="pui-search flex-1">
           {/* Con la cámara al lado, la lupa: dos íconos de escanear juntos confundían. */}

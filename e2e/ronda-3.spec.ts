@@ -86,8 +86,11 @@ test.describe("con el PIN prendido", () => {
     const price = edit.getByLabel("Precio de venta");
     const before = await price.inputValue();
     await price.fill(before);
-    await page.evaluate(() => localStorage.removeItem("mostrador.pinToken"));
-    await edit.getByRole("button", { name: "Guardar" }).click();
+    // En un solo paso: si no, un pedido de fondo puede traer la pantalla del PIN antes del clic.
+    await edit.getByRole("button", { name: "Guardar" }).evaluate((b: HTMLButtonElement) => {
+      localStorage.removeItem("mostrador.pinToken");
+      b.click();
+    });
     // Aparece "¿Quién sos?" sola: se vuelve a poner el PIN sin perder lo cargado.
     await expect(page.getByRole("heading", { name: "¿Quién sos?" })).toBeVisible();
     await page.getByRole("button", { name: /^C Carlos Díaz / }).click();

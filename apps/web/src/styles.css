@@ -60,6 +60,11 @@
     --pui-h-sm: 44px;
     --pui-h-md: 48px;
   }
+  @layer components {
+    .pui-seg__item {
+      min-height: 44px;
+    }
+  }
 }
 
 @layer base {

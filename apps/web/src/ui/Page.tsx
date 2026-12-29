@@ -3,6 +3,7 @@ import type { HTMLAttributes, ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { IconButton } from "./Button";
 import { cx } from "./cx";
+import { useWide } from "./useMedia";
 
 const WIDTH = {
   /** Formularios y comprobantes. */
@@ -53,6 +54,8 @@ export function PageHeader({
   root?: boolean;
 }) {
   const navigate = useNavigate();
+  // En el celular la barra de arriba ya lleva el título principal (el módulo).
+  const Title = useWide() ? "h1" : "h2";
   return (
     <header
       data-print-hide
@@ -74,7 +77,9 @@ export function PageHeader({
           </IconButton>
         )}
         <div className="min-w-0">
-          <h1 className={cx("pui-title pui-title--screen", root && "hidden lg:block")}>{title}</h1>
+          <Title className={cx("pui-title pui-title--screen", root && "hidden lg:block")}>
+            {title}
+          </Title>
           {detail && <div className="pui-pagehead__sub mt-0.5 lg:mt-1">{detail}</div>}
         </div>
       </div>

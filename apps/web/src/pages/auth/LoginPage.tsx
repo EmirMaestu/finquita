@@ -58,6 +58,8 @@ export function LoginPage({ onLockScreen }: { onLockScreen?: () => void }) {
           />
         )}
         <TextField
+          // Otro campo, no el mismo: si no, arranca marcado con el error del anterior.
+          key={up ? "email" : "usuario"}
           label={up ? "Email" : "Usuario o email"}
           type={up ? "email" : "text"}
           inputMode={up ? "email" : undefined}

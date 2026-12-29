@@ -438,11 +438,14 @@ export function SellPage() {
               tone: "error",
               ms: 3000,
             });
+          // El signo menos de verdad, como en el resto de la app.
+          const qty = (n: number) =>
+            formatQty(n, p.saleUnit === "unit" ? "unit" : "kg").replace("-", "−");
           setWarnings((w) => [
             ...w.filter((x) => x.lineId !== r.lineId),
             {
               lineId: r.lineId,
-              text: `Sin stock suficiente según el sistema: hay ${formatQty(stock, p.saleUnit === "unit" ? "unit" : "kg")} y llevás ${formatQty(q, p.saleUnit === "unit" ? "unit" : "kg")}. ¿Vender igual? Queda en ${formatQty(Math.round((stock - q) * 1000) / 1000, p.saleUnit === "unit" ? "unit" : "kg")} y se avisa.`,
+              text: `Sin stock suficiente según el sistema: hay ${qty(stock)} y llevás ${qty(q)}. ¿Vender igual? Queda en ${qty(Math.round((stock - q) * 1000) / 1000)} y se avisa.`,
             },
           ]);
         }
@@ -1254,7 +1257,9 @@ export function SellPage() {
 
   if (!desktop) {
     return (
-      <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-4 px-4 pt-3 pb-4 sm:px-6">
+      // En el celular la página mide su contenido: se resta la barra de arriba (56) y la de abajo
+      // para que Cobrar quede siempre al alcance del pulgar.
+      <div className="mx-auto flex min-h-[calc(100dvh-56px-16px-var(--pui-tab-h)-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-3xl flex-col gap-4 px-4 pt-3 pb-0 sm:px-6 md:min-h-full md:pb-4">
         <SearchBox
           ref={search}
           value={query}

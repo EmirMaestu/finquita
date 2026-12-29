@@ -353,7 +353,7 @@ export function ProductsPage() {
                   />
                 </td>
                 <td className="w-full max-w-0">
-                  <span className="block truncate font-medium text-base">{p.name}</span>
+                  <span className="line-clamp-2 font-medium text-base">{p.name}</span>
                   <span className="block truncate text-texto-suave">
                     {[
                       p.barcodes[0] ?? (p.internalCode ? `código ${p.internalCode}` : null),

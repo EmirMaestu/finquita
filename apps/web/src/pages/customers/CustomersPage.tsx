@@ -753,11 +753,7 @@ export function CustomersPage() {
       />
       {t ? (
         <Stats>
-          <Stat
-            label="Plata en la calle"
-            value={formatMoney(t.inTheStreetCents)}
-            className="max-sm:col-span-full"
-          />
+          <Stat label="Plata en la calle" value={formatMoney(t.inTheStreetCents)} />
           <Stat
             label="Vencido"
             value={formatMoney(t.overdueCents)}

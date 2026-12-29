@@ -10,9 +10,10 @@ import { useShell } from "./shell";
 
 /**
  * Quién está adentro: cambio rápido de usuario (en dispositivos habilitados), aspecto y salir.
- * `row` es la fila al pie de la barra lateral; suelto, el círculo de la barra de arriba.
+ * `row` es la fila al pie de la barra lateral; suelto, el círculo de la barra de arriba, o el del
+ * pie de la barra angosta (`up`: el menú se abre hacia arriba y a la derecha).
  */
-export function UserMenu({ row }: { row?: boolean }) {
+export function UserMenu({ row, up }: { row?: boolean; up?: boolean }) {
   const shell = useShell();
   const signOut = useSignOut();
   const pinOn = usePinEnabled();
@@ -61,7 +62,7 @@ export function UserMenu({ row }: { row?: boolean }) {
           role="menu"
           className={cx(
             "pui-menu pui-menu--anchored w-72",
-            row ? "pui-menu--up left-0" : "pui-menu--end",
+            row || up ? "pui-menu--up left-0" : "pui-menu--end",
           )}
         >
           <div className="pui-menu__label truncate">{name}</div>

@@ -57,7 +57,7 @@ export function Stepper({
           const n = Number(e.target.value || "0");
           onChange(Number.isFinite(n) ? Math.min(9999, Math.max(min, n)) : min);
         }}
-        className="pui-stepper__value w-12 rounded-full"
+        className="pui-stepper__value w-12 self-stretch rounded-full"
       />
       <button
         type="button"

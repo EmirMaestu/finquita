@@ -27,7 +27,9 @@ export function modulesFor(me: Me): ModuleId[] {
   if (can("sell")) mods.push("vender");
   if (can("shift")) mods.push("caja");
   mods.push("productos");
-  if (can("build_orders") || can("count_receive") || can("note_shortages")) mods.push("compras");
+  // Con "anotar faltantes" sola no alcanza: ninguna pantalla de Compras se le abre a quien no
+  // arma pedidos ni recibe.
+  if (can("build_orders") || can("count_receive")) mods.push("compras");
   if (can("sell")) mods.push("clientes");
   if (can("reports")) mods.push("reportes");
   if (can("settings")) mods.push("ajustes");

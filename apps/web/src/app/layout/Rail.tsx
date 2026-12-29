@@ -13,7 +13,10 @@ const SHORT: Record<string, string> = { clientes: "Clientes" };
 export function Rail({ onToggle }: { onToggle?: () => void }) {
   const shell = useShell();
   return (
-    <aside className="pui-side flex w-22 shrink-0 items-center px-2" data-print-hide>
+    <aside
+      className="pui-side overflow-visible flex w-22 shrink-0 items-center px-2"
+      data-print-hide
+    >
       {onToggle ? (
         <IconButton label="Agrandar el menú" onClick={onToggle}>
           <PanelLeft aria-hidden />
@@ -40,7 +43,7 @@ export function Rail({ onToggle }: { onToggle?: () => void }) {
         </div>
       </nav>
       <div className="pui-side__foot">
-        <UserMenu />
+        <UserMenu up />
       </div>
     </aside>
   );
