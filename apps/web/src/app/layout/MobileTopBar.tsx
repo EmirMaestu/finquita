@@ -30,6 +30,7 @@ export function MobileTopBar({ title }: { title: string }) {
         <h1 className="m-0 truncate text-xl leading-6 font-semibold tracking-tight">{title}</h1>
         {showConnection ? (
           <output
+            aria-label={connectionLabel(connection)}
             className={cx(
               "flex items-center gap-1.5 truncate text-xs font-semibold",
               !connection.online

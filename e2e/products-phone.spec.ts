@@ -1,5 +1,5 @@
 import { devices, expect, type Page, test } from "@playwright/test";
-import { loginWithPin } from "./helpers";
+import { loginAs, loginOwner } from "./helpers";
 
 // Productos en el iPhone: el encargado llega a Modo carga desde "Más acciones" y carga con la cámara.
 // (El repositor no da de alta productos: la opción no se le muestra.)
@@ -18,7 +18,7 @@ test("el encargado abre Modo carga desde Productos y carga un producto con la c�
   page,
 }) => {
   await page.addInitScript({ path: "scripts/qa/camera-init.js" });
-  await loginWithPin(page, "Julián", "2345");
+  await loginAs(page, "julian");
   await page.goto("/productos");
   await page.getByRole("button", { name: "Más acciones" }).click();
   await expect(page.getByRole("menuitem", { name: "Movimientos de stock" })).toBeVisible();
@@ -45,7 +45,7 @@ test("el encargado abre Modo carga desde Productos y carga un producto con la c�
 
 test("en el celular, Nuevo producto tiene nombre y cámara para el código", async ({ page }) => {
   await page.addInitScript({ path: "scripts/qa/camera-init.js" });
-  await loginWithPin(page, "Carlos Díaz", "1234");
+  await loginOwner(page);
   await page.goto("/productos");
   await page.getByRole("button", { name: "Nuevo producto" }).click();
   const form = page.getByRole("dialog", { name: "Nuevo producto" });
@@ -58,7 +58,7 @@ test("en el celular, Nuevo producto tiene nombre y cámara para el código", asy
 });
 
 test("el repositor no ve Modo carga (no puede dar de alta productos)", async ({ page }) => {
-  await loginWithPin(page, "Nico", "5678");
+  await loginAs(page, "nico");
   await page.goto("/productos");
   await page.getByRole("button", { name: "Más acciones" }).click();
   await expect(page.getByRole("menuitem", { name: "Modo carga" })).toHaveCount(0);

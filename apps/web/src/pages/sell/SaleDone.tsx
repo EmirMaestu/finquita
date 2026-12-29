@@ -1,5 +1,5 @@
 import { formatMoney, saleNumberLabel } from "@mostrador/shared";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 /** Venta lista: confirmación grande dos segundos; vuelve sola o con cualquier tecla. */
 export function SaleDone({
@@ -20,12 +20,16 @@ export function SaleDone({
   onDone: (key?: string) => void;
   ms?: number;
 }) {
+  // La venta se vuelve a dibujar mientras sincroniza: eso no reinicia los dos segundos ni deja
+  // de escuchar el teclado.
+  const close = useRef(onDone);
+  close.current = onDone;
   useEffect(() => {
-    const t = setTimeout(() => onDone(), ms);
+    const t = setTimeout(() => close.current(), ms);
     const k = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault();
-      onDone(e.key.length === 1 && e.key !== " " ? e.key : undefined);
+      close.current(e.key.length === 1 && e.key !== " " ? e.key : undefined);
     };
     const timer = setTimeout(() => window.addEventListener("keydown", k, { once: true }), 150);
     return () => {
@@ -33,7 +37,7 @@ export function SaleDone({
       clearTimeout(timer);
       window.removeEventListener("keydown", k);
     };
-  }, [onDone, ms]);
+  }, [ms]);
   return (
     <button
       type="button"

@@ -3,9 +3,9 @@ import { ChartNoAxesColumn, type LucideIcon, Package, ShoppingCart, WifiOff } fr
 import type { FormEvent, ReactNode } from "react";
 import { Avatar } from "../../ui/Avatar";
 import { BrandMark } from "../../ui/BrandMark";
-import { cx } from "../../ui/cx";
 import { List, Row } from "../../ui/List";
 import { Notice } from "../../ui/Notice";
+import { Cover } from "../../ui/Overlay";
 
 const FACTS: [LucideIcon, string][] = [
   [ShoppingCart, "Vendé con la pistola lectora o la cámara del celular"],
@@ -34,8 +34,8 @@ export function AuthLayout({
   children: ReactNode;
 }) {
   const Box = onSubmit ? "form" : "div";
-  return (
-    <div className={cx("pui-auth", cover && "fixed inset-0 z-50 overflow-y-auto")}>
+  const body = (
+    <div className="pui-auth">
       <aside className="pui-auth__brand">
         <span className="pui-brand p-0">
           <BrandMark tone="lime" />
@@ -63,6 +63,7 @@ export function AuthLayout({
       </main>
     </div>
   );
+  return cover ? <Cover label={title}>{body}</Cover> : body;
 }
 
 export function AuthError({ children }: { children: ReactNode }) {

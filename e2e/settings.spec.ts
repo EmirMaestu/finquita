@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ensureShiftOpen, loginAs, loginOwner, scanWithGun } from "./helpers";
+import { ensureShiftOpen, loginAs, loginOwner, scanWithGun, setPin } from "./helpers";
 
 test("Ajustes: el dueño cambia el recargo de crédito y el cobro lo usa", async ({ browser }) => {
   const owner = await browser.newPage();
@@ -32,9 +32,12 @@ test("Ajustes: el dueño cambia el recargo de crédito y el cobro lo usa", async
   await expect(owner.getByText("Guardado").first()).toBeVisible();
 });
 
+test.afterAll(() => setPin(false));
+
 test("Ajustes › Usuarios: invitar con el PIN de otra persona avisa y no crea el usuario", async ({
   page,
 }) => {
+  await setPin(true);
   await loginOwner(page);
   await page.goto("/ajustes/usuarios");
   const invite = page.getByRole("region", { name: "Invitar" });

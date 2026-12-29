@@ -32,7 +32,7 @@ export function UpdateBanner({ needRefresh, saleInProgress, onUpdate }: Props) {
       <RefreshCw size={20} aria-hidden className="shrink-0 text-info" />
       <div className="flex-1 text-sm">
         <div className="font-semibold">Hay una versión nueva</div>
-        <div className="text-[13px] text-texto-suave">Se instala en un segundo.</div>
+        <div className="text-sm text-texto-suave">Se instala en un segundo.</div>
       </div>
       <Button variant="ghost" size="sm" onClick={() => setDismissed(true)}>
         Después

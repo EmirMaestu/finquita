@@ -6,6 +6,7 @@ import { localDb } from "../../data/db";
 import { Avatar } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
 import { Notice, NoticeAction } from "../../ui/Notice";
+import { Cover } from "../../ui/Overlay";
 import { PinPad } from "../../ui/PinPad";
 import { SkeletonList } from "../../ui/States";
 import { AuthLayout, PeopleList } from "./AuthLayout";
@@ -61,7 +62,7 @@ export function LockScreen({
 
   if (who)
     return (
-      <div className="fixed inset-0 z-50 overflow-y-auto bg-fondo">
+      <Cover label={`Hola, ${who.name}`}>
         <div className="grid min-h-full place-items-center px-5 py-8">
           <PinPad
             badge={<Avatar name={who.name} size="xl" />}
@@ -77,7 +78,7 @@ export function LockScreen({
             busy={busy}
           />
         </div>
-      </div>
+      </Cover>
     );
   return (
     <AuthLayout cover title="¿Quién sos?" detail="Elegí tu nombre y poné tu PIN.">

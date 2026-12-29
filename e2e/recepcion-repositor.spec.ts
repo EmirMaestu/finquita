@@ -1,5 +1,5 @@
 import { devices, expect, test } from "@playwright/test";
-import { loginOwner, loginWithPin } from "./helpers";
+import { loginAs, loginOwner } from "./helpers";
 
 // El repositor entra a Compras desde la barra del celular y cae en Recepción (lo único suyo).
 test.use({
@@ -26,7 +26,7 @@ test("el repositor llega a Recepción desde Compras y recibe lo que faltaba del 
   )
     await send.click();
   await owner.close();
-  await loginWithPin(page, "Nico", "5678");
+  await loginAs(page, "nico");
   await page.getByRole("link", { name: "Compras" }).click();
   await expect(page).toHaveURL(/\/compras\/recepcion/);
   await expect(page.getByText("no tiene permiso para esto")).toHaveCount(0);

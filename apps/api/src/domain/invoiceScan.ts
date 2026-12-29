@@ -201,7 +201,7 @@ async function loadFile(fileId: string): Promise<InvoiceFile> {
 /** El trabajo del worker (pg-boss "invoice-scan"): lee la foto y deja la propuesta. */
 export async function processInvoiceScan(db: Db, scanId: string, reader: InvoiceReader) {
   const [scan] = await db.select().from(invoiceScans).where(eq(invoiceScans.id, scanId));
-  if (!scan || scan.status !== "pending") return;
+  if (scan?.status !== "pending") return;
   try {
     const extraction = await reader(await loadFile(scan.fileId));
     const result = await matchExtraction(db, extraction);

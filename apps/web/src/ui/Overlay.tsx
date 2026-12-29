@@ -1,4 +1,12 @@
-import { type HTMLAttributes, type Ref, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type HTMLAttributes,
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { cx } from "./cx";
 
@@ -56,6 +64,22 @@ function keepTabInside(e: KeyboardEvent, box: HTMLElement) {
     e.preventDefault();
     first.focus();
   }
+}
+
+/** Tapa toda la app, también las ventanas abiertas (bloqueo, sesión vencida): lo de atrás espera. */
+export function Cover({ label, children }: { label: string; children: ReactNode }) {
+  useLayer();
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      className="fixed inset-0 z-[66] overflow-y-auto bg-fondo"
+    >
+      {children}
+    </div>,
+    document.body,
+  );
 }
 
 type Size = "sm" | "md" | "lg" | "xl";

@@ -6,6 +6,10 @@ export function applyTheme(theme: Theme) {
     theme === "oscuro" ||
     (theme === "sistema" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  // La barra del sistema (iPhone, PWA) acompaña al fondo de la app.
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", dark ? "#11140f" : "#ffffff");
 }
 
 const KEY = "mostrador.theme";

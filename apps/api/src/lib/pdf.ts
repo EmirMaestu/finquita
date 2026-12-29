@@ -5,6 +5,18 @@ import { PDFDocument, type PDFFont, type PDFPage, rgb, StandardFonts } from "pdf
 export const A4 = { w: 595.28, h: 841.89 };
 export const mm = (v: number) => (v * 72) / 25.4;
 
+/** Los colores de la app en papel: texto, texto secundario, líneas, marca y su fondo suave. */
+export const INK = rgb(0.055, 0.059, 0.047);
+export const GRAY = rgb(0.27, 0.28, 0.27);
+export const LINE = rgb(0.85, 0.87, 0.835);
+export const FOREST = rgb(0.086, 0.2, 0);
+export const MIST = rgb(0.886, 0.965, 0.835);
+
+/** Franja de la marca arriba de todo, en cada hoja de un documento para afuera. */
+export function brandBand(page: PDFPage) {
+  page.drawRectangle({ x: 0, y: A4.h - 8, width: A4.w, height: 8, color: FOREST });
+}
+
 /** Las fuentes estándar del PDF usan WinAnsi: se reemplaza lo que no entra. */
 export function pdfText(s: string): string {
   return s
