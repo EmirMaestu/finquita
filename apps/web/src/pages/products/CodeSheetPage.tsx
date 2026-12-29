@@ -4,6 +4,7 @@ import { Download, Printer } from "lucide-react";
 import { api } from "../../data/api";
 import { Button } from "../../ui/Button";
 import { Ean13 } from "../../ui/Ean13";
+import { Page } from "../../ui/Page";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 
 type Item = {
@@ -23,10 +24,10 @@ type Item = {
 export function CodeSheetPage() {
   const q = useQuery({ queryKey: ["code-sheet"], queryFn: () => api<Item[]>("/api/labels/codes") });
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 lg:p-6 print:max-w-none print:p-0">
+    <Page className="print:max-w-none print:p-0">
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         <div className="flex-1">
-          <h1 className="m-0 text-[22px] font-semibold">Planilla de códigos</h1>
+          <h1 className="pui-title pui-title--screen">Planilla de códigos</h1>
           <p className="m-0 text-sm text-texto-suave">
             Lo que no tiene código de barras, con su código interno (empieza con 2). Pegala cerca de
             la caja.
@@ -36,7 +37,7 @@ export function CodeSheetPage() {
           href="/api/labels/codes.pdf"
           target="_blank"
           rel="noreferrer"
-          className="inline-flex h-10 items-center gap-2 rounded-lg border border-borde bg-superficie px-4 text-sm font-semibold text-texto no-underline"
+          className="inline-flex h-10 items-center gap-2 rounded-ui border border-borde bg-superficie px-4 text-sm font-semibold text-texto no-underline"
         >
           <Download size={18} aria-hidden /> Descargar PDF
         </a>
@@ -61,7 +62,7 @@ export function CodeSheetPage() {
           {q.data.map((i) => (
             <div
               key={i.id}
-              className="flex break-inside-avoid flex-col gap-1 rounded-lg border border-borde bg-white p-3 text-black"
+              className="flex break-inside-avoid flex-col gap-1 rounded-ui border border-borde bg-white p-3 text-black"
             >
               <span className="truncate text-sm font-semibold">{i.name}</span>
               <span className="text-xs">
@@ -73,6 +74,6 @@ export function CodeSheetPage() {
           ))}
         </section>
       )}
-    </div>
+    </Page>
   );
 }

@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { LogIn } from "lucide-react";
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import { credentials } from "../../data/api";
@@ -18,24 +17,19 @@ export function SessionExpiredBar() {
   }, [expired, device]);
   if (!expired) return null;
   return (
-    <div
-      role="alert"
-      className="flex items-center gap-3 bg-alerta-suave px-4 py-2.5 text-[13px] font-medium text-alerta"
-    >
-      <span className="flex-1">
-        Tu sesión venció. Lo que cargaste sigue acá: entrá de nuevo para guardarlo.
-      </span>
+    <div role="alert" className="pui-banner pui-banner--warn shrink-0">
+      <span>Tu sesión venció. Lo que cargaste sigue acá: entrá de nuevo para guardarlo.</span>
       <button
         type="button"
+        className="min-h-11 lg:min-h-8"
         onClick={() => {
           if (device) return lockScreen.open();
           // Sin dispositivo habilitado (el celular del dueño): la pantalla de entrar con email.
           qc.setQueryData(["me"], null);
           navigate("/");
         }}
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-alerta px-3 font-semibold text-white"
       >
-        <LogIn size={16} aria-hidden /> Entrar de nuevo
+        Entrar de nuevo
       </button>
     </div>
   );

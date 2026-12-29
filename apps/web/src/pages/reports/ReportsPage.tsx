@@ -23,6 +23,7 @@ import { Button } from "../../ui/Button";
 import { FilterChip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
 import { TextField } from "../../ui/Field";
+import { Page } from "../../ui/Page";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
 import { useWide } from "../../ui/useMedia";
@@ -176,12 +177,12 @@ function Bars({ chart }: { chart: NonNullable<Report["chart"]> }) {
             <div className={cx("flex h-full w-full items-end", many ? "gap-px" : "gap-0.5")}>
               {p.previous != null && (
                 <div
-                  className="flex-1 rounded-t bg-neutro-suave"
+                  className="flex-1 rounded-t bg-neutro"
                   style={{ height: `${(p.previous / max) * 100}%` }}
                 />
               )}
               <div
-                className="flex-1 rounded-t bg-primario"
+                className="flex-1 rounded-t bg-marca"
                 style={{ height: `${(p.value / max) * 100}%` }}
               />
             </div>
@@ -192,10 +193,10 @@ function Bars({ chart }: { chart: NonNullable<Report["chart"]> }) {
       {chart.points.some((p) => p.previous != null) && (
         <div className="mt-2 flex gap-4 text-xs text-texto-suave">
           <span className="inline-flex items-center gap-1">
-            <span className="size-2.5 rounded-sm bg-primario" /> Este período
+            <span className="size-2.5 rounded-sm bg-marca" /> Este período
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="size-2.5 rounded-sm bg-neutro-suave" /> Anterior
+            <span className="size-2.5 rounded-sm bg-neutro" /> Anterior
           </span>
         </div>
       )}
@@ -237,8 +238,8 @@ function Heatmap({ grid }: { grid: number[][] }) {
                     className="size-5 rounded-sm"
                     style={{
                       background: v
-                        ? `color-mix(in srgb, var(--primario) ${Math.round(15 + (v / max) * 85)}%, transparent)`
-                        : "var(--neutro-suave)",
+                        ? `color-mix(in srgb, var(--pui-ink) ${Math.round(15 + (v / max) * 85)}%, transparent)`
+                        : "var(--pui-fog)",
                     }}
                   />
                 );
@@ -520,7 +521,7 @@ function ReportView({ kind }: { kind: Kind }) {
                           <span className="block font-semibold">
                             {first ? fmt(row[first.key] ?? null, first.kind) : ""}
                           </span>
-                          <span className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[13px]">
+                          <span className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-sm">
                             {rest.map((c) => (
                               <span key={c.key} className="contents">
                                 <span className="text-texto-suave">{c.label}</span>
@@ -582,7 +583,7 @@ function ReportView({ kind }: { kind: Kind }) {
                               key={rowKey}
                               className={cx(
                                 "border-t border-borde",
-                                drill && drill !== "none" && "cursor-pointer hover:bg-neutro-suave",
+                                drill && drill !== "none" && "cursor-pointer hover:bg-paso",
                               )}
                               // Las filas que bajan de nivel también andan con teclado (Enter).
                               tabIndex={drill && drill !== "none" ? 0 : undefined}
@@ -683,10 +684,10 @@ export function ReportsPage() {
     );
   const current = (list.find((k) => k.kind === kind) ?? (wide ? list[0] : null))?.kind ?? null;
   return (
-    <div className="flex flex-col gap-4 p-4 lg:p-6">
-      <h1 className="m-0 text-[22px] font-semibold">Reportes</h1>
+    <Page>
+      <h1 className="pui-title pui-title--screen">Reportes</h1>
       {me?.member.role === "cashier" && (
-        <span className="rounded-full bg-info-suave px-3 py-1 text-[13px] font-semibold text-info">
+        <span className="rounded-full bg-info-suave px-3 py-1 text-sm font-semibold text-info">
           Solo tus ventas: lo que cobraste vos
         </span>
       )}
@@ -699,10 +700,8 @@ export function ReportsPage() {
                 type="button"
                 onClick={() => navigate(`/reportes/${k.kind}`)}
                 className={cx(
-                  "rounded-lg px-3 py-2 text-left text-sm",
-                  current === k.kind
-                    ? "bg-primario-suave font-semibold text-primario"
-                    : "hover:bg-neutro-suave",
+                  "rounded-ui px-3 py-2 text-left text-sm",
+                  current === k.kind ? "bg-marca-suave font-semibold text-marca" : "hover:bg-paso",
                 )}
               >
                 {k.title}
@@ -730,6 +729,6 @@ export function ReportsPage() {
           ))}
         </div>
       )}
-    </div>
+    </Page>
   );
 }

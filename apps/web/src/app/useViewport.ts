@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from "react";
 
-/** Breakpoints del sistema de diseño. */
+/** Los cortes del kit: celular < 768, tablet < 1024, compu < 1440. */
 export type Layout = "phone" | "tablet" | "desktop" | "wide";
 
 export function layoutFor(width: number): Layout {
-  if (width < 600) return "phone";
+  if (width < 768) return "phone";
   if (width < 1024) return "tablet";
   if (width < 1440) return "desktop";
   return "wide";

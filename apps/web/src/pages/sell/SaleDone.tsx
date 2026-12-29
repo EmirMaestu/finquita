@@ -45,13 +45,13 @@ export function SaleDone({
       <span className="inline-flex size-22 items-center justify-center rounded-full bg-white/20">
         <Check size={48} strokeWidth={3} aria-hidden />
       </span>
-      <span className="text-xl opacity-90 lg:text-[22px]">
+      <span className="text-xl opacity-90 lg:text-2xl">
         {saleNumberLabel(number)} · {formatMoney(totalCents)} · {method}
       </span>
       <span className="tnum text-5xl leading-none font-semibold tracking-[-.03em] lg:text-8xl">
         {changeCents > 0 ? `Vuelto ${formatMoney(changeCents)}` : "Listo"}
       </span>
-      {ticket && <span className="text-[15px] opacity-85">{ticket}</span>}
+      {ticket && <span className="text-base opacity-85">{ticket}</span>}
       <span className="mt-10 text-sm opacity-75">
         <span className="lg:hidden">Tocá para la próxima venta</span>
         <span className="hidden lg:inline">Cualquier tecla para la próxima venta</span>

@@ -5,6 +5,7 @@ import { useGrant } from "../../app/session";
 import { api } from "../../data/api";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
+import { Page } from "../../ui/Page";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
 
@@ -46,8 +47,8 @@ export function ExpiryPage() {
     ["En 30 días", (l) => !l.expired && days(l.expiresOn) > 7],
   ];
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 lg:p-6">
-      <h1 className="m-0 text-[22px] font-semibold">Vencimientos</h1>
+    <Page width="list">
+      <h1 className="pui-title pui-title--screen">Vencimientos</h1>
       {q.isPending ? (
         <SkeletonList />
       ) : q.isError ? (
@@ -64,9 +65,7 @@ export function ExpiryPage() {
               aria-label={title}
               className="overflow-hidden rounded-card border border-borde bg-superficie"
             >
-              <div className="border-b border-borde px-4 py-2.5 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-                {title}
-              </div>
+              <div className="pui-label-group border-b border-borde px-4 py-2.5">{title}</div>
               {list.map((l) => (
                 <div
                   key={l.id}
@@ -74,7 +73,7 @@ export function ExpiryPage() {
                 >
                   <span className="min-w-0 flex-1">
                     <span className="font-semibold">{l.productName}</span>
-                    <span className="block text-[13px] text-texto-suave">
+                    <span className="block text-sm text-texto-suave">
                       {l.code ? `Lote ${l.code} · ` : ""}
                       {formatQty(l.qtyRemaining, l.saleUnit === "unit" ? "unit" : "kg")}
                     </span>
@@ -122,6 +121,6 @@ export function ExpiryPage() {
           );
         })
       )}
-    </div>
+    </Page>
   );
 }

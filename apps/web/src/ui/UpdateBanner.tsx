@@ -1,5 +1,6 @@
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "./Button";
 
 type Props = {
   /** El service worker tiene una versión nueva esperando. */
@@ -26,27 +27,19 @@ export function UpdateBanner({ needRefresh, saleInProgress, onUpdate }: Props) {
   return (
     <div
       role="status"
-      className="fixed right-4 bottom-[100px] left-4 z-50 flex items-center gap-3 rounded-card border border-borde bg-superficie p-3 shadow-lg sm:left-auto sm:w-[360px] lg:bottom-4"
+      className="fixed right-4 bottom-[calc(var(--pui-tab-h)+env(safe-area-inset-bottom)+12px)] left-4 z-40 flex items-center gap-3 rounded-card bg-superficie py-3 pr-3 pl-4 shadow-flota sm:left-auto sm:w-[400px] lg:bottom-6"
     >
       <RefreshCw size={20} aria-hidden className="shrink-0 text-info" />
       <div className="flex-1 text-sm">
         <div className="font-semibold">Hay una versión nueva</div>
         <div className="text-[13px] text-texto-suave">Se instala en un segundo.</div>
       </div>
-      <button
-        type="button"
-        onClick={() => setDismissed(true)}
-        className="h-11 rounded-lg px-3 text-sm font-semibold text-texto-suave hover:bg-neutro-suave lg:h-10"
-      >
+      <Button variant="ghost" size="sm" onClick={() => setDismissed(true)}>
         Después
-      </button>
-      <button
-        type="button"
-        onClick={() => setRequested(true)}
-        className="h-11 rounded-lg bg-primario px-4 text-sm font-semibold text-sobre-primario hover:bg-primario-hover lg:h-10"
-      >
+      </Button>
+      <Button variant="secondary" size="sm" onClick={() => setRequested(true)}>
         Actualizar
-      </button>
+      </Button>
     </div>
   );
 }

@@ -9,6 +9,7 @@ import type { LocalShift } from "../../data/types";
 import { Button } from "../../ui/Button";
 import { FilterChip } from "../../ui/Chip";
 import { SelectField, TextField } from "../../ui/Field";
+import { Notice } from "../../ui/Notice";
 import { PhotoButton } from "../../ui/PhotoButton";
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/toast";
@@ -142,32 +143,27 @@ export function MovementSheet({
       open={open}
       onClose={onClose}
       title={k?.title ?? "Movimiento de caja"}
+      error={error}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} className="flex-1 lg:flex-none">
+          <Button variant="outline" onClick={onClose}>
             Cancelar
           </Button>
-          <div className="hidden flex-1 lg:block" />
-          <Button
-            onClick={() => void submit()}
-            disabled={busy}
-            locked={grant === "pin"}
-            className="flex-1 lg:flex-none"
-          >
+          <Button onClick={() => void submit()} disabled={busy} locked={grant === "pin"}>
             {grant === "pin" ? "Registrar con PIN" : "Registrar"}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap gap-2">
+        <div className="pui-chips">
           {KINDS.map((x) => (
             <FilterChip key={x.id} active={kind === x.id} onClick={() => setKind(x.id)}>
               {x.label}
             </FilterChip>
           ))}
         </div>
-        <p className="m-0 text-sm text-texto-suave">{k?.hint}</p>
+        <p className="text-texto-suave">{k?.hint}</p>
         {kind === "supplier_payment" && (
           <SelectField
             label="Factura"
@@ -229,18 +225,13 @@ export function MovementSheet({
         {kind === "expense" && (
           <div className="flex items-center gap-2">
             <PhotoButton value={photoId} onChange={setPhotoId} label="Foto del comprobante" />
-            <span className="text-[13px] text-texto-suave">opcional</span>
+            <span className="text-sm text-texto-suave">opcional</span>
           </div>
         )}
-        <div className="rounded-lg bg-fondo px-3 py-2 text-[13px] text-texto-suave">
+        <Notice tone="neutral">
           {kind === "income" ? "Entra al" : "Sale del"} efectivo de {registerName}
           {after !== null ? ` · queda ${formatMoney(after)}` : ""}
-        </div>
-        {error && (
-          <div role="alert" className="text-[13px] font-semibold text-peligro">
-            {error}
-          </div>
-        )}
+        </Notice>
       </div>
     </Sheet>
   );

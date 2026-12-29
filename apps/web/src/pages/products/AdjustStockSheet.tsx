@@ -148,7 +148,7 @@ export function AdjustStockSheet({
           error={noteLong ? "Nota: como mucho 500 caracteres." : undefined}
         />
         {grant === "approval" && (
-          <div className="rounded-lg bg-alerta-suave px-3 py-2 text-[13px] font-semibold text-alerta">
+          <div className="rounded-ui bg-alerta-suave px-3 py-2 text-sm font-semibold text-alerta">
             Lo que cargás queda pendiente hasta que lo apruebe un encargado o el dueño.
           </div>
         )}

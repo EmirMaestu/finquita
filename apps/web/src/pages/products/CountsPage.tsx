@@ -18,6 +18,7 @@ import { cx } from "../../ui/cx";
 import { SelectField, TextField } from "../../ui/Field";
 import { Key } from "../../ui/Key";
 import { NumPad } from "../../ui/NumPad";
+import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
@@ -190,9 +191,9 @@ export function CountsPage() {
   });
   if (!can) return <NoPermissionFor perm="count_receive" />;
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 lg:p-6">
+    <Page width="list">
       <div className="flex items-center gap-3">
-        <h1 className="m-0 flex-1 text-[22px] font-semibold">Conteos de inventario</h1>
+        <h1 className="m-0 flex-1 text-2xl font-semibold">Conteos de inventario</h1>
         {canCreate && <Button onClick={() => setCreating(true)}>Nuevo conteo</Button>}
       </div>
       {q.isPending ? (
@@ -234,7 +235,7 @@ export function CountsPage() {
               >
                 <span className="flex-1">
                   <span className="font-semibold">{c.name}</span>
-                  <span className="block text-[13px] text-texto-suave">
+                  <span className="block text-sm text-texto-suave">
                     {formatDate(new Date(c.createdAt))} · {c.assignedName ?? "sin asignar"} ·{" "}
                     {c.counted} de {c.total}
                   </span>
@@ -253,7 +254,7 @@ export function CountsPage() {
           }}
         />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -296,7 +297,7 @@ function QtyEntry({
   return (
     <Sheet open onClose={onClose} title={line.name}>
       <div className="flex flex-col gap-3">
-        <div className="rounded-lg border border-borde bg-fondo px-4 py-3">
+        <div className="rounded-ui border border-borde bg-fondo px-4 py-3">
           <div className="text-xs text-texto-suave">Cantidad contada</div>
           <output
             aria-label="Cantidad contada"
@@ -392,12 +393,12 @@ export function CountPage() {
   const review = c.reviewer && c.status !== "open";
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-4 p-4 lg:p-6">
+    <Page>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 flex-1 text-[22px] font-semibold">{c.name}</h1>
+        <h1 className="m-0 flex-1 text-2xl font-semibold">{c.name}</h1>
         <output
           aria-label="Avance"
-          className="rounded-full bg-neutro-suave px-3 py-1 text-sm font-semibold"
+          className="rounded-full bg-neutro px-3 py-1 text-sm font-semibold"
         >
           {counted} de {lines.length}
         </output>
@@ -407,7 +408,7 @@ export function CountPage() {
       </div>
       {open && (
         <div className="flex flex-wrap items-center gap-2 rounded-card border border-borde bg-superficie p-4">
-          <ScanBarcode size={24} className="text-primario" aria-hidden />
+          <ScanBarcode size={24} className="text-marca" aria-hidden />
           <span className="flex-1 text-sm">
             Escaneá cada producto y tipeá cuántos hay. Es un conteo ciego: no se ve el stock del
             sistema.
@@ -450,7 +451,7 @@ export function CountPage() {
               >
                 <span className="truncate font-medium">{l.name}</span>
                 {review && l.systemQty !== undefined && (
-                  <span className="text-[13px] text-texto-suave">
+                  <span className="text-sm text-texto-suave">
                     Sistema {formatQty(l.systemQty, unit)}
                   </span>
                 )}
@@ -566,6 +567,6 @@ export function CountPage() {
           }}
         />
       )}
-    </div>
+    </Page>
   );
 }

@@ -49,15 +49,9 @@ function ToastItem({ t }: { t: Toast }) {
   }, [t.id, t.ms, t.action]);
   const Icon = t.tone === "error" ? CircleAlert : t.tone === "info" ? Info : Check;
   return (
-    <div
-      role="status"
-      className={cx(
-        "pointer-events-auto flex min-h-12 items-center gap-2.5 rounded-card px-4 py-2.5 text-[15px] font-semibold shadow-lg",
-        t.tone === "error" ? "bg-peligro text-white" : "bg-texto text-fondo",
-      )}
-    >
-      <Icon size={20} aria-hidden className={t.tone === "error" ? "" : "text-acento"} />
-      <span className="flex-1">{t.text}</span>
+    <div role="status" className={cx("pui-toast", t.tone === "error" && "pui-toast--danger")}>
+      <Icon aria-hidden />
+      <span className="pui-toast__text">{t.text}</span>
       {t.action && (
         <button
           type="button"
@@ -65,7 +59,7 @@ function ToastItem({ t }: { t: Toast }) {
             t.action?.run();
             dismissToast(t.id);
           }}
-          className="h-11 rounded-lg px-3 text-sm font-semibold text-acento lg:h-9"
+          className="pui-toast__action min-h-11 lg:min-h-8"
         >
           {t.action.label}
         </button>
@@ -77,7 +71,7 @@ function ToastItem({ t }: { t: Toast }) {
 export function Toaster() {
   const list = useToasts();
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[96px] z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6">
+    <div className="pui-toaster">
       {list.map((t) => (
         <ToastItem key={t.id} t={t} />
       ))}

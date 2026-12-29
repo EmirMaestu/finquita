@@ -4,7 +4,9 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { ApiError, api } from "../../data/api";
 import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
 import { TextField } from "../../ui/Field";
+import { Progress } from "../../ui/Progress";
 
 export type SetupStatus = {
   steps: {
@@ -93,49 +95,32 @@ export function FirstSteps({ status }: { status: SetupStatus }) {
     mutationFn: () => api("/api/setup/dismiss", { body: {} }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["setup"] }),
   });
-  const pct = Math.round((status.done / status.total) * 100);
   return (
-    <section
-      aria-label="Primeros pasos"
-      className="flex flex-col gap-4 rounded-card border border-borde bg-superficie p-5"
-    >
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="m-0 flex-1 text-lg font-semibold">Primeros pasos</h2>
+    <Card
+      title="Primeros pasos"
+      action={
         <span className="text-sm text-texto-suave">
           {status.done} de {status.total}
         </span>
-      </div>
-      <div
-        className="h-2 overflow-hidden rounded-full bg-neutro-suave"
-        role="progressbar"
-        aria-label="Avance"
-        aria-valuemin={0}
-        aria-valuemax={status.total}
-        aria-valuenow={status.done}
-      >
-        <div
-          className="h-full rounded-full bg-primario transition-all"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <ul className="m-0 list-none p-0">
+      }
+    >
+      <Progress label="Avance" value={status.done} max={status.total} />
+      <ul className="m-0 flex list-none flex-col p-0">
         {status.steps.map((s) => (
-          <li key={s.key} className="flex items-center gap-3 border-t border-borde py-3">
+          <li key={s.key} className="flex min-h-16 items-center gap-3.5 py-2">
             {s.done ? (
-              <CircleCheck size={22} className="shrink-0 text-exito" aria-label="Hecho" />
+              <CircleCheck size={24} className="shrink-0 text-exito" aria-label="Hecho" />
             ) : (
-              <Circle size={22} className="shrink-0 text-texto-apagado" aria-label="Pendiente" />
+              <Circle size={24} className="shrink-0 text-texto-apagado" aria-label="Pendiente" />
             )}
             <span className="min-w-0 flex-1">
-              <span className={s.done ? "text-texto-suave line-through" : "font-semibold"}>
-                {s.title}
-              </span>
+              <span className={s.done ? "text-texto-suave" : "font-semibold"}>{s.title}</span>
               {s.detail && !s.done && (
-                <span className="block text-[13px] text-texto-suave">{s.detail}</span>
+                <span className="block text-sm text-texto-suave">{s.detail}</span>
               )}
             </span>
             {!s.done && (
-              <Button variant="secondary" onClick={() => navigate(s.path)}>
+              <Button variant="secondary" size="sm" onClick={() => navigate(s.path)}>
                 {s.action}
               </Button>
             )}
@@ -148,10 +133,10 @@ export function FirstSteps({ status }: { status: SetupStatus }) {
           Ocultar
         </Button>
       </div>
-      <p className="m-0 text-xs text-texto-suave">
+      <p className="text-sm text-texto-suave">
         Lo que no está cargado se da de alta al escanearlo en la venta.
       </p>
-    </section>
+    </Card>
   );
 }
 

@@ -112,10 +112,10 @@ function ProductSearch({
   });
   if (value)
     return (
-      <div className="flex flex-col gap-1.5 text-[13px] font-semibold">
+      <div className="flex flex-col gap-1.5 text-sm font-semibold">
         Producto
-        <div className="flex min-h-12 items-center gap-2 rounded-lg border border-borde px-3">
-          <span className="flex-1 text-[15px] font-medium">{value.name}</span>
+        <div className="flex min-h-12 items-center gap-2 rounded-ui border border-borde px-3">
+          <span className="flex-1 text-base font-medium">{value.name}</span>
           <Button variant="ghost" onClick={() => onPick(null)}>
             Cambiar
           </Button>
@@ -134,7 +134,7 @@ function ProductSearch({
       {term.length > 1 && (
         <ul
           aria-label="Productos encontrados"
-          className="m-0 list-none overflow-hidden rounded-lg border border-borde p-0"
+          className="m-0 list-none overflow-hidden rounded-ui border border-borde p-0"
         >
           {found.isPending ? (
             <li className="px-3 py-2.5 text-sm text-texto-suave">Buscando…</li>
@@ -148,7 +148,7 @@ function ProductSearch({
                 <button
                   type="button"
                   onClick={() => onPick(p)}
-                  className="flex min-h-12 w-full items-center px-3 text-left text-[15px] hover:bg-neutro-suave"
+                  className="flex min-h-12 w-full items-center px-3 text-left text-base hover:bg-paso"
                 >
                   {p.name}
                 </button>
@@ -363,7 +363,7 @@ export function SupplierLinkSheet({
         {confirmRemove && (
           <div
             role="alert"
-            className="rounded-lg bg-alerta-suave px-3 py-2 text-[13px] font-semibold text-alerta"
+            className="rounded-ui bg-alerta-suave px-3 py-2 text-sm font-semibold text-alerta"
           >
             ¿Quitás el vínculo? El producto deja de salir en los pedidos de este proveedor.
           </div>
@@ -371,7 +371,7 @@ export function SupplierLinkSheet({
         {error && (
           <div
             role="alert"
-            className="rounded-lg bg-peligro-suave px-3 py-2 text-[13px] font-semibold text-peligro"
+            className="rounded-ui bg-peligro-suave px-3 py-2 text-sm font-semibold text-peligro"
           >
             {error}
           </div>

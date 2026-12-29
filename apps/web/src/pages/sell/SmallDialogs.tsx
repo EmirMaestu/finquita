@@ -92,7 +92,7 @@ export function UnknownCodeDialog({
     <Sheet open onClose={onClose} title={`El código ${code} no está cargado`}>
       <div className="flex flex-col gap-4">
         <div className="flex items-start gap-3">
-          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-alerta-suave text-alerta">
+          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-ui bg-alerta-suave text-alerta">
             <TriangleAlert size={22} aria-hidden />
           </span>
           <p className="m-0 text-texto-suave">
@@ -138,7 +138,7 @@ export function HeldSalesSheet({
         {list.length === 0 ? (
           <div className="py-4 text-center text-sm text-texto-suave">No hay ventas esperando.</div>
         ) : (
-          <p className="m-0 text-[13px] text-texto-suave">
+          <p className="m-0 text-sm text-texto-suave">
             Las ventas en espera se guardan en este dispositivo hasta cerrar el turno.
             {canHold ? " Al recuperar una, la que tenés ahora queda en espera." : ""}
           </p>
@@ -153,12 +153,12 @@ export function HeldSalesSheet({
               >
                 <span className="flex-1">
                   <span className="font-semibold">{h.label}</span>
-                  <span className="block text-[13px] text-texto-suave">
+                  <span className="block text-sm text-texto-suave">
                     {formatTime(new Date(h.at))}
                   </span>
                 </span>
                 <span className="tnum font-semibold">{formatMoney(h.totalCents)}</span>
-                <span className="font-semibold text-primario">Recuperar</span>
+                <span className="font-semibold text-marca">Recuperar</span>
               </button>
             </li>
           ))}

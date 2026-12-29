@@ -3,7 +3,6 @@ import {
   formatDate,
   formatMoney,
   formatQty,
-  MAX_QTY,
   orderNumber,
   parseDecimal,
   parseMoney,
@@ -11,7 +10,19 @@ import {
   roundQty,
 } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, CircleCheck, PackageCheck, ScanBarcode, TriangleAlert } from "lucide-react";
+import {
+  Camera,
+  Check,
+  Circle,
+  CircleCheck,
+  Minus,
+  PackageCheck,
+  Plus,
+  ReceiptText,
+  ScanBarcode,
+  TriangleAlert,
+  Truck,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
@@ -27,14 +38,20 @@ import { useSettings } from "../../data/settings";
 import { beep } from "../../scan/beep";
 import { scanRouter } from "../../scan/GlobalScan";
 import { getSyncStatus, useSyncStatus } from "../../sync/status";
-import { Button } from "../../ui/Button";
-import { Chip } from "../../ui/Chip";
+import { IconBubble } from "../../ui/Avatar";
+import { Button, IconButton } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Chip, FilterChip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
-import { TextField } from "../../ui/Field";
+import { SelectField, TextField } from "../../ui/Field";
+import { List, Row } from "../../ui/List";
+import { Page, PageHeader } from "../../ui/Page";
+import { Progress } from "../../ui/Progress";
+import { SearchField } from "../../ui/SearchField";
 import { Sheet } from "../../ui/Sheet";
-import { ErrorState, SkeletonList } from "../../ui/States";
+import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
-import { PurchasesTabs } from "./PurchasesTabs";
+import { PurchasesHeader } from "./PurchasesTabs";
 
 type Expected = {
   id: string;
@@ -126,72 +143,81 @@ function Start() {
   );
   const [supplier, setSupplier] = useState("");
   return (
-    <div className="flex flex-col gap-4">
-      <section
-        aria-label="Recepciones esperadas"
-        className="overflow-hidden rounded-card border border-borde bg-superficie"
-      >
-        <div className="border-b border-borde px-4 py-2.5 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-          Recepciones esperadas
-        </div>
+    <div className="flex flex-col gap-5">
+      <Card flush title="Recepciones esperadas">
         {expected.isPending ? (
-          <SkeletonList rows={2} className="p-3" />
+          <SkeletonList rows={2} className="p-2" />
         ) : expected.isError ? (
-          <div className="p-4 text-sm text-texto-suave">
+          <p className="px-5 pb-5 text-texto-suave">
             Los pedidos se ven con conexión. Igual podés recibir sin pedido.
-          </div>
+          </p>
         ) : !expected.data.length ? (
-          <div className="p-4 text-sm text-texto-suave">No hay pedidos en camino.</div>
+          <EmptyState
+            small
+            icon={<Truck />}
+            title="No hay pedidos en camino"
+            body="Cuando se mande un pedido, aparece acá para recibirlo."
+          />
         ) : (
-          expected.data.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              onClick={() => navigate(`/compras/recepcion?pedido=${o.id}`)}
-              className="flex min-h-14 w-full items-center gap-3 border-b border-borde px-4 py-3 text-left last:border-b-0"
-            >
-              <PackageCheck size={22} className="text-primario" aria-hidden />
-              <span className="flex-1">
-                <span className="font-semibold">
-                  Pedido {orderNumber(o.number)} · {o.supplierName}
-                </span>
-                <span className="block text-[13px] text-texto-suave">
-                  {o.status === "partial"
-                    ? "Recibido parcial: falta parte del pedido"
-                    : o.expectedOn
-                      ? `Entrega ${formatDate(o.expectedOn).slice(0, 5)}`
-                      : "Sin fecha"}
-                </span>
-              </span>
-              <span className="font-semibold text-primario">
-                {o.status === "partial" ? "Recibir lo que falta" : "Recibir"}
-              </span>
-            </button>
-          ))
-        )}
-      </section>
-      <section
-        aria-label="Sin pedido"
-        className="flex flex-col gap-3 rounded-card border border-borde bg-superficie p-4"
-      >
-        <div className="text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-          Sin pedido
-        </div>
-        <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
-          Proveedor
-          <select
-            value={supplier}
-            onChange={(e) => setSupplier(e.target.value)}
-            className="h-12 rounded-lg border border-borde-fuerte bg-superficie px-3 text-base"
-          >
-            <option value="">Elegí</option>
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
+          <List className="p-2 pt-0">
+            {expected.data.map((o) => (
+              <Row
+                key={o.id}
+                onClick={() => navigate(`/compras/recepcion?pedido=${o.id}`)}
+                leading={<IconBubble icon={PackageCheck} />}
+                title={`Pedido ${orderNumber(o.number)} · ${o.supplierName}`}
+                detail={
+                  <>
+                    <span className="block">
+                      {o.status === "partial"
+                        ? "Recibido parcial: falta parte del pedido"
+                        : o.expectedOn
+                          ? `Entrega ${formatDate(o.expectedOn).slice(0, 5)}`
+                          : "Sin fecha"}
+                    </span>
+                    <span className="font-semibold text-marca">
+                      {o.status === "partial" ? "Recibir lo que falta" : "Recibir"}
+                    </span>
+                  </>
+                }
+                chevron
+              />
             ))}
-          </select>
-        </label>
+          </List>
+        )}
+      </Card>
+      {costs && !!pending.data?.length && (
+        <Card flush title="Para completar costos">
+          <List className="p-2 pt-0">
+            {pending.data.map((r) => (
+              <Row
+                key={r.id}
+                onClick={() => navigate(`/compras/recepcion/${r.id}/costos`)}
+                leading={<IconBubble icon={ReceiptText} tone="alerta" />}
+                title={`${r.orderNumber ? `Pedido ${orderNumber(r.orderNumber)}` : "Sin pedido"} · ${r.supplierName ?? "—"}`}
+                detail={`Faltan costos · recibió ${r.by ?? "—"} el ${formatDate(new Date(r.receivedAt)).slice(0, 5)}`}
+                chevron
+              />
+            ))}
+          </List>
+        </Card>
+      )}
+      <Card
+        title="Sin pedido"
+        detail="Lo que llegó sin haberlo pedido acá, o lo que compraste vos en el mayorista."
+      >
+        <SelectField
+          label="Proveedor"
+          value={supplier}
+          onChange={(e) => setSupplier(e.target.value)}
+        >
+          <option value="">Elegí</option>
+          {suppliers.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </SelectField>
         <div className="flex flex-wrap gap-2">
           <Button
             variant="secondary"
@@ -201,7 +227,7 @@ function Start() {
             Recibir sin pedido
           </Button>
           <Button
-            variant="secondary"
+            variant="outline"
             onClick={() =>
               navigate(
                 `/compras/recepcion?tipo=wholesale${supplier ? `&proveedor=${supplier}` : ""}`,
@@ -211,36 +237,7 @@ function Start() {
             Compra en mayorista
           </Button>
         </div>
-      </section>
-      {costs && !!pending.data?.length && (
-        <section
-          aria-label="Para completar costos"
-          className="overflow-hidden rounded-card border border-borde bg-superficie"
-        >
-          <div className="border-b border-borde px-4 py-2.5 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-            Para completar costos
-          </div>
-          {pending.data.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => navigate(`/compras/recepcion/${r.id}/costos`)}
-              className="flex w-full items-center gap-3 border-b border-borde px-4 py-3 text-left last:border-b-0"
-            >
-              <span className="flex-1">
-                <span className="font-semibold">
-                  {r.orderNumber ? `Pedido ${orderNumber(r.orderNumber)}` : "Sin pedido"} ·{" "}
-                  {r.supplierName ?? "—"}
-                </span>
-                <span className="block text-[13px] text-texto-suave">
-                  Recibió {r.by ?? "—"} · {formatDate(new Date(r.receivedAt)).slice(0, 5)}
-                </span>
-              </span>
-              <Chip tone="alerta">Faltan costos</Chip>
-            </button>
-          ))}
-        </section>
-      )}
+      </Card>
     </div>
   );
 }
@@ -270,12 +267,12 @@ function CostNotice({
     <div
       role="status"
       className={cx(
-        "flex flex-col gap-2 rounded-lg border p-3 text-sm",
-        ch.up ? "border-alerta bg-alerta-suave" : "border-borde bg-neutro-suave",
+        "flex flex-col gap-2 rounded-card p-4",
+        ch.up ? "bg-alerta-suave" : "bg-neutro",
       )}
     >
-      <div className="flex items-start gap-2 font-semibold">
-        <TriangleAlert size={18} className="shrink-0 text-alerta" aria-hidden />
+      <div className={cx("flex items-start gap-2 font-semibold", ch.up && "text-alerta")}>
+        <TriangleAlert size={20} className="mt-0.5 shrink-0" aria-hidden />
         {ch.text}
       </div>
       <div>{ch.priceText}</div>
@@ -287,8 +284,10 @@ function CostNotice({
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => onUpdate(ch.suggestedPriceCents)}>Actualizar precio</Button>
-          <Button variant="secondary" onClick={onLater}>
+          <Button size="sm" variant="neutral" onClick={() => onUpdate(ch.suggestedPriceCents)}>
+            Actualizar precio
+          </Button>
+          <Button size="sm" variant="ghost" onClick={onLater}>
             Después · "Revisar precio"
           </Button>
         </div>
@@ -553,11 +552,11 @@ function Receiving({
     return (
       <section
         aria-label={`Recibiendo ${l.name}`}
-        className="flex flex-col gap-3 rounded-card border-2 border-primario bg-superficie p-4"
+        className="pui-card flex flex-col gap-4 border-2 border-marca"
       >
         <div>
-          <div className="text-lg font-semibold">{l.name}</div>
-          <div className="text-[13px] text-texto-suave">
+          <div className="pui-title pui-title--sm">{l.name}</div>
+          <div className="text-texto-suave">
             {l.ordered != null ? `Pedido ${qtyText(l.ordered, l.unit)}` : "Llegó sin pedir"}
             {l.lotCode ? ` · lote ${l.lotCode}` : ""}
             {l.expiresOn ? ` · vence ${formatDate(l.expiresOn).slice(0, 5)}` : ""}
@@ -565,14 +564,9 @@ function Receiving({
         </div>
         <div className="flex items-center gap-3">
           <span className="flex-1 font-semibold">Recibido</span>
-          <button
-            type="button"
-            aria-label="Uno menos"
-            onClick={() => step(-1)}
-            className="size-12 rounded-full border border-borde-fuerte text-2xl"
-          >
-            −
-          </button>
+          <IconButton label="Uno menos" size="lg" tone="soft" onClick={() => step(-1)}>
+            <Minus aria-hidden />
+          </IconButton>
           <input
             ref={qtyRef}
             aria-label={`Recibido ${l.name}`}
@@ -586,37 +580,31 @@ function Receiving({
                 doneLine();
               }
             }}
-            className="tnum h-14 w-24 rounded-lg border-2 border-borde-fuerte text-center text-2xl font-semibold"
+            className="pui-input pui-input--num h-14 w-24 text-center text-2xl font-semibold"
           />
-          <button
-            type="button"
-            aria-label="Uno más"
-            onClick={() => step(1)}
-            className="size-12 rounded-full border border-borde-fuerte text-2xl"
-          >
-            +
-          </button>
+          <IconButton label="Uno más" size="lg" tone="soft" onClick={() => step(1)}>
+            <Plus aria-hidden />
+          </IconButton>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {missing > 0 && <Chip tone="alerta">Faltan {qtyText(missing, l.unit)}</Chip>}
-          {/* Botones de verdad (48 px, con estado), no chips con un botón invisible alrededor. */}
-          <Button
-            variant="secondary"
-            aria-pressed={ex.damaged}
-            className={cx(ex.damaged && "border-peligro text-peligro")}
+        <div className="flex flex-wrap items-center gap-2">
+          {missing > 0 && (
+            <Chip tone="alerta" size="md">
+              Faltan {qtyText(missing, l.unit)}
+            </Chip>
+          )}
+          <FilterChip
+            active={ex.damaged}
             onClick={() => setExtras((x) => ({ ...x, [l.key]: { ...ex, damaged: !ex.damaged } }))}
           >
             Dañado
-          </Button>
+          </FilterChip>
           {(settings.features.lots || l.tracksExpiry) && (
-            <Button
-              variant="secondary"
-              aria-pressed={ex.lot || l.tracksExpiry}
-              className={cx((ex.lot || l.tracksExpiry) && "border-info text-info")}
+            <FilterChip
+              active={ex.lot || l.tracksExpiry}
               onClick={() => setExtras((x) => ({ ...x, [l.key]: { ...ex, lot: !ex.lot } }))}
             >
               Lote y vencimiento
-            </Button>
+            </FilterChip>
           )}
         </div>
         {ex.damaged && (
@@ -674,60 +662,62 @@ function Receiving({
 
   const fileRef = useRef<HTMLInputElement>(null);
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex-1">
-          <h2 className="m-0 text-xl font-semibold">
-            {order
-              ? `Recibir pedido ${orderNumber(order.number)}`
-              : kind === "wholesale"
-                ? "Compra en mayorista"
-                : "Recibir sin pedido"}
-          </h2>
-          <div className="text-[13px] text-texto-suave">
-            {order
-              ? `${order.supplier.name}${order.expectedOn ? ` · entrega ${formatDate(order.expectedOn).slice(0, 5)}` : ""}`
-              : "Escaneá o buscá cada producto"}
-          </div>
-        </div>
-        {order && (
-          <output
-            aria-label="Avance"
-            className="rounded-full bg-neutro-suave px-3 py-1 text-sm font-semibold"
-          >
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title={
+          order
+            ? `Recibir pedido ${orderNumber(order.number)}`
+            : kind === "wholesale"
+              ? "Compra en mayorista"
+              : "Recibir sin pedido"
+        }
+        detail={
+          order
+            ? `${order.supplier.name}${order.expectedOn ? ` · entrega ${formatDate(order.expectedOn).slice(0, 5)}` : ""}`
+            : "Escaneá o buscá cada producto"
+        }
+        back={{ label: "Volver a Recepción", to: "/compras/recepcion" }}
+      />
+      {order && (
+        <div className="flex items-center gap-3">
+          <Progress className="flex-1" value={touched.length} max={lines.length} />
+          <output aria-label="Avance" className="text-sm font-semibold tabular-nums">
             {touched.length} de {lines.length}
           </output>
-        )}
-      </div>
-      <div className="flex items-center gap-2 rounded-card border border-borde bg-superficie p-3">
-        <ScanBarcode size={22} className="text-primario" aria-hidden />
-        <span className="flex-1 text-sm">Escaneá lo que llega</span>
-        <Button variant="secondary" onClick={() => scanRouter.openCamera()}>
+        </div>
+      )}
+      <div className="flex items-center gap-3.5 rounded-card bg-marca-suave p-4 text-sobre-marca-suave">
+        <ScanBarcode size={24} aria-hidden className="shrink-0" />
+        <span className="flex-1 font-semibold">Escaneá lo que llega</span>
+        <Button variant="outline" size="sm" onClick={() => scanRouter.openCamera()}>
           Cámara
         </Button>
       </div>
       {act && lineCard(act)}
       {!order && (
         <div className="flex flex-col gap-1">
-          <TextField
+          <SearchField
             label="Buscar producto"
+            placeholder="Buscar producto por nombre"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Nombre"
+            onChange={setSearch}
           />
-          {found.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="min-h-12 rounded-md px-3 py-2 text-left hover:bg-neutro-suave lg:min-h-10"
-              onClick={() => {
-                setSearch("");
-                void addProduct(p.id);
-              }}
-            >
-              {p.name}
-            </button>
-          ))}
+          {found.length > 0 && (
+            <List className="-mx-3">
+              {found.map((p) => (
+                <Row
+                  key={p.id}
+                  dense
+                  title={p.name}
+                  trailing={<Plus size={18} aria-hidden className="text-marca" />}
+                  onClick={() => {
+                    setSearch("");
+                    void addProduct(p.id);
+                  }}
+                />
+              ))}
+            </List>
+          )}
         </div>
       )}
       {order && lines.some((l) => l.received === "") && (
@@ -751,50 +741,49 @@ function Receiving({
         </Button>
       )}
       {lines.length > 0 && (
-        <ul
-          className="m-0 list-none overflow-hidden rounded-card border border-borde bg-superficie p-0"
-          aria-label="Productos de la recepción"
-        >
-          {lines.map((l) => (
-            <li key={l.key}>
-              <button
-                type="button"
+        <List card label="Productos de la recepción">
+          {lines.map((l) => {
+            const n = num(l.received);
+            const short = l.ordered != null && n < l.ordered;
+            const bad = l.received !== "" && lineProblem(l);
+            return (
+              <Row
+                key={l.key}
+                dense
                 onClick={() => activate(l.key)}
-                className={cx(
-                  "flex min-h-12 w-full items-center gap-3 border-b border-borde px-4 py-2 text-left",
-                  active === l.key && "bg-primario-suave/60",
-                )}
-              >
-                <span className="min-w-0 flex-1 truncate">{l.name}</span>
-                {/* Con palabras: "12 → …" no se entendía (ronda 3). */}
-                <span className="tnum text-right text-sm text-texto-suave">
-                  {l.ordered != null ? `Pedido ${qtyText(l.ordered, l.unit)} · ` : "Sin pedir · "}
-                  {l.received === "" ? (
-                    "falta contar"
+                selected={active === l.key}
+                leading={
+                  bad ? (
+                    <TriangleAlert size={22} className="text-peligro" aria-label="Para revisar" />
+                  ) : l.received !== "" ? (
+                    <CircleCheck
+                      size={22}
+                      className={short ? "text-alerta" : "text-exito"}
+                      aria-hidden
+                    />
                   ) : (
-                    <strong className="text-texto">Llegó {qtyText(num(l.received), l.unit)}</strong>
-                  )}
-                </span>
-                {l.received !== "" && lineProblem(l) ? (
-                  <TriangleAlert size={18} className="text-peligro" aria-label="Para revisar" />
-                ) : l.received !== "" ? (
-                  <CircleCheck
-                    size={18}
-                    className={
-                      l.ordered != null && num(l.received) < l.ordered
-                        ? "text-alerta"
-                        : "text-exito"
-                    }
-                    aria-hidden
-                  />
-                ) : null}
-              </button>
-            </li>
-          ))}
-        </ul>
+                    <Circle size={22} className="text-texto-apagado" aria-hidden />
+                  )
+                }
+                title={<span className="font-medium">{l.name}</span>}
+                // Con palabras: "12 → …" no se entendía (ronda 3).
+                detail={
+                  l.ordered != null ? `Pedido ${qtyText(l.ordered, l.unit)}` : "Llegó sin pedir"
+                }
+                trailing={
+                  l.received === "" ? (
+                    <span className="font-normal text-texto-suave">falta contar</span>
+                  ) : (
+                    `Llegó ${qtyText(n, l.unit)}`
+                  )
+                }
+              />
+            );
+          })}
+        </List>
       )}
       {/* Barra fija abajo con "Confirmar recepción" (diseño 05): no hay que bajar hasta el final. */}
-      <div className="sticky bottom-[88px] z-10 flex flex-wrap items-center gap-2 rounded-card border border-borde bg-superficie px-3 py-2 shadow-sm lg:bottom-2">
+      <div className="sticky bottom-[calc(var(--pui-tab-h)+env(safe-area-inset-bottom)+12px)] z-10 flex flex-wrap items-center gap-2 rounded-card bg-superficie p-3 shadow-flota md:bottom-4">
         <input
           ref={fileRef}
           type="file"
@@ -807,19 +796,30 @@ function Receiving({
             if (f) setPhotoId(await queuePhoto(f));
           }}
         />
-        <Button
-          variant="secondary"
-          icon={<Camera size={18} />}
+        <IconButton
+          label={photoId ? "Remito guardado: sacar otra foto" : "Sacar foto del remito"}
+          tone="soft"
+          size="lg"
+          className="sm:hidden"
           onClick={() => fileRef.current?.click()}
         >
-          {photoId ? "Foto del remito ✓" : "Foto del remito"}
+          {photoId ? <Check aria-hidden /> : <Camera aria-hidden />}
+        </IconButton>
+        <Button
+          variant="ghost"
+          className="hidden sm:inline-flex"
+          icon={photoId ? <Check aria-hidden /> : <Camera aria-hidden />}
+          onClick={() => fileRef.current?.click()}
+        >
+          {photoId ? "Remito guardado" : "Foto del remito"}
         </Button>
         {/* Con el botón apagado, se dice por qué. */}
-        <span className="flex-1 text-right text-[13px] text-texto-suave">
+        <span className="hidden flex-1 text-right text-sm text-texto-suave sm:block">
           {touched.some((l) => num(l.received) > 0) ? "" : "Escaneá o contá algo para confirmar"}
         </span>
         <Button
           size="lg"
+          className="ml-auto flex-1 sm:flex-none"
           disabled={!touched.some((l) => num(l.received) > 0)}
           busy={confirm.isPending}
           busyLabel="Confirmando…"
@@ -834,23 +834,19 @@ function Receiving({
           onClose={() => setSummary(false)}
           title="Recepción con diferencias"
           footer={
-            <Button
-              className="flex-1"
-              onClick={() => confirm.mutate()}
-              disabled={confirm.isPending}
-            >
+            <Button onClick={() => confirm.mutate()} busy={confirm.isPending}>
               Confirmar igual
             </Button>
           }
         >
-          <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm" aria-label="Diferencias">
+          <ul className="pui-list pui-list--divided" aria-label="Diferencias">
             {sum.lines.map((t) => (
-              <li key={t} className="rounded-lg bg-neutro-suave px-3 py-2">
+              <li key={t} className="py-3">
                 {t}
               </li>
             ))}
           </ul>
-          <p className="mt-3 mb-0 text-xs text-texto-suave">
+          <p className="mt-3 text-sm text-texto-suave">
             Lo que falta queda pendiente en el pedido. Los dañados no entran al stock.
           </p>
         </Sheet>
@@ -876,11 +872,9 @@ export function ReceivePage() {
   });
   if (!can) return <NoPermissionFor perm="count_receive" />;
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4 p-4 lg:max-w-3xl lg:p-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 hidden text-[22px] font-semibold lg:block">Compras</h1>
-        <PurchasesTabs />
-      </div>
+    <Page width="list">
+      {/* Recibiendo un pedido, la pantalla es solo eso: las pestañas vuelven al terminar. */}
+      {!kind && <PurchasesHeader />}
       {!kind ? (
         <Start />
       ) : orderId ? (
@@ -902,6 +896,6 @@ export function ReceivePage() {
       ) : (
         <Receiving key={kind} order={null} supplierId={params.get("proveedor")} kind={kind} />
       )}
-    </div>
+    </Page>
   );
 }

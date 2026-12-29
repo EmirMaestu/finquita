@@ -2,7 +2,7 @@ import { Delete } from "lucide-react";
 import { useEffect } from "react";
 import { cx } from "./cx";
 
-/** Teclado numérico: efectivo, peso, cantidad y PIN. Teclas de 56 en celular, 52 en compu. */
+/** Teclado numérico: efectivo, peso, cantidad y PIN. Teclas de 60 en celular, 52 en compu. */
 export function NumPad({
   onKey,
   decimal = false,
@@ -35,7 +35,7 @@ export function NumPad({
   }, [onKey, decimal, keyboard]);
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", decimal ? "," : "", "0", "back"];
   return (
-    <div className={cx("grid grid-cols-3 gap-2", className)}>
+    <div className={cx("pui-pad", className)}>
       {keys.map((k) =>
         k === "" ? (
           <span key="vacío" />
@@ -45,12 +45,9 @@ export function NumPad({
             type="button"
             aria-label={k === "back" ? "Borrar" : k}
             onClick={() => onKey(k)}
-            className={cx(
-              "inline-flex items-center justify-center rounded-lg border border-borde bg-superficie font-medium text-texto hover:bg-neutro-suave active:bg-neutro-suave",
-              big ? "h-14 text-[22px]" : "h-14 text-xl lg:h-[52px]",
-            )}
+            className={cx("pui-pad__key", !big && "lg:min-h-13")}
           >
-            {k === "back" ? <Delete size={22} aria-hidden /> : k}
+            {k === "back" ? <Delete aria-hidden /> : k}
           </button>
         ),
       )}

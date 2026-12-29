@@ -17,6 +17,7 @@ import { Button } from "../../ui/Button";
 import { Chip, FilterChip } from "../../ui/Chip";
 import { SelectField, TextField } from "../../ui/Field";
 import { MoreFields } from "../../ui/MoreFields";
+import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 
@@ -104,7 +105,7 @@ function PromoForm({
   });
   const daysField = (
     <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0">
-      <legend className="mb-1.5 w-full text-[13px] font-semibold">Días de la semana</legend>
+      <legend className="mb-1.5 w-full text-sm font-semibold">Días de la semana</legend>
       {DAYS.map((d, i) => (
         <FilterChip
           key={d}
@@ -196,12 +197,12 @@ function PromoForm({
           placeholder="Nombre o código"
         />
         {(found.data?.items ?? []).length > 0 && search.length > 1 && (
-          <ul className="m-0 list-none rounded-lg border border-borde p-1">
+          <ul className="m-0 list-none rounded-ui border border-borde p-1">
             {found.data?.items.map((p) => (
               <li key={p.id}>
                 <button
                   type="button"
-                  className="min-h-12 w-full rounded-md px-2 py-2 text-left hover:bg-neutro-suave lg:min-h-10"
+                  className="min-h-12 w-full rounded-md px-2 py-2 text-left hover:bg-paso lg:min-h-10"
                   onClick={() => {
                     setPicked((x) => [
                       ...x.filter((y) => y.productId !== p.id),
@@ -279,9 +280,9 @@ export function PromotionsPage() {
   const today = todayAR();
   if (!can) return <NoPermissionFor perm="change_prices" />;
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 lg:p-6">
+    <Page width="list">
       <div className="flex items-center gap-3">
-        <h1 className="m-0 flex-1 text-[22px] font-semibold">Promociones</h1>
+        <h1 className="m-0 flex-1 text-2xl font-semibold">Promociones</h1>
         <Button onClick={() => setCreating(true)}>Nueva promoción</Button>
       </div>
       {q.isPending ? (
@@ -304,7 +305,7 @@ export function PromotionsPage() {
               >
                 <span className="flex-1">
                   <span className="font-semibold">{p.name}</span>
-                  <span className="block text-[13px] text-texto-suave">
+                  <span className="block text-sm text-texto-suave">
                     {PROMO_LABEL[p.kind]}
                     {p.endsOn ? ` · hasta ${formatDate(p.endsOn).slice(0, 5)}` : ""}
                     {p.weekdays?.length ? ` · ${p.weekdays.map((d) => DAYS[d]).join(" y ")}` : ""}
@@ -329,6 +330,6 @@ export function PromotionsPage() {
           }}
         />
       )}
-    </div>
+    </Page>
   );
 }

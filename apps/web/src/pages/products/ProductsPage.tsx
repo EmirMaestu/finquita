@@ -76,9 +76,9 @@ function EmptyCatalog({ onNew }: { onNew: () => void }) {
             key={p.title}
             type="button"
             onClick={p.go}
-            className="flex flex-col items-start gap-2 rounded-card border border-borde bg-superficie p-5 text-left hover:border-primario"
+            className="flex flex-col items-start gap-2 rounded-card border border-borde bg-superficie p-5 text-left hover:border-marca"
           >
-            <p.icon size={28} className="text-primario" aria-hidden />
+            <p.icon size={28} className="text-marca" aria-hidden />
             <span className="text-base font-semibold">{p.title}</span>
             <span className="text-sm text-texto-suave">{p.body}</span>
           </button>
@@ -255,12 +255,12 @@ export function ProductsPage() {
   ];
   const header = desktop ? (
     <div className="flex items-center gap-3">
-      <h1 className="m-0 text-[22px] font-semibold">Productos</h1>
+      <h1 className="pui-title pui-title--screen">Productos</h1>
       {list.data && (
         <span className="text-texto-suave">· {list.data.total.toLocaleString("es-AR")}</span>
       )}
       <span className="flex-1" />
-      <label className="flex h-9 w-60 items-center gap-2 rounded-lg border border-borde bg-superficie px-2.5 text-[13px] text-texto-suave">
+      <label className="flex h-9 w-60 items-center gap-2 rounded-ui border border-borde bg-superficie px-2.5 text-sm text-texto-suave">
         <ScanBarcode size={16} aria-hidden />
         <input
           aria-label="Buscar productos"
@@ -272,14 +272,14 @@ export function ProductsPage() {
       </label>
       <Menu label="Más acciones" items={actions} />
       {canEdit && (
-        <Button className="h-9 text-[13px]" onClick={() => setForm({ product: null })}>
+        <Button className="h-9 text-sm" onClick={() => setForm({ product: null })}>
           Nuevo producto
         </Button>
       )}
     </div>
   ) : (
     <div className="flex flex-wrap items-center gap-2 border-b border-borde bg-superficie px-4 py-3">
-      <label className="flex h-12 min-w-0 basis-full items-center gap-2.5 rounded-lg border border-borde bg-fondo px-3 text-texto-suave sm:basis-0 sm:flex-1">
+      <label className="flex h-12 min-w-0 basis-full items-center gap-2.5 rounded-ui border border-borde bg-fondo px-3 text-texto-suave sm:basis-0 sm:flex-1">
         <Search size={22} aria-hidden />
         <input
           aria-label="Buscar productos"
@@ -319,7 +319,7 @@ export function ProductsPage() {
         value={MORE_FILTERS.some((f) => f.id === filter) ? (filter ?? "") : ""}
         onChange={(e) => setFilter((e.target.value || null) as ProductFilter | null)}
         className={cx(
-          "h-11 shrink-0 rounded-full border px-3 text-[13px] font-semibold lg:h-8",
+          "h-11 shrink-0 rounded-full border px-3 text-sm font-semibold lg:h-8",
           MORE_FILTERS.some((f) => f.id === filter)
             ? "border-texto bg-texto text-fondo"
             : "border-borde bg-superficie",
@@ -363,7 +363,7 @@ export function ProductsPage() {
     body = (
       <div className="self-start overflow-hidden rounded-card border border-borde bg-superficie">
         {selected.size > 0 && (
-          <div className="flex items-center gap-3 border-b border-borde bg-primario-suave px-4 py-2 text-[13px] font-semibold text-primario">
+          <div className="flex items-center gap-3 border-b border-borde bg-marca-suave px-4 py-2 text-sm font-semibold text-marca">
             <span>{selected.size} seleccionados</span>
             <span className="font-normal text-texto-suave">·</span>
             {canEdit && (
@@ -428,7 +428,7 @@ export function ProductsPage() {
                 onKeyDown={(e) => e.key === "Enter" && open(p.id)}
                 className={cx(
                   "grid h-10 cursor-pointer items-center gap-2.5 border-b border-borde px-3.5 last:border-b-0 hover:bg-fondo",
-                  (selected.has(p.id) || openId === p.id) && "bg-primario-suave/60",
+                  (selected.has(p.id) || openId === p.id) && "bg-marca-suave/60",
                 )}
                 style={{ gridTemplateColumns: cols }}
               >
@@ -440,8 +440,8 @@ export function ProductsPage() {
                   />
                 </td>
                 <td className="flex min-w-0 flex-col">
-                  <span className="truncate text-[13px] font-medium">{p.name}</span>
-                  <span className="truncate text-[11px] text-texto-suave">
+                  <span className="truncate text-sm font-medium">{p.name}</span>
+                  <span className="truncate text-xs text-texto-suave">
                     {[
                       p.barcodes[0] ?? (p.internalCode ? `código ${p.internalCode}` : null),
                       p.supplierName,
@@ -454,21 +454,21 @@ export function ProductsPage() {
                   <StockChip p={p} />
                 </td>
                 {seeCosts && (
-                  <td className="tnum text-right text-[13px]">
+                  <td className="tnum text-right text-sm">
                     {p.costCents != null ? formatMoney(p.costCents) : "—"}
                   </td>
                 )}
                 {seeCosts && (
                   <td
                     className={cx(
-                      "tnum text-right text-[13px]",
+                      "tnum text-right text-sm",
                       p.marginBp != null && p.marginBp < 0 && "text-peligro",
                     )}
                   >
                     {p.marginBp != null ? formatPercent(p.marginBp) : "—"}
                   </td>
                 )}
-                <td className="tnum text-right text-[13px] font-semibold">
+                <td className="tnum text-right text-sm font-semibold">
                   {formatMoney(p.priceCents)}
                 </td>
                 {showDate && (

@@ -1,53 +1,72 @@
-import { ChevronRight, LogOut, Users } from "lucide-react";
-import { Link } from "react-router";
+import { LogOut, SunMoon, Users } from "lucide-react";
 import { lockScreen } from "../app/lock";
 import { BOTTOM_BAR, MODULES } from "../app/modules";
 import { useSignOut } from "../app/session";
 import { isVisible, useShell } from "../app/shell";
 import { credentials } from "../data/api";
+import { Avatar, IconBubble } from "../ui/Avatar";
+import { GroupLabel } from "../ui/Card";
+import { List, Row } from "../ui/List";
+import { Page } from "../ui/Page";
+import { ThemePicker } from "../ui/ThemePicker";
 
-/** "Más" del celular: los módulos que no entran en la barra inferior. */
+/** "Más" del celular: los módulos que no entran en la barra inferior, la cuenta y el aspecto. */
 export function MorePage() {
   const shell = useShell();
   const items = MODULES.filter((m) => !BOTTOM_BAR.includes(m.id) && isVisible(shell, m.id));
   const signOut = useSignOut();
   const hasDevice = Boolean(credentials.get().deviceToken);
   return (
-    <ul className="m-0 flex list-none flex-col p-4">
-      {items.map((m) => (
-        <li key={m.id}>
-          <Link
+    <Page width="list">
+      <List className="-mx-3">
+        {items.map((m) => (
+          <Row
+            key={m.id}
             to={m.path}
-            className="flex min-h-14 items-center gap-3 border-b border-borde text-base text-texto no-underline"
-          >
-            <m.icon size={24} aria-hidden className="text-texto-suave" />
-            <span className="flex-1">{m.label}</span>
-            <ChevronRight size={20} aria-hidden className="text-texto-suave" />
-          </Link>
-        </li>
-      ))}
-      {hasDevice && (
-        <li>
-          <button
-            type="button"
-            onClick={() => lockScreen.open()}
-            className="flex min-h-14 w-full items-center gap-3 border-b border-borde text-left text-base"
-          >
-            <Users size={24} aria-hidden className="text-texto-suave" />
-            Cambiar de usuario
-          </button>
-        </li>
-      )}
-      <li>
-        <button
-          type="button"
-          onClick={() => void signOut()}
-          className="flex min-h-14 w-full items-center gap-3 text-left text-base text-peligro"
-        >
-          <LogOut size={24} aria-hidden />
-          Salir
-        </button>
-      </li>
-    </ul>
+            leading={<IconBubble icon={m.icon} />}
+            title={m.label}
+            chevron
+          />
+        ))}
+      </List>
+      <div>
+        <GroupLabel as="h2" className="mb-1">
+          Tu cuenta
+        </GroupLabel>
+        {shell.user && (
+          <div className="pui-row -mx-3">
+            <span className="pui-row__lead">
+              <Avatar name={shell.user.name} />
+            </span>
+            <span className="pui-row__body">
+              <span className="pui-row__title">{shell.user.name}</span>
+              <span className="pui-row__sub">{shell.businessName}</span>
+            </span>
+          </div>
+        )}
+        <div className="flex flex-col gap-3 py-3">
+          <span className="flex items-center gap-3.5">
+            <IconBubble icon={SunMoon} tone="neutro" />
+            <span className="font-semibold">Aspecto</span>
+          </span>
+          <ThemePicker fill />
+        </div>
+        <List className="-mx-3">
+          {hasDevice && (
+            <Row
+              onClick={() => lockScreen.open()}
+              leading={<IconBubble icon={Users} tone="neutro" />}
+              title="Cambiar de usuario"
+              chevron
+            />
+          )}
+          <Row
+            onClick={() => void signOut()}
+            leading={<IconBubble icon={LogOut} tone="peligro" />}
+            title={<span className="text-peligro">Salir</span>}
+          />
+        </List>
+      </div>
+    </Page>
   );
 }

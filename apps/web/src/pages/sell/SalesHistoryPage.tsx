@@ -214,7 +214,7 @@ function ReturnDialog({ sale, onClose }: { sale: SaleDetail; onClose: () => void
                 {/* Qué pasa con lo devuelto, dicho como pregunta (antes: "Góndola / Merma" sueltos). */}
                 <fieldset
                   aria-label={`¿Qué pasa con ${l.description}?`}
-                  className="m-0 inline-flex overflow-hidden rounded-lg border border-borde p-0 text-xs font-semibold"
+                  className="m-0 inline-flex overflow-hidden rounded-ui border border-borde p-0 text-xs font-semibold"
                 >
                   {(
                     [
@@ -386,7 +386,7 @@ function SaleDetailView({ id, onBack }: { id: string; onBack?: () => void }) {
             returnedCents: s.returns?.reduce((a, r) => a + r.totalCents, 0),
           })}
         </div>
-        <div className="text-[13px] text-texto-suave">
+        <div className="text-sm text-texto-suave">
           {formatDate(new Date(s.deviceAt))} {formatTime(new Date(s.deviceAt))} ·{" "}
           {[s.memberName, s.registerName, s.customerName ?? "sin cliente"]
             .filter(Boolean)
@@ -419,10 +419,8 @@ function SaleDetailView({ id, onBack }: { id: string; onBack?: () => void }) {
           {s.changeCents > 0 && <span>Vuelto {formatMoney(s.changeCents)}</span>}
         </div>
         {s.timeline && (
-          <div className="mt-2 flex flex-col gap-1 text-[13px]">
-            <div className="text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-              Historial
-            </div>
+          <div className="mt-2 flex flex-col gap-1 text-sm">
+            <div className="pui-label-group">Historial</div>
             {s.timeline.map((t) => (
               <div key={`${t.at}-${t.text}`}>
                 {formatTime(new Date(t.at))} · {t.text}
@@ -546,15 +544,15 @@ export function SalesHistoryPage() {
   return (
     <div className={cx("flex flex-col gap-3 p-4 lg:p-6", desktop && "h-full")}>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 text-[22px] font-semibold">Ventas</h1>
-        <nav className="flex gap-1 rounded-lg bg-neutro-suave p-1 text-[13px] font-semibold">
+        <h1 className="pui-title pui-title--screen">Ventas</h1>
+        <nav className="flex gap-1 rounded-ui bg-neutro p-1 text-sm font-semibold">
           <NavLink to="/vender" end className="rounded-md px-3 py-1.5 text-texto-suave">
             Venta
           </NavLink>
           <span className="rounded-md bg-superficie px-3 py-1.5">Historial</span>
         </nav>
         <span className="flex-1" />
-        <label className="flex h-11 w-full items-center gap-2 sm:w-48 lg:h-9 rounded-lg border border-borde bg-superficie px-2.5 text-[13px] text-texto-suave">
+        <label className="flex h-11 w-full items-center gap-2 sm:w-48 lg:h-9 rounded-ui border border-borde bg-superficie px-2.5 text-sm text-texto-suave">
           <Search size={16} aria-hidden />
           <input
             aria-label="Número de venta"
@@ -656,7 +654,7 @@ export function SalesHistoryPage() {
                     }
                     className={cx(
                       "grid min-h-11 cursor-pointer grid-cols-[64px_44px_minmax(0,1fr)_92px] items-center gap-2 border-b border-borde px-3 text-sm last:border-b-0 hover:bg-fondo lg:grid-cols-[80px_56px_minmax(0,1fr)_130px_100px_120px]",
-                      selected === r.id && "bg-primario-suave/60",
+                      selected === r.id && "bg-marca-suave/60",
                     )}
                   >
                     <td className="tnum font-semibold">{String(r.number).padStart(6, "0")}</td>

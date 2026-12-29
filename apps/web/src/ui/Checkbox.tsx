@@ -1,14 +1,15 @@
-import { Check, Minus } from "lucide-react";
-import { useId } from "react";
-import { cx } from "./cx";
+import { type ReactNode, useId } from "react";
 
-/** Casilla de selección (nativa, con el estilo del diseño). */
+/** Casilla de selección (nativa, con el estilo del kit). */
 export function Checkbox({
   checked,
   indeterminate,
   onChange,
   label,
   showLabel,
+  detail,
+  trailing,
+  disabled,
 }: {
   checked: boolean;
   indeterminate?: boolean;
@@ -16,39 +17,29 @@ export function Checkbox({
   label: string;
   /** Muestra el texto al lado de la casilla (si no, queda solo para el lector de pantalla). */
   showLabel?: boolean;
+  /** Aclaración debajo del texto. */
+  detail?: ReactNode;
+  /** Al final de la línea (la tecla que la tilda). */
+  trailing?: ReactNode;
+  disabled?: boolean;
 }) {
-  const on = checked || indeterminate;
   const id = useId();
   const box = (
-    <span className="relative inline-flex size-[18px] shrink-0">
-      <input
-        id={id}
-        type="checkbox"
-        aria-label={label}
-        checked={checked}
-        ref={(el) => {
-          if (el) el.indeterminate = Boolean(indeterminate);
-        }}
-        onClick={(e) => e.stopPropagation()}
-        onChange={(e) => onChange(e.target.checked)}
-        className={cx(
-          "peer size-[18px] cursor-pointer appearance-none rounded border-[1.5px]",
-          on ? "border-primario bg-primario" : "border-texto-suave bg-superficie",
-        )}
-      />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 inline-flex items-center justify-center text-sobre-primario"
-      >
-        {indeterminate ? (
-          <Minus size={12} strokeWidth={3} />
-        ) : checked ? (
-          <Check size={12} strokeWidth={3} />
-        ) : null}
-      </span>
-    </span>
+    <input
+      id={id}
+      type="checkbox"
+      aria-label={label}
+      checked={checked}
+      disabled={disabled}
+      ref={(el) => {
+        if (el) el.indeterminate = Boolean(indeterminate);
+      }}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => onChange(e.target.checked)}
+      className="pui-check"
+    />
   );
-  // Sin texto, la zona tocable igual mide 44 px (la casilla sola, 18 px, no se acierta con el
+  // Sin texto, la zona tocable igual mide 44 px (la casilla sola, 22 px, no se acierta con el
   // pulgar); el margen negativo la deja en el mismo lugar.
   if (!showLabel)
     return (
@@ -56,15 +47,19 @@ export function Checkbox({
       <label
         htmlFor={id}
         onClick={(e) => e.stopPropagation()}
-        className="-m-[13px] inline-flex cursor-pointer p-[13px]"
+        className="-m-[11px] inline-flex cursor-pointer p-[11px]"
       >
         {box}
       </label>
     );
   return (
-    <label htmlFor={id} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+    <label htmlFor={id} className="pui-choice min-h-11 py-2.5">
       {box}
-      <span>{label}</span>
+      <span className="pui-choice__body">
+        {label}
+        {detail && <span className="pui-choice__hint">{detail}</span>}
+      </span>
+      {trailing}
     </label>
   );
 }

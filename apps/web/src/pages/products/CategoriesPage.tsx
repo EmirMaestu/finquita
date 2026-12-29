@@ -8,6 +8,7 @@ import { useCan } from "../../app/session";
 import { ApiError, api } from "../../data/api";
 import { Button } from "../../ui/Button";
 import { SelectField, TextField, Toggle } from "../../ui/Field";
+import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
@@ -34,16 +35,16 @@ export function CategoriesPage() {
   const [form, setForm] = useState<{ c: Category | null; parentId: string | null } | null>(null);
   if (!can) return <NoPermissionFor perm="change_prices" />;
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 lg:p-6">
+    <Page width="list">
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={() => navigate("/productos")}
-          className="inline-flex h-10 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-primario hover:bg-primario-suave"
+          className="inline-flex h-10 items-center gap-1 rounded-ui px-2 text-sm font-semibold text-marca hover:bg-marca-suave"
         >
           <ChevronLeft size={18} aria-hidden /> Productos
         </button>
-        <h1 className="m-0 flex-1 text-[22px] font-semibold">Categorías</h1>
+        <h1 className="m-0 flex-1 text-2xl font-semibold">Categorías</h1>
         <Button onClick={() => setForm({ c: null, parentId: null })}>Nueva categoría</Button>
       </div>
       <p className="m-0 text-sm text-texto-suave">
@@ -99,7 +100,7 @@ export function CategoriesPage() {
           onClose={() => setForm(null)}
         />
       )}
-    </div>
+    </Page>
   );
 }
 

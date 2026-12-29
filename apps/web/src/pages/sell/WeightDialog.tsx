@@ -117,7 +117,7 @@ export function WeightDialog({
           <div className="flex items-center gap-3">
             <div
               aria-hidden
-              className="size-14 shrink-0 rounded-lg bg-[repeating-linear-gradient(135deg,var(--neutro-suave)_0_6px,var(--borde)_6px_12px)]"
+              className="size-14 shrink-0 rounded-ui bg-[repeating-linear-gradient(135deg,var(--neutro-suave)_0_6px,var(--borde)_6px_12px)]"
             />
             <div>
               <div className="text-xl font-semibold">{product.name}</div>
@@ -127,7 +127,7 @@ export function WeightDialog({
               </div>
             </div>
           </div>
-          <div className="inline-flex w-max overflow-hidden rounded-lg border border-borde text-[13px] font-semibold">
+          <div className="inline-flex w-max overflow-hidden rounded-ui border border-borde text-sm font-semibold">
             {(
               [
                 ["weight", "Por peso (K)"],
@@ -154,8 +154,8 @@ export function WeightDialog({
                 type="button"
                 onClick={() => setField("money")}
                 className={cx(
-                  "flex flex-col gap-1 rounded-lg border bg-fondo px-4 py-3.5 text-left",
-                  field === "money" ? "border-2 border-primario" : "border-borde",
+                  "flex flex-col gap-1 rounded-ui border bg-fondo px-4 py-3.5 text-left",
+                  field === "money" ? "border-2 border-marca" : "border-borde",
                 )}
               >
                 <span className="text-xs text-texto-suave">Plata pedida</span>
@@ -166,7 +166,7 @@ export function WeightDialog({
                   {formatMoney(moneyCents)}
                 </output>
               </button>
-              <div className="flex flex-col gap-1 rounded-lg bg-acento-suave p-4">
+              <div className="flex flex-col gap-1 rounded-ui bg-marca-suave p-4">
                 <span className="text-xs font-semibold text-texto-suave">Para el fiambrero</span>
                 <output
                   className="tnum text-[40px] leading-none font-semibold tracking-[-.02em]"
@@ -181,8 +181,8 @@ export function WeightDialog({
             type="button"
             onClick={() => setField("grams")}
             className={cx(
-              "flex flex-col gap-1 rounded-lg border bg-fondo px-4 py-3.5 text-left",
-              field === "grams" ? "border-2 border-primario" : "border-borde",
+              "flex flex-col gap-1 rounded-ui border bg-fondo px-4 py-3.5 text-left",
+              field === "grams" ? "border-2 border-marca" : "border-borde",
             )}
           >
             <span className="text-xs text-texto-suave">
@@ -218,7 +218,7 @@ export function WeightDialog({
                   setGrams(String(g));
                   setField("grams");
                 }}
-                className="h-9 flex-1 rounded-lg border border-borde bg-superficie text-[13px] font-semibold hover:bg-neutro-suave"
+                className="h-9 flex-1 rounded-ui border border-borde bg-superficie text-sm font-semibold hover:bg-paso"
               >
                 {label}
               </button>

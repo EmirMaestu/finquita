@@ -10,6 +10,7 @@ import { useSyncStatus } from "../../sync/status";
 import { Button } from "../../ui/Button";
 import { Chip, FilterChip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
+import { Page } from "../../ui/Page";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
 
@@ -89,16 +90,16 @@ export function MovementsPage() {
   const qty = (m: Move) =>
     `${m.qty > 0 ? "+" : "−"}${formatQty(Math.abs(m.qty), m.saleUnit === "unit" ? "unit" : "kg")}`;
   return (
-    <div className="flex flex-col gap-4 p-4 lg:p-6">
+    <Page>
       <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={() => navigate("/productos")}
-          className="inline-flex h-10 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-primario hover:bg-primario-suave"
+          className="inline-flex h-10 items-center gap-1 rounded-ui px-2 text-sm font-semibold text-marca hover:bg-marca-suave"
         >
           <ChevronLeft size={18} aria-hidden /> Productos
         </button>
-        <h1 className="m-0 text-[22px] font-semibold">Movimientos de stock</h1>
+        <h1 className="pui-title pui-title--screen">Movimientos de stock</h1>
       </div>
       {canApprove && (pending.data?.length ?? 0) > 0 && (
         <section
@@ -129,7 +130,7 @@ export function MovementsPage() {
               >
                 <span className="min-w-0 flex-1">
                   <span className="font-semibold">{m.productName}</span>
-                  <span className="block text-[13px] text-texto-suave">
+                  <span className="block text-sm text-texto-suave">
                     {m.memberName} ·{" "}
                     {ADJUST_REASONS[m.reason as keyof typeof ADJUST_REASONS] ?? m.reason}
                     {m.note ? ` · ${m.note}` : ""}
@@ -236,6 +237,6 @@ export function MovementsPage() {
           </tbody>
         </table>
       )}
-    </div>
+    </Page>
   );
 }

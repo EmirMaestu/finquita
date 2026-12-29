@@ -7,8 +7,8 @@ import { fetchProduct, type ProductDetail } from "../../data/products";
 import { ADJUST_REASONS } from "../../data/stock";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
+import { Tabs } from "../../ui/Segmented";
 import { ErrorState, Skeleton } from "../../ui/States";
-import { Tabs } from "../../ui/Tabs";
 import { useWide } from "../../ui/useMedia";
 import { AdjustStockSheet } from "./AdjustStockSheet";
 import { ProductChips, StockChip } from "./StockChip";
@@ -81,7 +81,7 @@ function PriceChart({ p }: { p: ProductDetail }) {
         {/* Qué línea es cada una. */}
         <span className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1">
-            <span aria-hidden className="inline-block h-0.5 w-4 bg-primario" /> Precio
+            <span aria-hidden className="inline-block h-0.5 w-4 bg-marca" /> Precio
           </span>
           <span className="inline-flex items-center gap-1">
             <span
@@ -99,12 +99,12 @@ function PriceChart({ p }: { p: ProductDetail }) {
         role="img"
         aria-label="Costo y precio en el tiempo"
       >
-        <polyline points={toPts(prices)} fill="none" stroke="var(--primario)" strokeWidth="2" />
+        <polyline points={toPts(prices)} fill="none" stroke="var(--pui-ink)" strokeWidth="2" />
         {costs.some(Boolean) && (
           <polyline
             points={toPts(costs)}
             fill="none"
-            stroke="var(--texto-apagado)"
+            stroke="var(--pui-fg-off)"
             strokeWidth="2"
             strokeDasharray="4 3"
           />
@@ -130,11 +130,7 @@ export function ProductDetailView({
   const stacked = !useWide();
   const show = (t: Tab) => stacked || tab === t;
   const head = (label: string) =>
-    stacked ? (
-      <h3 className="m-0 mt-3 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-        {label}
-      </h3>
-    ) : null;
+    stacked ? <h3 className="pui-label-group m-0 mt-3">{label}</h3> : null;
   const seeCosts = useCan("view_costs");
   const canEdit = useCan("change_prices");
   const canAdjust = useCan("adjust_stock");
@@ -179,7 +175,7 @@ export function ProductDetailView({
           </button>
         )}
         <div
-          className="size-14 shrink-0 rounded-lg bg-[repeating-linear-gradient(135deg,var(--neutro-suave)_0_6px,var(--borde)_6px_12px)]"
+          className="size-14 shrink-0 rounded-ui bg-[repeating-linear-gradient(135deg,var(--neutro-suave)_0_6px,var(--borde)_6px_12px)]"
           aria-hidden
         />
         <div className="flex min-w-0 flex-col gap-1">
@@ -209,7 +205,7 @@ export function ProductDetailView({
           ]}
         />
       )}
-      <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-3.5 text-[13px] lg:px-[18px]">
+      <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-3.5 text-sm lg:px-[18px]">
         {head("General")}
         {show("general") && (
           <div>
@@ -252,26 +248,26 @@ export function ProductDetailView({
           <>
             <div className="grid grid-cols-2 gap-2.5">
               {seeCosts && (
-                <div className="flex flex-col gap-0.5 rounded-lg border border-borde px-3 py-2.5">
+                <div className="flex flex-col gap-0.5 rounded-ui border border-borde px-3 py-2.5">
                   <span className="text-xs text-texto-suave">Costo último</span>
                   <span className="text-lg font-semibold">
                     {p.costCents != null ? formatMoney(p.costCents) : "Sin costo"}
                   </span>
                   {p.avgCostCents != null && (
-                    <span className="text-[11px] text-texto-suave">
+                    <span className="text-xs text-texto-suave">
                       promedio {formatMoney(p.avgCostCents)}
                     </span>
                   )}
                 </div>
               )}
-              <div className="flex flex-col gap-0.5 rounded-lg border border-borde px-3 py-2.5">
+              <div className="flex flex-col gap-0.5 rounded-ui border border-borde px-3 py-2.5">
                 <span className="text-xs text-texto-suave">
                   Precio de venta{unit === "kg" ? " (kg)" : ""}
                 </span>
                 <span className="text-lg font-semibold">{formatMoney(p.priceCents)}</span>
                 {seeCosts && p.marginBp != null && (
                   <span
-                    className={`text-[11px] font-semibold ${p.marginBp < 0 ? "text-peligro" : "text-exito"}`}
+                    className={`text-xs font-semibold ${p.marginBp < 0 ? "text-peligro" : "text-exito"}`}
                   >
                     {formatPercent(p.marginBp)} de ganancia
                   </span>
@@ -310,9 +306,7 @@ export function ProductDetailView({
                 </Row>
               ))}
             </div>
-            <div className="mt-2 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-              Movimientos
-            </div>
+            <div className="pui-label-group mt-2">Movimientos</div>
             {p.movements.length === 0 && (
               <div className="text-texto-suave">Sin movimientos todavía.</div>
             )}
@@ -359,7 +353,7 @@ export function ProductDetailView({
                         <span className="flex flex-wrap items-center gap-1.5 font-medium">
                           {s.name}
                           {s.isPrimary && (
-                            <Chip tone="primario" icon={Star}>
+                            <Chip tone="marca" icon={Star}>
                               Principal
                             </Chip>
                           )}

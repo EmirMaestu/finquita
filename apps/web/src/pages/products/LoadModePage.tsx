@@ -10,6 +10,7 @@ import type { LocalProduct } from "../../data/types";
 import { beep } from "../../scan/beep";
 import { scanRouter } from "../../scan/GlobalScan";
 import { Button } from "../../ui/Button";
+import { Page } from "../../ui/Page";
 import { toast } from "../../ui/toast";
 import { QuickCreateForm } from "./QuickCreate";
 
@@ -53,10 +54,10 @@ export function LoadModePage() {
 
   if (!canCreate) return <NoPermissionFor perm="change_prices" />;
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 lg:p-6">
+    <Page width="list">
       <div className="flex items-center gap-3">
         <div className="flex-1">
-          <h1 className="m-0 text-[22px] font-semibold">Modo carga</h1>
+          <h1 className="pui-title pui-title--screen">Modo carga</h1>
           <p className="m-0 text-sm text-texto-suave">
             {phone
               ? "Escaneá con la cámara, poné nombre y precio, y seguí con el próximo."
@@ -74,7 +75,7 @@ export function LoadModePage() {
       >
         {existing ? (
           <div className="flex flex-col gap-3">
-            <div className="text-[15px]">
+            <div className="text-base">
               Ese código ya está cargado: <strong>{existing.name}</strong> ·{" "}
               {formatMoney(existing.priceCents)}
             </div>
@@ -106,7 +107,7 @@ export function LoadModePage() {
           />
         ) : (
           <div className="flex flex-col items-center gap-3 py-8 text-center">
-            <ScanBarcode size={40} className="text-primario" aria-hidden />
+            <ScanBarcode size={40} className="text-marca" aria-hidden />
             <div className="text-base font-semibold">Escaneá el próximo producto</div>
             {phone ? (
               <Button size="lg" icon={<Camera size={20} />} onClick={() => scanRouter.openCamera()}>
@@ -117,7 +118,7 @@ export function LoadModePage() {
             )}
             <button
               type="button"
-              className="min-h-12 text-sm font-semibold text-primario lg:min-h-10"
+              className="min-h-12 text-sm font-semibold text-marca lg:min-h-10"
               onClick={() => setCode("")}
             >
               Cargar sin código
@@ -131,7 +132,7 @@ export function LoadModePage() {
           aria-label="Cargados ahora"
           className="rounded-card border border-borde bg-superficie"
         >
-          <div className="border-b border-borde px-4 py-2.5 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
+          <div className="pui-label-group border-b border-borde px-4 py-2.5">
             Cargados ahora · {loaded.length}
           </div>
           <ul className="m-0 list-none p-0">
@@ -150,6 +151,6 @@ export function LoadModePage() {
           </ul>
         </section>
       )}
-    </div>
+    </Page>
   );
 }

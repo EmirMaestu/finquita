@@ -28,7 +28,7 @@ export function SaleTable({
   onRemove: (lineId: string) => void;
 }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-borde bg-superficie">
+    <div className="overflow-hidden rounded-ui border border-borde bg-superficie">
       <div
         className={`grid h-8 ${COLS} items-center gap-2 border-b border-borde bg-fondo pr-1.5 pl-3.5 text-xs font-semibold text-texto-suave`}
       >
@@ -50,8 +50,8 @@ export function SaleTable({
             <li key={l.id} data-selected={l.id === selected || undefined}>
               <div
                 className={cx(
-                  `grid h-11 w-full ${COLS} items-center gap-2 border-b border-borde pr-1.5 pl-3.5 text-[15px]`,
-                  l.id === selected && "bg-primario-suave shadow-[inset_3px_0_0_var(--primario)]",
+                  `grid h-11 w-full ${COLS} items-center gap-2 border-b border-borde pr-1.5 pl-3.5 text-base`,
+                  l.id === selected && "bg-marca-suave shadow-[inset_3px_0_0_var(--pui-ink)]",
                 )}
               >
                 <button
@@ -112,7 +112,7 @@ export function SaleTable({
                 )}
               </div>
               {w && (
-                <div className="flex items-center gap-2.5 border-b border-borde bg-peligro-suave px-3.5 py-2 text-[13px] font-medium text-peligro">
+                <div className="flex items-center gap-2.5 border-b border-borde bg-peligro-suave px-3.5 py-2 text-sm font-medium text-peligro">
                   <CircleAlert size={16} aria-hidden />
                   <span className="flex-1">{w.text}</span>
                   <button
@@ -165,12 +165,12 @@ export function SaleList({
             <div className="flex min-h-16 items-center gap-2.5 px-4">
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate font-semibold">{l.description}</span>
-                <span className="text-[13px] text-texto-suave">
+                <span className="text-sm text-texto-suave">
                   {formatQty(l.qty, l.unit)} × {formatMoney(l.unitPriceCents)}
                 </span>
               </div>
               {l.unit === "unit" ? (
-                <span className="inline-flex items-center overflow-hidden rounded-lg border border-borde">
+                <span className="inline-flex items-center overflow-hidden rounded-ui border border-borde">
                   <button
                     type="button"
                     aria-label={`Restar ${l.description}`}
@@ -201,7 +201,7 @@ export function SaleList({
                 <button
                   type="button"
                   onClick={() => onRemove(l.id)}
-                  className="h-11 rounded-lg px-2 text-sm font-semibold text-peligro"
+                  className="h-11 rounded-ui px-2 text-sm font-semibold text-peligro"
                 >
                   Quitar
                 </button>
@@ -211,20 +211,20 @@ export function SaleList({
               </span>
             </div>
             {w && (
-              <div className="flex flex-col gap-2 bg-peligro-suave px-4 py-2.5 text-[13px] font-medium text-peligro">
+              <div className="flex flex-col gap-2 bg-peligro-suave px-4 py-2.5 text-sm font-medium text-peligro">
                 <span>{w.text}</span>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => onDismissWarning(l.id)}
-                    className="h-11 flex-1 rounded-lg border border-current font-semibold"
+                    className="h-11 flex-1 rounded-ui border border-current font-semibold"
                   >
                     Vender igual
                   </button>
                   <button
                     type="button"
                     onClick={() => onRemove(l.id)}
-                    className="h-11 flex-1 rounded-lg font-semibold"
+                    className="h-11 flex-1 rounded-ui font-semibold"
                   >
                     Quitar
                   </button>

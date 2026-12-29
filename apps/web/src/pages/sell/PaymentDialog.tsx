@@ -236,7 +236,7 @@ export function PaymentDialog({
         className="outline-none grid max-h-[96vh] w-full overflow-y-auto rounded-t-2xl bg-superficie shadow-xl lg:max-w-[960px] lg:grid-cols-[400px_1fr] lg:rounded-card"
       >
         <div className="flex flex-col gap-4 border-borde bg-fondo p-5 lg:border-r lg:p-7">
-          <div className="flex items-center justify-between text-[13px] text-texto-suave">
+          <div className="flex items-center justify-between text-sm text-texto-suave">
             <span>
               {saleLabel} · {plural(itemCount, "ítem", "ítems")}
             </span>
@@ -244,7 +244,7 @@ export function PaymentDialog({
               type="button"
               aria-label="Volver a la venta"
               onClick={onClose}
-              className="inline-flex size-12 items-center justify-center rounded-lg lg:hidden"
+              className="inline-flex size-12 items-center justify-center rounded-ui lg:hidden"
             >
               <X size={20} />
             </button>
@@ -256,52 +256,44 @@ export function PaymentDialog({
             {formatMoney(due + (remaining > 0 ? extra : 0))}
           </output>
           {(surcharge > 0 || extra > 0) && (
-            <div className="text-[13px] text-texto-suave">
+            <div className="text-sm text-texto-suave">
               Incluye recargo {lower(METHOD_LABEL[method])}{" "}
               {formatMoney(surcharge + (remaining > 0 ? extra : 0))}
             </div>
           )}
           <div className="flex flex-col gap-2">
             {/* Sin pagos cargados, el rótulo solo no dice nada (ronda 3: "PAGOS" vacío). */}
-            {summary.length > 0 && (
-              <div className="text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-                Pagos
-              </div>
-            )}
+            {summary.length > 0 && <div className="pui-label-group">Pagos</div>}
             {summary.map((p) => (
               <div
                 key={p.key}
-                className="flex items-center justify-between rounded-lg border border-borde bg-superficie px-3 py-2.5"
+                className="flex items-center justify-between rounded-ui border border-borde bg-superficie px-3 py-2.5"
               >
                 <span>{METHOD_LABEL[p.method]}</span>
                 <span className="tnum font-semibold">{formatMoney(p.amountCents)}</span>
               </div>
             ))}
             {!showDue ? null : stillDue > 0 ? (
-              <div className="flex justify-between rounded-lg bg-alerta-suave px-3 py-2.5 font-semibold text-alerta">
+              <div className="flex justify-between rounded-ui bg-alerta-suave px-3 py-2.5 font-semibold text-alerta">
                 <span>Falta</span>
                 <span className="tnum">{formatMoney(stillDue)}</span>
               </div>
             ) : (
-              <div className="flex justify-between rounded-lg bg-exito-suave px-3 py-2.5 font-semibold text-exito">
+              <div className="flex justify-between rounded-ui bg-exito-suave px-3 py-2.5 font-semibold text-exito">
                 <span>Falta</span>
                 <span className="tnum">{formatMoney(0)}</span>
               </div>
             )}
           </div>
           <div className="mt-auto flex flex-col gap-2">
-            <div className="text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-              Comprobante
-            </div>
+            <div className="pui-label-group">Comprobante</div>
             <div className="flex gap-2">
-              <span className="flex h-10 flex-1 items-center justify-center rounded-lg border-2 border-primario bg-superficie text-[13px] font-semibold">
+              <span className="flex h-10 flex-1 items-center justify-center rounded-ui border-2 border-marca bg-superficie text-sm font-semibold">
                 Ticket no fiscal
               </span>
-              <span className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-deshabilitado bg-fondo text-[13px] font-semibold text-texto-apagado">
+              <span className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-ui border border-deshabilitado bg-fondo text-sm font-semibold text-texto-apagado">
                 Factura{" "}
-                <span className="rounded-full bg-deshabilitado px-1.5 text-[10px]">
-                  Próximamente
-                </span>
+                <span className="rounded-full bg-deshabilitado px-1.5 text-xs">Próximamente</span>
               </span>
             </div>
             <fieldset className="m-0 flex gap-2 border-0 p-0" aria-label="Ticket">
@@ -318,9 +310,9 @@ export function PaymentDialog({
                   aria-pressed={output === id}
                   onClick={() => setOutput(id)}
                   className={cx(
-                    "h-11 flex-1 rounded-lg border text-[13px] font-semibold lg:h-9",
+                    "h-11 flex-1 rounded-ui border text-sm font-semibold lg:h-9",
                     output === id
-                      ? "border-primario bg-primario-suave text-primario"
+                      ? "border-marca bg-marca-suave text-marca"
                       : "border-borde bg-superficie",
                   )}
                 >
@@ -335,7 +327,7 @@ export function PaymentDialog({
           {/* Título arriba y la ayuda debajo: en la misma línea se encimaban (ronda 3). */}
           <div className="hidden flex-col gap-0.5 lg:flex">
             <span className="text-xl font-semibold">Cobrar</span>
-            <span className="text-[13px] text-texto-suave">Enter cobra · Esc vuelve</span>
+            <span className="text-sm text-texto-suave">Enter cobra · Esc vuelve</span>
           </div>
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             {TABS.map((t) => (
@@ -352,9 +344,9 @@ export function PaymentDialog({
                 }
                 onClick={() => pickTab(t.id)}
                 className={cx(
-                  "flex h-14 items-center justify-center gap-2 rounded-lg text-sm font-semibold lg:h-[60px]",
+                  "flex h-14 items-center justify-center gap-2 rounded-ui text-sm font-semibold lg:h-[60px]",
                   tab === t.id
-                    ? "border-2 border-primario bg-primario-suave"
+                    ? "border-2 border-marca bg-marca-suave"
                     : "border border-borde bg-superficie",
                 )}
               >
@@ -366,7 +358,7 @@ export function PaymentDialog({
           </div>
 
           {tab === "card" && (
-            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-neutro-suave px-3 py-2.5 text-[13px]">
+            <div className="flex flex-wrap items-center gap-2 rounded-ui bg-neutro px-3 py-2.5 text-sm">
               <span className="font-semibold">Tarjeta:</span>
               {(["debit", "credit"] as const).map((c) => (
                 <button
@@ -418,10 +410,10 @@ export function PaymentDialog({
                   <img
                     src={settings.payments.qrImage}
                     alt="QR del local"
-                    className="size-28 rounded-lg"
+                    className="size-28 rounded-ui"
                   />
                 ) : (
-                  <div className="flex size-28 shrink-0 items-center justify-center rounded-lg border border-borde text-center text-xs text-texto-suave">
+                  <div className="flex size-28 shrink-0 items-center justify-center rounded-ui border border-borde text-center text-xs text-texto-suave">
                     Cargá el QR en Ajustes
                   </div>
                 )}
@@ -433,7 +425,7 @@ export function PaymentDialog({
                   {settings.payments.alias && (
                     <button
                       type="button"
-                      className="h-11 self-start rounded-lg border border-borde px-3 text-[13px] font-semibold lg:h-9"
+                      className="h-11 self-start rounded-ui border border-borde px-3 text-sm font-semibold lg:h-9"
                       onClick={() =>
                         navigator.clipboard
                           ?.writeText(settings.payments.alias)
@@ -445,7 +437,7 @@ export function PaymentDialog({
                     </button>
                   )}
                   {settings.payments.cvu && (
-                    <span className="text-[13px] break-all text-texto-suave">
+                    <span className="text-sm break-all text-texto-suave">
                       CVU {settings.payments.cvu}
                     </span>
                   )}
@@ -456,11 +448,11 @@ export function PaymentDialog({
                   type="checkbox"
                   checked={verified}
                   onChange={(e) => setVerified(e.target.checked)}
-                  className="size-6 accent-[var(--primario)]"
+                  className="size-6 accent-marca"
                 />
                 <span className="flex-1">
                   Verificada en el banco
-                  <span className="block text-[13px] text-texto-suave">
+                  <span className="block text-sm text-texto-suave">
                     No entregues contra una captura.
                   </span>
                 </span>
@@ -469,7 +461,7 @@ export function PaymentDialog({
             </div>
           )}
           {tab === "account" && (
-            <div className="rounded-lg bg-neutro-suave px-3 py-2.5 text-sm">
+            <div className="rounded-ui bg-neutro px-3 py-2.5 text-sm">
               {fiado ? (
                 <div className="flex flex-col gap-1">
                   <span className="font-semibold">{fiado.customerName}</span>
@@ -499,7 +491,7 @@ export function PaymentDialog({
 
           <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[1fr_240px]">
             <div className="flex flex-col gap-2.5">
-              <div className="flex min-h-[72px] flex-col justify-center rounded-lg border border-borde bg-fondo px-3.5 py-2.5">
+              <div className="flex min-h-[72px] flex-col justify-center rounded-ui border border-borde bg-fondo px-3.5 py-2.5">
                 <div className="text-xs text-texto-suave">
                   {tab === "cash"
                     ? typed === null
@@ -519,16 +511,14 @@ export function PaymentDialog({
             <div className="flex flex-col gap-2">
               {tab === "cash" && (
                 <>
-                  <div className="text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-                    Efectivo rápido
-                  </div>
+                  <div className="pui-label-group">Efectivo rápido</div>
                   {/* Ctrl+1 a Ctrl+4 siguen andando; la lista de atajos (F1) los explica. */}
                   {BILLS.map((b) => (
                     <button
                       key={b}
                       type="button"
                       onClick={() => setTyped((t) => String((Number(t ?? "0") || 0) + b / 100))}
-                      className="flex h-14 items-center justify-center gap-2 rounded-lg border border-borde bg-superficie text-[15px] font-semibold hover:bg-neutro-suave"
+                      className="flex h-14 items-center justify-center gap-2 rounded-ui border border-borde bg-superficie text-base font-semibold hover:bg-paso"
                     >
                       {formatMoney(b)}
                     </button>
@@ -536,13 +526,13 @@ export function PaymentDialog({
                   <button
                     type="button"
                     onClick={() => setTyped(null)}
-                    className="h-12 rounded-lg border border-primario bg-primario-suave text-[15px] font-semibold text-primario"
+                    className="h-12 rounded-ui border border-marca bg-marca-suave text-base font-semibold text-marca"
                   >
                     Justo
                   </button>
                 </>
               )}
-              <div className="mt-auto flex flex-col gap-0.5 rounded-lg bg-exito-suave p-3 text-exito">
+              <div className="mt-auto flex flex-col gap-0.5 rounded-ui bg-exito-suave p-3 text-exito">
                 <span className="text-xs font-semibold">Vuelto</span>
                 <output
                   className="tnum text-[40px] leading-none font-semibold tracking-[-.02em]"
@@ -555,7 +545,7 @@ export function PaymentDialog({
           </div>
           <div className="sticky -mx-5 -mb-5 bottom-0 bg-superficie px-5 pt-2 pb-5 lg:-mx-7 lg:-mb-7 lg:px-7 lg:pb-7">
             {blocked && remaining > 0 && (
-              <div role="alert" className="mb-2 text-[13px] font-semibold text-alerta">
+              <div role="alert" className="mb-2 text-sm font-semibold text-alerta">
                 {blocked}
               </div>
             )}

@@ -1,5 +1,4 @@
 import { NavLink } from "react-router";
-import { cx } from "../../ui/cx";
 import { BOTTOM_BAR, MODULES, MORE_ITEM } from "../modules";
 import { isVisible, useShell } from "../shell";
 
@@ -12,25 +11,13 @@ export function BottomBar() {
     .map((m) => ({ label: m.label, path: m.path, icon: m.icon }));
   items.push(MORE_ITEM);
   return (
-    <nav
-      data-print-hide
-      aria-label="Módulos"
-      className="fixed inset-x-0 bottom-0 z-20 grid border-t border-borde bg-superficie px-1 pt-1.5 pb-[max(18px,env(safe-area-inset-bottom))]"
-      style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
-    >
+    <nav data-print-hide aria-label="Módulos" className="pui-tabbar">
       {items.map((it) => (
-        <NavLink
-          key={it.path}
-          to={it.path}
-          className={({ isActive }) =>
-            cx(
-              "flex min-h-12 flex-col items-center justify-center gap-1 text-[11px]",
-              isActive ? "font-semibold text-primario" : "font-medium text-texto-suave",
-            )
-          }
-        >
-          <it.icon size={26} aria-hidden />
-          {it.label}
+        <NavLink key={it.path} to={it.path} className="pui-tab">
+          <span className="pui-tab__icon">
+            <it.icon aria-hidden />
+          </span>
+          <span className="pui-tab__label">{it.label}</span>
         </NavLink>
       ))}
     </nav>

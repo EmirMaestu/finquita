@@ -1,5 +1,7 @@
 import { Lock } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { IconBubble } from "./Avatar";
+import { Button } from "./Button";
 import { cx } from "./cx";
 import { NumPad } from "./NumPad";
 
@@ -12,6 +14,7 @@ const DOTS = ["d1", "d2", "d3", "d4", "d5", "d6"];
 export function PinPad({
   title,
   subtitle,
+  badge,
   onSubmit,
   onCancel,
   error,
@@ -20,6 +23,8 @@ export function PinPad({
 }: {
   title: string;
   subtitle?: string;
+  /** Arriba del título, en vez del candado (la inicial de quien entra). */
+  badge?: ReactNode;
   onSubmit: (pin: string) => void;
   onCancel?: () => void;
   error?: string | null;
@@ -50,7 +55,10 @@ export function PinPad({
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.key === "Enter" && pin.length >= 4) onSubmit(pin);
-      if (e.key === "Escape") onCancel?.();
+      if (e.key === "Escape" && onCancel) {
+        e.preventDefault();
+        onCancel();
+      }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
@@ -58,37 +66,30 @@ export function PinPad({
   return (
     <div className="flex w-full max-w-[320px] flex-col gap-4" data-keypad data-keypad-global>
       <div className="flex flex-col items-center gap-1.5 text-center">
-        <span className="inline-flex size-11 items-center justify-center rounded-full bg-alerta-suave text-alerta">
-          <Lock size={22} aria-hidden />
-        </span>
-        <div className="text-xl font-semibold">{title}</div>
-        {subtitle && <div className="text-[13px] text-texto-suave">{subtitle}</div>}
+        {badge ?? <IconBubble icon={Lock} size="lg" />}
+        <div className="pui-title mt-1.5">{title}</div>
+        {subtitle && <div className="pui-text pui-text--sm pui-subtle">{subtitle}</div>}
       </div>
-      <div className="flex justify-center gap-3.5" role="img" aria-label={`${pin.length} dígitos`}>
+      <div
+        key={error ?? "pin"}
+        className={cx("pui-pin", error && !pin && "pui-pin--error")}
+        role="img"
+        aria-label={`${pin.length} dígitos`}
+      >
         {DOTS.slice(0, Math.max(length, pin.length)).map((d, i) => (
-          <span
-            key={d}
-            className={cx(
-              "size-3.5 rounded-full",
-              i < pin.length ? "bg-texto" : "border-2 border-texto-apagado",
-            )}
-          />
+          <i key={d} data-on={i < pin.length || undefined} />
         ))}
       </div>
       {error && (
-        <div role="alert" className="text-center text-[13px] font-semibold text-peligro">
+        <div role="alert" className="text-center text-sm font-semibold text-peligro">
           {error}
         </div>
       )}
       <NumPad onKey={onKey} big />
       {onCancel && (
-        <button
-          type="button"
-          onClick={onCancel}
-          className="h-11 rounded-lg text-sm font-semibold text-texto-suave hover:bg-neutro-suave"
-        >
+        <Button variant="ghost" onClick={onCancel}>
           Cancelar
-        </button>
+        </Button>
       )}
     </div>
   );

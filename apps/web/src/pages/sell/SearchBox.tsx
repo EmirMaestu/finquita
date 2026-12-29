@@ -24,7 +24,7 @@ export const SearchBox = forwardRef<HTMLInputElement, Props>(function SearchBox(
     <div className="relative flex-1">
       <label
         className={cx(
-          "flex items-center gap-3 rounded-lg border-2 border-primario bg-superficie px-3.5 shadow-[0_0_0_3px_var(--primario-suave)]",
+          "flex items-center gap-3 rounded-ui border-2 border-marca bg-superficie px-3.5 shadow-[0_0_0_3px_var(--pui-mist)]",
           big ? "h-12" : "h-12",
         )}
       >
@@ -32,10 +32,10 @@ export const SearchBox = forwardRef<HTMLInputElement, Props>(function SearchBox(
         {onCamera ? (
           <Search size={22} className="shrink-0 text-texto-suave" aria-hidden />
         ) : (
-          <ScanBarcode size={24} className="shrink-0 text-primario" aria-hidden />
+          <ScanBarcode size={24} className="shrink-0 text-marca" aria-hidden />
         )}
         {multiplier && (
-          <span className="rounded bg-acento-suave px-2 py-0.5 text-sm font-semibold">
+          <span className="rounded bg-marca-suave px-2 py-0.5 text-sm font-semibold">
             × {multiplier}
           </span>
         )}
@@ -54,12 +54,12 @@ export const SearchBox = forwardRef<HTMLInputElement, Props>(function SearchBox(
             type="button"
             aria-label="Escanear con la cámara"
             onClick={onCamera}
-            className="-mr-2 inline-flex size-12 items-center justify-center rounded-lg bg-primario text-sobre-primario"
+            className="-mr-2 inline-flex size-12 items-center justify-center rounded-ui bg-marca text-sobre-marca"
           >
             <ScanBarcode size={22} />
           </button>
         ) : (
-          <kbd className="rounded border border-borde px-1.5 py-0.5 text-[11px] font-semibold text-texto-suave">
+          <kbd className="rounded border border-borde px-1.5 py-0.5 text-xs font-semibold text-texto-suave">
             F2
           </kbd>
         )}
@@ -77,8 +77,8 @@ export const SearchBox = forwardRef<HTMLInputElement, Props>(function SearchBox(
                 onClick={() => onPick(p)}
                 aria-current={i === active || undefined}
                 className={cx(
-                  "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left",
-                  i === active ? "bg-primario-suave" : "hover:bg-neutro-suave",
+                  "flex min-h-11 w-full items-center gap-3 rounded-ui px-3 text-left",
+                  i === active ? "bg-marca-suave" : "hover:bg-paso",
                 )}
               >
                 <span className="flex-1 truncate font-medium">{p.name}</span>

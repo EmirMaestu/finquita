@@ -18,20 +18,16 @@ export function Stepper({
   big?: boolean;
   autoFocus?: boolean;
 }) {
-  const size = big ? "size-12" : "size-9";
   return (
-    <span className="inline-flex w-max items-center overflow-hidden rounded-lg border border-borde bg-superficie">
+    <span className={cx("pui-stepper", !big && "[--pui-h-md:40px]")}>
       <button
         type="button"
         aria-label={`Restar ${label}`}
         disabled={value <= min}
         onClick={() => onChange(Math.max(min, value - 1))}
-        className={cx(
-          size,
-          "inline-flex items-center justify-center text-texto disabled:text-texto-apagado",
-        )}
+        className="pui-iconbtn"
       >
-        <Minus size={18} />
+        <Minus aria-hidden />
       </button>
       <input
         aria-label={label}
@@ -61,15 +57,15 @@ export function Stepper({
           const n = Number(e.target.value || "0");
           onChange(Number.isFinite(n) ? Math.min(9999, Math.max(min, n)) : min);
         }}
-        className="tnum w-12 bg-transparent text-center font-semibold outline-none"
+        className="pui-stepper__value w-12 rounded-full"
       />
       <button
         type="button"
         aria-label={`Sumar ${label}`}
         onClick={() => onChange(value + 1)}
-        className={cx(size, "inline-flex items-center justify-center text-texto")}
+        className="pui-iconbtn"
       >
-        <Plus size={18} />
+        <Plus aria-hidden />
       </button>
     </span>
   );

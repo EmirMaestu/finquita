@@ -28,6 +28,7 @@ import { cx } from "../../ui/cx";
 import { SelectField, TextField } from "../../ui/Field";
 import { MoreFields } from "../../ui/MoreFields";
 import { NumPad } from "../../ui/NumPad";
+import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
@@ -248,7 +249,7 @@ export function CollectSheet({ customer, onClose }: { customer: Detail; onClose:
     return (
       <Sheet open onClose={onClose} title="Pago registrado">
         <section aria-label="Recibo">
-          <pre className="m-0 rounded-lg bg-neutro-suave p-4 font-sans text-sm whitespace-pre-wrap">
+          <pre className="m-0 rounded-ui bg-neutro p-4 font-sans text-sm whitespace-pre-wrap">
             {receipt}
           </pre>
         </section>
@@ -263,7 +264,7 @@ export function CollectSheet({ customer, onClose }: { customer: Detail; onClose:
               href={waLink(customer.phone, receipt)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-11 items-center gap-2 rounded-lg bg-primario px-4 font-semibold text-white no-underline"
+              className="inline-flex h-11 items-center gap-2 rounded-ui bg-marca px-4 font-semibold text-white no-underline"
             >
               <MessageCircle size={18} aria-hidden /> Mandar por WhatsApp
             </a>
@@ -307,7 +308,7 @@ export function CollectSheet({ customer, onClose }: { customer: Detail; onClose:
         <div className="text-sm text-texto-suave">
           {customer.name} · debe {money(customer.balanceCents)}
         </div>
-        <div className="grid grid-cols-2 gap-2 rounded-lg border border-borde bg-fondo p-3">
+        <div className="grid grid-cols-2 gap-2 rounded-ui border border-borde bg-fondo p-3">
           <div>
             <div className="text-xs text-texto-suave">Paga</div>
             <output aria-label="Paga" className="tnum text-[28px] leading-tight font-semibold">
@@ -328,7 +329,7 @@ export function CollectSheet({ customer, onClose }: { customer: Detail; onClose:
           </div>
         </div>
         {amountHint && (
-          <div role="alert" className="text-[13px] font-semibold text-alerta">
+          <div role="alert" className="text-sm font-semibold text-alerta">
             {amountHint}
           </div>
         )}
@@ -463,7 +464,7 @@ function CustomerView({ id, onEdit }: { id: string; onEdit: (d: Detail) => void 
   return (
     <div className="flex flex-col gap-4 p-5 text-sm">
       <div className="flex items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primario-suave font-semibold text-primario">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-marca-suave font-semibold text-marca">
           {c.name
             .split(" ")
             .map((w) => w[0])
@@ -483,7 +484,7 @@ function CustomerView({ id, onEdit }: { id: string; onEdit: (d: Detail) => void 
         </Button>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <section aria-label="Saldo" className="rounded-lg border border-borde px-3 py-2">
+        <section aria-label="Saldo" className="rounded-ui border border-borde px-3 py-2">
           <div className="text-xs text-texto-suave">
             {c.balanceCents < 0 ? "Saldo a favor" : "Saldo"}
           </div>
@@ -496,7 +497,7 @@ function CustomerView({ id, onEdit }: { id: string; onEdit: (d: Detail) => void 
             {formatMoney(Math.abs(c.balanceCents))}
           </div>
         </section>
-        <section aria-label="Límite" className="rounded-lg border border-borde px-3 py-2">
+        <section aria-label="Límite" className="rounded-ui border border-borde px-3 py-2">
           <div className="text-xs text-texto-suave">Límite</div>
           <div className="tnum text-2xl font-semibold">{formatMoney(c.creditLimitCents)}</div>
         </section>
@@ -509,9 +510,7 @@ function CustomerView({ id, onEdit }: { id: string; onEdit: (d: Detail) => void 
           "nada vencido"
         )}
       </div>
-      <div className="text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-        Cuenta corriente
-      </div>
+      <div className="pui-label-group">Cuenta corriente</div>
       {c.movements.length === 0 ? (
         <div className="text-texto-suave">Sin movimientos todavía.</div>
       ) : (
@@ -580,7 +579,7 @@ function CustomerView({ id, onEdit }: { id: string; onEdit: (d: Detail) => void 
         </Button>
         <span className="flex-1" />
         {c.balanceCents <= 0 && (
-          <span className="self-center text-[13px] text-texto-suave">Nada que cobrar</span>
+          <span className="self-center text-sm text-texto-suave">Nada que cobrar</span>
         )}
         <Button onClick={() => setCollecting(true)} disabled={c.balanceCents <= 0}>
           Cobrar fiado
@@ -628,11 +627,11 @@ export function CustomersPage() {
   const t = q.data?.totals;
   const showList = wide || !id;
   return (
-    <div className="flex flex-col gap-4 p-4 lg:p-6">
+    <Page>
       {showList && (
         <>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="m-0 flex-1 text-[22px] font-semibold">Clientes y fiado</h1>
+            <h1 className="m-0 flex-1 text-2xl font-semibold">Clientes y fiado</h1>
             {/* Con la ficha abierta, la primaria es "Cobrar fiado": esta pasa a secundaria. */}
             <Button variant={id ? "secondary" : "primary"} onClick={() => setForm({ c: null })}>
               Nuevo cliente
@@ -681,7 +680,7 @@ export function CustomersPage() {
                 {counts.data ? ` · ${counts.data[f]}` : ""}
               </FilterChip>
             ))}
-            <label className="ml-auto flex h-12 items-center gap-2 rounded-lg lg:h-10 border border-borde bg-superficie px-3">
+            <label className="ml-auto flex h-12 items-center gap-2 rounded-ui lg:h-10 border border-borde bg-superficie px-3">
               <Search size={16} className="text-texto-suave" aria-hidden />
               <input
                 aria-label="Buscar cliente"
@@ -740,7 +739,7 @@ export function CustomersPage() {
                     onClick={() => navigate(`/clientes/${c.id}`)}
                     className={cx(
                       "flex w-full items-center gap-3 border-b border-borde px-4 py-3 text-left",
-                      id === c.id && "bg-primario-suave/60",
+                      id === c.id && "bg-marca-suave/60",
                     )}
                   >
                     <span className="min-w-0 flex-1">
@@ -749,7 +748,7 @@ export function CustomersPage() {
                       >
                         {c.name}
                       </span>
-                      <span className="block truncate text-[13px] text-texto-suave">
+                      <span className="block truncate text-sm text-texto-suave">
                         {c.phone ?? "sin teléfono"}
                         {c.oldestDebtDays != null ? ` · deuda de ${c.oldestDebtDays} días` : ""} ·{" "}
                         {when(c.lastMovementAt)}
@@ -811,6 +810,6 @@ export function CustomersPage() {
           }}
         />
       )}
-    </div>
+    </Page>
   );
 }

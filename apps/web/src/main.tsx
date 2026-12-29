@@ -5,12 +5,14 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 import { PwaUpdater } from "./app/PwaUpdater";
 import { routes } from "./app/routes";
 import { SessionGate } from "./app/SessionGate";
-import { applyTheme, savedTheme } from "./app/theme";
+import { applyTheme, followSystemTheme, savedTheme } from "./app/theme";
 import { syncEngine } from "./sync";
 import { listenServerEvents } from "./sync/events";
+import "./patio-ui/css/fonts.css";
 import "./styles.css";
 
 applyTheme(savedTheme());
+followSystemTheme();
 
 // Que el navegador no borre la copia local (catálogo y ventas sin sincronizar).
 void navigator.storage?.persist?.().catch(() => {});

@@ -62,32 +62,29 @@ export function SuggestedFlow() {
       actions={(o, qty, problem) => (
         <div className="mt-1 flex flex-col gap-2">
           <Button
-            icon={<MessageCircle size={18} />}
+            icon={<MessageCircle aria-hidden />}
+            size="lg"
             busy={create.isPending}
             disabled={Boolean(problem)}
             onClick={() => create.mutate({ o, qty, next: "send" })}
           >
             {canWhatsapp ? "Enviar por WhatsApp" : "Guardar y enviar"}
           </Button>
-          <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              className="flex-1"
-              disabled={create.isPending || Boolean(problem)}
-              onClick={() => create.mutate({ o, qty, next: "draft" })}
-            >
-              Guardar borrador
-            </Button>
-            <Button
-              variant="secondary"
-              className="flex-1"
-              icon={<Download size={18} />}
-              disabled={create.isPending || Boolean(problem)}
-              onClick={() => create.mutate({ o, qty, next: "pdf" })}
-            >
-              Descargar PDF
-            </Button>
-          </div>
+          <Button
+            variant="outline"
+            disabled={create.isPending || Boolean(problem)}
+            onClick={() => create.mutate({ o, qty, next: "draft" })}
+          >
+            Guardar borrador
+          </Button>
+          <Button
+            variant="ghost"
+            icon={<Download aria-hidden />}
+            disabled={create.isPending || Boolean(problem)}
+            onClick={() => create.mutate({ o, qty, next: "pdf" })}
+          >
+            Descargar PDF
+          </Button>
         </div>
       )}
     />

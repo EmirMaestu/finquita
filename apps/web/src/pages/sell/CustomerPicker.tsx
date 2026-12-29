@@ -57,7 +57,7 @@ export function CustomerPicker({
             onChange={(e) => setPhone(e.target.value)}
             placeholder="Opcional"
           />
-          <p className="m-0 text-[13px] text-texto-suave">
+          <p className="m-0 text-sm text-texto-suave">
             Arranca con límite de fiado $ 0: lo sube un encargado o el dueño. Mientras tanto, fiarle
             pide PIN.
           </p>
@@ -88,7 +88,7 @@ export function CustomerPicker({
                 >
                   <span className="flex-1">
                     <span className="font-semibold">{c.name}</span>
-                    <span className="block text-[13px] text-texto-suave">
+                    <span className="block text-sm text-texto-suave">
                       Límite {formatMoney(c.creditLimitCents)}
                       {c.overdueCents ? ` · vencido ${formatMoney(c.overdueCents)}` : ""}
                     </span>

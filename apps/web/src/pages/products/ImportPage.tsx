@@ -20,6 +20,7 @@ import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
 import { Toggle } from "../../ui/Field";
+import { Page } from "../../ui/Page";
 import { OfflineBanner } from "../../ui/States";
 import { Steps } from "../../ui/Steps";
 
@@ -116,10 +117,10 @@ export function ImportPage() {
   const renamed = preview.data?.items.filter((i) => i.changes?.name).length ?? 0;
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 lg:p-6">
+    <Page>
       <div className="flex flex-wrap items-center gap-3">
-        <FileSpreadsheet size={24} className="text-primario" aria-hidden />
-        <h1 className="m-0 flex-1 text-[22px] font-semibold">
+        <FileSpreadsheet size={24} className="text-marca" aria-hidden />
+        <h1 className="m-0 flex-1 text-2xl font-semibold">
           Importar productos{fileName ? ` · ${fileName}` : ""}
         </h1>
         <Steps steps={STEPS} current={step} />
@@ -132,15 +133,15 @@ export function ImportPage() {
       {error && (
         <div
           role="alert"
-          className="rounded-lg bg-peligro-suave px-3 py-2 text-sm font-semibold text-peligro"
+          className="rounded-ui bg-peligro-suave px-3 py-2 text-sm font-semibold text-peligro"
         >
           {error}
         </div>
       )}
 
       {step === 0 && (
-        <label className="flex cursor-pointer flex-col items-center gap-3 rounded-card border-2 border-dashed border-borde bg-superficie px-6 py-14 text-center hover:border-primario">
-          <Upload size={32} className="text-primario" aria-hidden />
+        <label className="flex cursor-pointer flex-col items-center gap-3 rounded-card border-2 border-dashed border-borde bg-superficie px-6 py-14 text-center hover:border-marca">
+          <Upload size={32} className="text-marca" aria-hidden />
           <span className="text-base font-semibold">Elegí tu Excel o CSV</span>
           <span className="text-sm text-texto-suave">
             Una fila por producto, con encabezados: nombre, código, costo, precio, categoría, stock…
@@ -186,7 +187,7 @@ export function ImportPage() {
                       return next;
                     });
                   }}
-                  className="h-10 rounded-lg border border-borde bg-superficie px-2"
+                  className="h-10 rounded-ui border border-borde bg-superficie px-2"
                 >
                   <option value="">— no importar</option>
                   {headers.map((h, i) => (
@@ -221,13 +222,11 @@ export function ImportPage() {
               </Button>
             </div>
           </section>
-          <aside className="flex flex-col gap-2 rounded-card border border-borde bg-superficie p-5 text-[13px]">
-            <span className="text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-              Primeras filas del archivo
-            </span>
+          <aside className="flex flex-col gap-2 rounded-card border border-borde bg-superficie p-5 text-sm">
+            <span className="pui-label-group">Primeras filas del archivo</span>
             {rows.slice(1, 4).map((r, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: filas de muestra
-              <div key={i} className="truncate rounded-lg bg-fondo px-2 py-1.5">
+              <div key={i} className="truncate rounded-ui bg-fondo px-2 py-1.5">
                 {r.filter(Boolean).join(" · ")}
               </div>
             ))}
@@ -349,6 +348,6 @@ export function ImportPage() {
           <Button onClick={() => navigate("/productos")}>Ver productos</Button>
         </section>
       )}
-    </div>
+    </Page>
   );
 }

@@ -54,7 +54,7 @@ describe("layout", () => {
       expect(within(nav).getByText(g)).toBeInTheDocument();
     }
     expect(within(nav).getAllByRole("link")).toHaveLength(8);
-    expect(within(nav).getByRole("link", { name: "Caja" })).toHaveClass("text-primario");
+    expect(within(nav).getByRole("link", { name: "Caja" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByText("Caja abierta · Tomás · desde 14:00")).toBeInTheDocument();
     expect(screen.getByText("Almacén La Esquina")).toBeInTheDocument();
   });

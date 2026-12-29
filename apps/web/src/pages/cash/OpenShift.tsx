@@ -6,15 +6,17 @@ import {
   parseMoney,
   shiftName,
 } from "@mostrador/shared";
-import { CircleCheck, Lock, TriangleAlert } from "lucide-react";
+import { Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useMe } from "../../app/session";
 import { lastClosedOf, openShiftLocal } from "../../cash/local";
 import { localDb } from "../../data/db";
 import { useSettings } from "../../data/settings";
 import type { LocalShift } from "../../data/types";
+import { IconBubble } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
 import { TextField } from "../../ui/Field";
+import { Notice } from "../../ui/Notice";
 import { Stepper } from "../../ui/Stepper";
 
 /** Abrir turno: se cuenta el fondo por billete o se tipea el total, y se compara con lo que quedó. */
@@ -83,7 +85,7 @@ export function OpenShift({
   return (
     <section
       aria-label="Abrir turno"
-      className="mx-auto flex w-full max-w-lg flex-col gap-4 rounded-card border border-borde bg-superficie p-5"
+      className="mx-auto flex w-full max-w-lg flex-col gap-5 sm:rounded-panel sm:border sm:border-borde sm:p-8"
       onKeyDown={(e) => {
         // Enter en el fondo o en un billete abre el turno (no hace falta tabular hasta el botón).
         if (e.key === "Enter" && e.target instanceof HTMLInputElement && !busy) {
@@ -92,22 +94,20 @@ export function OpenShift({
         }
       }}
     >
-      <div className="flex items-center gap-3">
-        <span className="inline-flex size-12 items-center justify-center rounded-full bg-neutro-suave text-texto-suave">
-          <Lock size={24} aria-hidden />
-        </span>
+      <div className="flex items-center gap-4">
+        <IconBubble icon={Wallet} size="lg" />
         <div>
-          <h2 className="m-0 text-[22px] font-semibold">Abrí la caja</h2>
-          <div className="text-sm text-texto-suave">
+          <h2 className="pui-title">Abrí la caja</h2>
+          <div className="text-texto-suave">
             {registerName} · {shiftName(now)}
           </div>
         </div>
       </div>
       {prev && left !== null && (
-        <div className="rounded-lg bg-info-suave px-3 py-2 text-sm text-info">
+        <Notice tone="info">
           {prev.name} dejó {formatMoney(left)} de cambio
           {prev.shift.closedAt ? ` a las ${formatTime(new Date(prev.shift.closedAt))}` : ""}.
-        </div>
+        </Notice>
       )}
       {quick ? (
         <>
@@ -115,7 +115,8 @@ export function OpenShift({
             Está todo: abrir con {formatMoney(left ?? 0)}
           </Button>
           <Button
-            variant="secondary"
+            variant="outline"
+            size="lg"
             onClick={() => {
               setRecount(true);
               setTotal("");
@@ -124,9 +125,9 @@ export function OpenShift({
             Hay otra cantidad
           </Button>
           {error && (
-            <div role="alert" className="text-[13px] font-semibold text-peligro">
+            <Notice tone="error" role="alert">
               {error}
-            </div>
+            </Notice>
           )}
         </>
       ) : (
@@ -138,7 +139,7 @@ export function OpenShift({
                 return (
                   <div
                     key={d}
-                    className="grid grid-cols-[72px_1fr_84px] items-center gap-2 lg:grid-cols-[90px_1fr_110px] lg:gap-3 border-b border-borde py-1.5"
+                    className="grid min-h-14 grid-cols-[72px_1fr_84px] items-center gap-2 border-b border-borde py-1.5 last:border-b-0 lg:grid-cols-[90px_1fr_110px] lg:gap-3"
                   >
                     <span className="tnum font-semibold">{formatMoney(d * 100)}</span>
                     <Stepper
@@ -166,7 +167,7 @@ export function OpenShift({
           )}
           <button
             type="button"
-            className="self-start text-sm font-semibold text-primario underline"
+            className="pui-link min-h-11 self-start border-0 bg-transparent p-0"
             onClick={() => {
               if (mode === "bills") {
                 setMode("total");
@@ -178,18 +179,15 @@ export function OpenShift({
           </button>
           <div className="flex items-baseline justify-between border-t border-borde pt-3">
             <span className="font-semibold">Fondo contado</span>
-            <span className="tnum text-[28px] font-semibold tracking-[-.02em]">
-              {formatMoney(counted)}
-            </span>
+            <span className="pui-money pui-money--lg">{formatMoney(counted)}</span>
           </div>
           {left !== null &&
             started &&
             (differs ? (
               <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-alerta">
-                  <TriangleAlert size={16} aria-hidden /> No coincide con lo que dejó {prev?.name} (
-                  {formatMoney(left)}). Contá qué pasó.
-                </div>
+                <Notice tone="warn">
+                  No coincide con lo que dejó {prev?.name} ({formatMoney(left)}). Contá qué pasó.
+                </Notice>
                 <TextField
                   label="Comentario"
                   value={note}
@@ -198,14 +196,12 @@ export function OpenShift({
                 />
               </div>
             ) : (
-              <div className="flex items-center gap-2 text-sm font-semibold text-exito">
-                <CircleCheck size={16} aria-hidden /> Coincide con lo que dejó {prev?.name}
-              </div>
+              <Notice tone="ok">Coincide con lo que dejó {prev?.name}.</Notice>
             ))}
           {error && (
-            <div role="alert" className="text-[13px] font-semibold text-peligro">
+            <Notice tone="error" role="alert">
               {error}
-            </div>
+            </Notice>
           )}
           <Button
             size="xl"

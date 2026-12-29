@@ -29,6 +29,7 @@ import { Checkbox } from "../../ui/Checkbox";
 import { Chip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
 import { SelectField, TextField, Toggle } from "../../ui/Field";
+import { Page } from "../../ui/Page";
 import { ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
 import { useWide } from "../../ui/useMedia";
@@ -305,7 +306,7 @@ function UsersSection() {
                   <ChevronRight size={16} className="text-texto-suave" aria-hidden />
                 </button>
                 {open === m.id && (
-                  <div className="mt-3 flex flex-col gap-3 rounded-lg bg-fondo p-3">
+                  <div className="mt-3 flex flex-col gap-3 rounded-ui bg-fondo p-3">
                     <div className="grid gap-3 sm:grid-cols-2">
                       <SelectField
                         label="Rol"
@@ -320,9 +321,7 @@ function UsersSection() {
                       </SelectField>
                       <PinField onSave={(p) => pin.mutate({ id: m.id, pin: p })} />
                     </div>
-                    <div className="text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-                      Permisos finos
-                    </div>
+                    <div className="pui-label-group">Permisos finos</div>
                     {ALL_PERMISSIONS.filter((p) => PERMISSIONS[p].optional?.includes(m.role)).map(
                       (p) => {
                         const base = PERMISSIONS[p].grants[m.role];
@@ -648,7 +647,7 @@ function PaymentsSection({ s }: { s: SettingsMap }) {
             <img
               src={s.payments.qrImage}
               alt="QR del local"
-              className="size-20 rounded-lg border border-borde"
+              className="size-20 rounded-ui border border-borde"
             />
           ) : (
             <span className="text-sm text-texto-suave">Sin imagen del QR</span>
@@ -864,7 +863,7 @@ function DevicesSection() {
         </p>
         <output
           aria-label="Último código leído"
-          className="tnum rounded-lg bg-fondo px-4 py-3 text-xl font-semibold"
+          className="tnum rounded-ui bg-fondo px-4 py-3 text-xl font-semibold"
         >
           {last ?? "Esperando un código…"}
         </output>
@@ -1339,7 +1338,7 @@ export function SettingsPage() {
     | null;
   const nav = (
     <nav aria-label="Secciones de ajustes" className="flex flex-col gap-1">
-      <label className="mb-2 flex h-12 items-center gap-2 rounded-lg border border-borde bg-superficie px-3 lg:h-10">
+      <label className="mb-2 flex h-12 items-center gap-2 rounded-ui border border-borde bg-superficie px-3 lg:h-10">
         <Search size={16} className="text-texto-suave" aria-hidden />
         <input
           aria-label="Buscar en ajustes"
@@ -1355,10 +1354,8 @@ export function SettingsPage() {
           type="button"
           onClick={() => navigate(`/ajustes/${id}`)}
           className={cx(
-            "flex items-center gap-2 rounded-lg px-3 py-2 text-left",
-            current?.[0] === id && wide
-              ? "bg-primario-suave text-primario"
-              : "hover:bg-neutro-suave",
+            "flex items-center gap-2 rounded-ui px-3 py-2 text-left",
+            current?.[0] === id && wide ? "bg-marca-suave text-marca" : "hover:bg-paso",
             !wide && "border-b border-borde py-3",
           )}
         >
@@ -1387,8 +1384,8 @@ export function SettingsPage() {
     </div>
   );
   return (
-    <div className="flex flex-col gap-4 p-4 lg:p-6">
-      <h1 className="m-0 hidden text-[22px] font-semibold lg:block">Ajustes</h1>
+    <Page>
+      <h1 className="m-0 hidden text-2xl font-semibold lg:block">Ajustes</h1>
       {wide ? (
         <div className="grid grid-cols-[240px_minmax(0,1fr)] gap-6">
           {nav}
@@ -1409,6 +1406,6 @@ export function SettingsPage() {
       ) : (
         nav
       )}
-    </div>
+    </Page>
   );
 }

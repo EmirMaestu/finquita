@@ -41,12 +41,12 @@ export function LoginPage({ onLockScreen }: { onLockScreen?: () => void }) {
         className="flex w-full max-w-sm flex-col gap-4 rounded-card border border-borde bg-superficie p-6"
       >
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex size-9 items-center justify-center rounded-lg bg-primario text-base font-bold text-sobre-primario">
+          <span className="inline-flex size-9 items-center justify-center rounded-ui bg-marca text-base font-bold text-sobre-marca">
             M
           </span>
           <span className="text-lg font-semibold">Mostrador</span>
         </div>
-        <h1 className="m-0 text-[22px] font-semibold">
+        <h1 className="pui-title pui-title--screen">
           {mode === "in" ? "Entrá a tu almacén" : "Creá tu cuenta"}
         </h1>
         {mode === "up" && (
@@ -79,7 +79,7 @@ export function LoginPage({ onLockScreen }: { onLockScreen?: () => void }) {
         {error && (
           <div
             role="alert"
-            className="rounded-lg bg-peligro-suave px-3 py-2 text-[13px] font-semibold text-peligro"
+            className="rounded-ui bg-peligro-suave px-3 py-2 text-sm font-semibold text-peligro"
           >
             {error}
           </div>
@@ -94,7 +94,7 @@ export function LoginPage({ onLockScreen }: { onLockScreen?: () => void }) {
         </Button>
         <button
           type="button"
-          className="text-sm font-semibold text-primario"
+          className="text-sm font-semibold text-marca"
           onClick={() => setMode(mode === "in" ? "up" : "in")}
         >
           {mode === "in" ? "¿Primera vez? Creá la cuenta del dueño" : "Ya tengo cuenta"}

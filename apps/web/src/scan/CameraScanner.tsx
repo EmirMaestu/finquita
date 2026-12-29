@@ -131,7 +131,7 @@ export function CameraScanner({
         <video ref={video} className="absolute inset-0 size-full object-cover" playsInline muted />
         <div
           aria-hidden
-          className={`absolute top-1/2 left-1/2 h-40 w-72 -translate-x-1/2 -translate-y-1/2 rounded-card border-4 transition-colors duration-200 ${flash ? "border-exito bg-exito/30" : "border-acento"}`}
+          className={`absolute top-1/2 left-1/2 h-40 w-72 -translate-x-1/2 -translate-y-1/2 rounded-card border-4 transition-colors duration-200 ${flash ? "border-exito bg-exito/30" : "border-primario"}`}
         />
         {status && (
           <output

@@ -25,7 +25,7 @@ export function QuickButtons({
           type="button"
           onClick={() => onPick(p)}
           className={cx(
-            "flex flex-col overflow-hidden rounded-card border border-borde bg-superficie text-left hover:border-primario",
+            "flex flex-col overflow-hidden rounded-card border border-borde bg-superficie text-left hover:border-marca",
             row && "w-26 shrink-0",
           )}
         >
@@ -34,7 +34,7 @@ export function QuickButtons({
             className="h-12 bg-[repeating-linear-gradient(135deg,var(--neutro-suave)_0_6px,var(--borde)_6px_12px)]"
           />
           <span className="flex flex-col gap-0.5 px-2.5 py-2">
-            <span className="truncate text-[13px] leading-tight font-semibold">{p.name}</span>
+            <span className="truncate text-sm leading-tight font-semibold">{p.name}</span>
             <span className="text-xs text-texto-suave">
               {formatMoney(p.priceCents)}
               {p.saleUnit === "kg" ? " / kg" : ""}

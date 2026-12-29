@@ -13,10 +13,14 @@ import { useNavigate } from "react-router";
 import { useMe } from "../app/session";
 import { api } from "../data/api";
 import { disablePush, enablePush, type PushState, pushState } from "../push";
+import { IconBubble } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { FilterChip } from "../ui/Chip";
 import { cx } from "../ui/cx";
-import { SelectField } from "../ui/Field";
+import { List, Row } from "../ui/List";
+import { keepMoney } from "../ui/Money";
+import { Notice } from "../ui/Notice";
+import { Page, PageHeader } from "../ui/Page";
 import { EmptyState, ErrorState, SkeletonList } from "../ui/States";
 import { toast } from "../ui/toast";
 import { type Attention, AttentionList } from "./home/HomePage";
@@ -34,7 +38,7 @@ type AlertItem = {
 };
 
 const ICON = { info: Info, warning: TriangleAlert, danger: CircleAlert } as const;
-const TONE = { info: "text-info", warning: "text-alerta", danger: "text-peligro" } as const;
+const TONE = { info: "info", warning: "alerta", danger: "peligro" } as const;
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -64,30 +68,32 @@ function PushCard() {
   });
   if (!state || state === "unsupported") return null;
   return (
-    <section
+    <Notice
       aria-label="Notificaciones"
-      className="flex flex-wrap items-center gap-3 rounded-card border border-borde bg-superficie p-4 text-sm"
+      role="region"
+      tone="neutral"
+      icon={BellRing}
+      action={
+        (state === "on" || state === "off") && (
+          <Button
+            variant={state === "on" ? "ghost" : "secondary"}
+            size="sm"
+            disabled={toggle.isPending}
+            onClick={() => toggle.mutate()}
+          >
+            {state === "on" ? "Desactivar" : "Activar notificaciones"}
+          </Button>
+        )
+      }
     >
-      <BellRing size={22} className="text-primario" aria-hidden />
-      <span className="min-w-0 flex-1">
-        {state === "needs-install"
-          ? "Para recibir avisos en el iPhone, agregá Mostrador a la pantalla de inicio desde Safari (Compartir → Agregar a inicio) y abrilo desde ahí."
-          : state === "denied"
-            ? "Las notificaciones están bloqueadas para esta app. Habilitalas en los ajustes del navegador."
-            : state === "on"
-              ? "Los avisos te llegan a este dispositivo."
-              : "Recibí los avisos importantes en este dispositivo, aunque la app esté cerrada."}
-      </span>
-      {(state === "on" || state === "off") && (
-        <Button
-          variant={state === "on" ? "ghost" : "primary"}
-          disabled={toggle.isPending}
-          onClick={() => toggle.mutate()}
-        >
-          {state === "on" ? "Desactivar" : "Activar notificaciones"}
-        </Button>
-      )}
-    </section>
+      {state === "needs-install"
+        ? "Para recibir avisos en el iPhone, agregá Mostrador a la pantalla de inicio desde Safari (Compartir → Agregar a inicio) y abrilo desde ahí."
+        : state === "denied"
+          ? "Las notificaciones están bloqueadas para esta app. Habilitalas en los ajustes del navegador."
+          : state === "on"
+            ? "Los avisos te llegan a este dispositivo."
+            : "Recibí los avisos importantes en este dispositivo, aunque la app esté cerrada."}
+    </Notice>
   );
 }
 
@@ -123,10 +129,12 @@ export function AlertsPage() {
       if (v.action === "resolve") toast({ text: "Resuelto" });
       await refresh();
     },
+    onError: (e) => toast({ text: (e as Error).message, tone: "error" }),
   });
   const readAll = useMutation({
     mutationFn: () => api("/api/alerts/read-all", { body: {} }),
     onSuccess: refresh,
+    onError: (e) => toast({ text: (e as Error).message, tone: "error" }),
   });
   // Todos los tipos, no solo los de los avisos cargados (con la lista vacía no había ninguno).
   const kinds = Object.keys(ALERT_LABEL) as AlertKindCode[];
@@ -138,16 +146,18 @@ export function AlertsPage() {
     enabled: role === "owner" || role === "manager",
   });
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 lg:p-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 hidden flex-1 text-[22px] font-semibold lg:block">Avisos</h1>
-        <span className="flex-1 lg:hidden" />
-        {!!q.data?.unread && (
-          <Button variant="ghost" onClick={() => readAll.mutate()}>
-            Marcar todo como leído
-          </Button>
-        )}
-      </div>
+    <Page width="list">
+      <PageHeader
+        root
+        title="Avisos"
+        actions={
+          !!q.data?.unread && (
+            <Button variant="ghost" size="sm" onClick={() => readAll.mutate()}>
+              Marcar todo como leído
+            </Button>
+          )
+        }
+      />
       <PushCard />
       {!!attention.data?.attention.length && <AttentionList items={attention.data.attention} />}
       {/* Los filtros, solo si hay avisos (o si ya se filtró): sin avisos no hay nada que filtrar. */}
@@ -159,9 +169,9 @@ export function AlertsPage() {
           <FilterChip active={filter === "unread"} onClick={() => setFilter("unread")}>
             Sin leer{q.data ? ` · ${q.data.unread}` : ""}
           </FilterChip>
-          <SelectField
-            label="Tipo"
-            className="ml-auto w-56"
+          <select
+            aria-label="Tipo"
+            className="pui-input pui-input--sm pui-select w-full rounded-full sm:ml-auto sm:w-56"
             value={kind}
             onChange={(e) => setKind(e.target.value)}
           >
@@ -174,7 +184,7 @@ export function AlertsPage() {
                 {ALERT_LABEL[k] ?? k}
               </option>
             ))}
-          </SelectField>
+          </select>
         </div>
       )}
       {q.isPending ? (
@@ -183,43 +193,43 @@ export function AlertsPage() {
         <ErrorState message="Los avisos se ven con conexión." onRetry={() => q.refetch()} />
       ) : !q.data.items.length ? (
         attention.data?.attention.length ? (
-          <p className="m-0 text-sm text-texto-suave">No hay otros avisos.</p>
+          <p className="text-texto-suave">No hay otros avisos.</p>
         ) : (
           <EmptyState title="No hay avisos" body="Cuando algo necesite tu atención, aparece acá." />
         )
       ) : (
-        <ul
-          className="m-0 list-none overflow-hidden rounded-card border border-borde bg-superficie p-0"
-          aria-label="Lista de avisos"
-        >
-          {q.data.items.map((a) => {
-            const Icon = ICON[a.severity] ?? Bell;
-            return (
-              <li
-                key={a.id}
-                className={cx(
-                  "flex items-start gap-3 border-b border-borde px-4 py-3 last:border-b-0",
-                  !a.read && "bg-primario-suave/40",
-                )}
-              >
-                <Icon size={20} className={cx("mt-0.5 shrink-0", TONE[a.severity])} aria-hidden />
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 text-left"
-                  onClick={() => {
-                    if (!a.read) act.mutate({ id: a.id, action: "read" });
-                    navigate(a.path);
-                  }}
-                >
-                  <span className={cx("block", !a.read && "font-semibold")}>{a.title}</span>
-                  {a.body && <span className="block text-[13px] text-texto-suave">{a.body}</span>}
-                  <span className="block text-xs text-texto-apagado">
-                    {ALERT_LABEL[a.kind] ?? a.kind} · {when(a.createdAt)}
-                  </span>
-                </button>
-                <span className="flex shrink-0 flex-col gap-1 sm:flex-row">
+        <List card label="Lista de avisos">
+          {q.data.items.map((a) => (
+            <Row
+              key={a.id}
+              onClick={() => {
+                if (!a.read) act.mutate({ id: a.id, action: "read" });
+                navigate(a.path);
+              }}
+              leading={
+                <span className="relative">
+                  <IconBubble icon={ICON[a.severity] ?? Bell} tone={TONE[a.severity]} />
+                  {!a.read && (
+                    <span
+                      role="img"
+                      aria-label="Sin leer"
+                      className="absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-superficie bg-peligro"
+                    />
+                  )}
+                </span>
+              }
+              title={<span className={cx(a.read && "font-medium")}>{keepMoney(a.title)}</span>}
+              detail={
+                <>
+                  {a.body && <span className="block">{keepMoney(a.body)}</span>}
+                  {ALERT_LABEL[a.kind] ?? a.kind} · {when(a.createdAt)}
+                </>
+              }
+              actions={
+                <>
                   <Button
                     variant="ghost"
+                    size="sm"
                     onClick={() => act.mutate({ id: a.id, action: "snooze", hours: 4 })}
                     aria-label={`Posponer ${a.title}`}
                   >
@@ -227,17 +237,18 @@ export function AlertsPage() {
                   </Button>
                   <Button
                     variant="secondary"
+                    size="sm"
                     onClick={() => act.mutate({ id: a.id, action: "resolve" })}
                     aria-label={`Resolver ${a.title}`}
                   >
                     Resolver
                   </Button>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+                </>
+              }
+            />
+          ))}
+        </List>
       )}
-    </div>
+    </Page>
   );
 }

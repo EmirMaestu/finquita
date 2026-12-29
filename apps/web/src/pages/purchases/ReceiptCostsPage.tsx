@@ -8,6 +8,8 @@ import { ApiError, api } from "../../data/api";
 import { useSettings } from "../../data/settings";
 import { Button } from "../../ui/Button";
 import { TextField, Toggle } from "../../ui/Field";
+import { Notice } from "../../ui/Notice";
+import { Page, PageHeader } from "../../ui/Page";
 import { ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
 
@@ -64,11 +66,12 @@ export function ReceiptCostsPage() {
   if (q.isPending) return <SkeletonList className="p-6" />;
   if (q.isError) return <ErrorState onRetry={() => q.refetch()} />;
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 lg:p-6">
-      <h1 className="m-0 text-[22px] font-semibold">Completar costos</h1>
-      <p className="m-0 text-sm text-texto-suave">
-        Lo que cambió de costo sin tocar el precio queda con "Revisar precio".
-      </p>
+    <Page width="list">
+      <PageHeader
+        title="Completar costos"
+        detail="Lo que cambió de costo sin tocar el precio queda con «Revisar precio»."
+        back={{ label: "Volver a Recepción", to: "/compras/recepcion" }}
+      />
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {q.data.lines.map((l) => {
           const value =
@@ -84,10 +87,7 @@ export function ReceiptCostsPage() {
             roundingCents: settings.pricing.roundingCents,
           });
           return (
-            <li
-              key={l.id}
-              className="flex flex-col gap-2 rounded-card border border-borde bg-superficie p-4"
-            >
+            <li key={l.id} className="pui-card flex flex-col gap-4">
               <div className="flex justify-between gap-2">
                 <span className="font-semibold">{l.name}</span>
                 <span className="tnum text-texto-suave">
@@ -101,11 +101,8 @@ export function ReceiptCostsPage() {
                 onChange={(e) => setCost((c) => ({ ...c, [l.id]: e.target.value }))}
               />
               {ch && (
-                <div
-                  role="status"
-                  className="flex flex-col gap-2 rounded-lg border border-alerta bg-alerta-suave p-3 text-sm"
-                >
-                  <strong>{ch.text}</strong>
+                <div role="status" className="flex flex-col gap-2 rounded-card bg-alerta-suave p-4">
+                  <strong className="text-alerta">{ch.text}</strong>
                   <span>{ch.priceText}</span>
                   <Toggle
                     label="Actualizar precio"
@@ -130,15 +127,15 @@ export function ReceiptCostsPage() {
         size="lg"
         className="self-start"
         onClick={() => save.mutate()}
-        disabled={save.isPending || !q.data.costsPending}
+        disabled={!q.data.costsPending}
+        busy={save.isPending}
+        busyLabel="Guardando…"
       >
         Guardar costos
       </Button>
       {!q.data.costsPending && (
-        <p className="m-0 text-sm text-texto-suave">
-          Los costos de esta recepción ya están cargados.
-        </p>
+        <Notice tone="ok">Los costos de esta recepción ya están cargados.</Notice>
       )}
-    </div>
+    </Page>
   );
 }

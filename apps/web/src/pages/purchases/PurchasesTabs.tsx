@@ -1,6 +1,8 @@
-import { Navigate, NavLink } from "react-router";
+import type { ReactNode } from "react";
+import { Navigate } from "react-router";
 import { useCan } from "../../app/session";
-import { cx } from "../../ui/cx";
+import { PageHeader } from "../../ui/Page";
+import { NavTabs } from "../../ui/Segmented";
 
 /** Pestañas del módulo Compras: solo las que el rol puede abrir. La lista de precios del
  *  proveedor se usa poco: se abre desde Proveedores, no tiene pestaña. */
@@ -23,29 +25,15 @@ export function PurchasesHome() {
   return <Navigate to={tabs[0]?.[0] ?? "/compras/recepcion"} replace />;
 }
 
-/** Pestañas del módulo Compras. */
-export function PurchasesTabs() {
+/** Encabezado del módulo Compras: título, acción y pestañas. */
+export function PurchasesHeader({ actions }: { actions?: ReactNode }) {
   const tabs = usePurchasesTabs();
-  if (tabs.length <= 1) return null;
   return (
-    <nav
-      aria-label="Compras"
-      className="flex gap-1 overflow-x-auto rounded-lg bg-neutro-suave p-1 text-[13px] font-semibold"
-    >
-      {tabs.map(([to, label]) => (
-        <NavLink
-          key={to}
-          to={to}
-          className={({ isActive }) =>
-            cx(
-              "shrink-0 rounded-md px-3 py-1.5 no-underline",
-              isActive ? "bg-superficie text-texto" : "text-texto-suave",
-            )
-          }
-        >
-          {label}
-        </NavLink>
-      ))}
-    </nav>
+    <>
+      <PageHeader root title="Compras" actions={actions} />
+      {tabs.length > 1 && (
+        <NavTabs label="Compras" items={tabs.map(([to, label]) => ({ to, label }))} />
+      )}
+    </>
   );
 }

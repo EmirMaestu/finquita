@@ -1,13 +1,25 @@
 import { formatMoney } from "@mostrador/shared";
-import { Search } from "lucide-react";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { type LucideIcon, Package, Receipt, SearchX, User, Zap } from "lucide-react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useNavigate } from "react-router";
 import { searchCustomers } from "../data/customers";
 import { useSettings } from "../data/settings";
 import type { LocalCustomer, LocalProduct } from "../data/types";
 import { productIndex } from "../sell/searchIndex";
 import { useSyncStatus } from "../sync/status";
+import { IconBubble } from "../ui/Avatar";
+import { GroupLabel } from "../ui/Card";
+import { SearchField } from "../ui/SearchField";
 import { Sheet } from "../ui/Sheet";
+import { EmptyState } from "../ui/States";
 import { useCan } from "./session";
 
 /** Búsqueda global (Ctrl+K o la lupa): productos, clientes, ventas por número y acciones. */
@@ -66,6 +78,7 @@ export function matchActions(term: string, list = ACTIONS): Action[] {
 export function GlobalSearch() {
   const isOpen = useOpen();
   const navigate = useNavigate();
+  const list = useRef<HTMLElement>(null);
   const [term, setTerm] = useState("");
   const [products, setProducts] = useState<LocalProduct[]>([]);
   const [customers, setCustomers] = useState<LocalCustomer[]>([]);
@@ -81,7 +94,7 @@ export function GlobalSearch() {
   } as Record<string, boolean>;
 
   useEffect(() => {
-    const h = (e: KeyboardEvent) => {
+    const h = (e: globalThis.KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         globalSearch.open();
@@ -92,10 +105,7 @@ export function GlobalSearch() {
   }, []);
 
   useEffect(() => {
-    if (!isOpen) {
-      setTerm("");
-      return;
-    }
+    if (!isOpen) setTerm("");
   }, [isOpen]);
 
   useEffect(() => {
@@ -140,92 +150,124 @@ export function GlobalSearch() {
     navigate(path);
   };
   if (!isOpen) return null;
-  const row =
-    "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left hover:bg-neutro-suave";
+  /** Flechas para recorrer los resultados; Enter abre el que tiene el foco (o el primero). */
+  const moveFocus = (e: KeyboardEvent<HTMLElement>) => {
+    const all = [...(list.current?.querySelectorAll<HTMLElement>("[data-result]") ?? [])];
+    if (!all.length) return;
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      all[Math.min(at + 1, all.length - 1)]?.focus();
+    } else if (e.key === "ArrowUp" && at >= 0) {
+      e.preventDefault();
+      if (at === 0) list.current?.querySelector("input")?.focus();
+      else all[at - 1]?.focus();
+    } else if (e.key === "Enter" && at < 0 && term.trim()) {
+      e.preventDefault();
+      all[0]?.click();
+    }
+  };
   return (
     <Sheet open onClose={() => globalSearch.close()} title="Buscar">
-      <div className="flex flex-col gap-3">
-        <label className="flex h-12 items-center gap-2.5 rounded-lg border-2 border-primario bg-superficie px-3">
-          <Search size={20} className="text-primario" aria-hidden />
-          <input
-            aria-label="Buscar en todo"
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
-            placeholder="Producto, cliente, N° de venta o qué querés hacer"
-            autoComplete="off"
-            className="min-w-0 flex-1 bg-transparent text-base outline-none"
-          />
-        </label>
+      <search className="flex flex-col gap-4 pb-3" ref={list} onKeyDown={moveFocus}>
+        <SearchField
+          label="Buscar en todo"
+          placeholder="Producto, cliente, venta o acción"
+          value={term}
+          onChange={setTerm}
+          autoFocus
+        />
         {!term.trim() && (
-          <p className="m-0 text-sm text-texto-suave">
-            Probá "yerba", "rosa", "cerrar caja" o "cambiar precios".
+          <p className="pui-text pui-subtle px-1">
+            Probá «yerba», «rosa», «cerrar caja» o «cambiar precios».
           </p>
         )}
         {actions.length > 0 && (
-          <section aria-label="Acciones">
-            <h3 className="m-0 mb-1 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-              Acciones
-            </h3>
+          <Results title="Acciones">
             {actions.map((a) => (
-              <button key={a.path} type="button" className={row} onClick={() => go(a.path)}>
-                {a.label}
-              </button>
+              <Result key={a.path} icon={Zap} onClick={() => go(a.path)} title={a.label} />
             ))}
-          </section>
+          </Results>
         )}
         {products.length > 0 && (
-          <section aria-label="Productos">
-            <h3 className="m-0 mb-1 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-              Productos
-            </h3>
+          <Results title="Productos">
             {products.map((p) => (
-              <button
+              <Result
                 key={p.id}
-                type="button"
-                className={row}
+                icon={Package}
                 onClick={() => go(`/productos/${p.id}`)}
-              >
-                <span className="flex-1">{p.name}</span>
-                <span className="tnum text-texto-suave">{formatMoney(p.priceCents)}</span>
-              </button>
+                title={p.name}
+                end={formatMoney(p.priceCents)}
+              />
             ))}
-          </section>
+          </Results>
         )}
         {customers.length > 0 && can.sell && (
-          <section aria-label="Clientes">
-            <h3 className="m-0 mb-1 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-              Clientes
-            </h3>
+          <Results title="Clientes">
             {customers.map((c) => (
-              <button
+              <Result
                 key={c.id}
-                type="button"
-                className={row}
+                icon={User}
                 onClick={() => go(`/clientes/${c.id}`)}
-              >
-                <span className="flex-1">{c.name}</span>
-                <span className="tnum text-texto-suave">
-                  {c.balanceCents ? `debe ${formatMoney(c.balanceCents)}` : "al día"}
-                </span>
-              </button>
+                title={c.name}
+                end={c.balanceCents ? `debe ${formatMoney(c.balanceCents)}` : "al día"}
+              />
             ))}
-          </section>
+          </Results>
         )}
         {saleNumber !== null && can.sell && (
-          <button
-            type="button"
-            className={row}
-            onClick={() => go(`/vender/historial?numero=${saleNumber}`)}
-          >
-            Venta {String(saleNumber).padStart(6, "0")} en el historial
-          </button>
+          <Results title="Ventas">
+            <Result
+              icon={Receipt}
+              onClick={() => go(`/vender/historial?numero=${saleNumber}`)}
+              title={`Venta ${String(saleNumber).padStart(6, "0")} en el historial`}
+            />
+          </Results>
         )}
         {term.trim() &&
           !actions.length &&
           !products.length &&
           !customers.length &&
-          saleNumber === null && <p className="m-0 text-sm text-texto-suave">Nada con "{term}".</p>}
-      </div>
+          saleNumber === null && (
+            <EmptyState
+              small
+              icon={<SearchX />}
+              title={`No hay nada con «${term.trim()}»`}
+              body="Probá con menos letras o con otra palabra."
+            />
+          )}
+      </search>
     </Sheet>
+  );
+}
+
+function Results({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title}>
+      <GroupLabel as="h3" className="px-3 pb-1">
+        {title}
+      </GroupLabel>
+      <div className="pui-list">{children}</div>
+    </section>
+  );
+}
+
+function Result({
+  icon,
+  title,
+  end,
+  onClick,
+}: {
+  icon: LucideIcon;
+  title: string;
+  end?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" data-result onClick={onClick} className="pui-row pui-row--dense">
+      <IconBubble icon={icon} tone="neutro" size="sm" />
+      <span className="pui-row__body truncate">{title}</span>
+      {end && <span className="pui-row__trail tnum text-texto-suave">{end}</span>}
+    </button>
   );
 }

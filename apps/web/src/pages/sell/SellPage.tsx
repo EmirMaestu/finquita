@@ -181,7 +181,7 @@ function QtyDialog({
           placeholder="Ej.: sin cortar"
         />
         {error && (
-          <div role="alert" className="text-[13px] font-semibold text-peligro">
+          <div role="alert" className="text-sm font-semibold text-peligro">
             {error}
           </div>
         )}
@@ -883,7 +883,7 @@ export function SellPage() {
   if (!reg.ready) {
     return (
       <div className="p-6" role="status" aria-label="Cargando la caja">
-        <div className="h-12 animate-pulse rounded-lg bg-neutro-suave" />
+        <div className="h-12 animate-pulse rounded-ui bg-neutro" />
       </div>
     );
   }
@@ -914,12 +914,12 @@ export function SellPage() {
     <>
       <OtherShiftNotice />
       {adultNotice && (
-        <div className="flex items-center gap-2.5 rounded-lg bg-alerta-suave px-3.5 py-2.5 text-[13px] font-medium text-alerta">
+        <div className="flex items-center gap-2.5 rounded-ui bg-alerta-suave px-3.5 py-2.5 text-sm font-medium text-alerta">
           <ShieldAlert size={16} aria-hidden />
           <span className="flex-1">{adultNotice}</span>
           <button
             type="button"
-            className="inline-flex h-11 items-center rounded-lg px-3 font-semibold lg:h-9"
+            className="inline-flex h-11 items-center rounded-ui px-3 font-semibold lg:h-9"
             onClick={() => setAdultNotice(null)}
           >
             Entendido
@@ -929,7 +929,7 @@ export function SellPage() {
       {!online && (
         <div
           role="status"
-          className="rounded-lg bg-alerta-suave px-3.5 py-2.5 text-[13px] font-medium text-alerta"
+          className="rounded-ui bg-alerta-suave px-3.5 py-2.5 text-sm font-medium text-alerta"
         >
           Sin internet: podés seguir vendiendo. Las ventas se guardan acá y se sincronizan solas al
           volver{pendingSales ? ` (${pendingSales} por sincronizar)` : ""}.
@@ -962,9 +962,7 @@ export function SellPage() {
           onRemove={(id) => sale.setCart(removeLine(cart, id), null)}
           onDismissWarning={(id) => setWarnings((w) => w.filter((x) => x.lineId !== id))}
         />
-        <div className="px-4 pt-3.5 pb-1.5 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-          Sin código
-        </div>
+        <div className="pui-label-group px-4 pt-3.5 pb-1.5">Sin código</div>
         <QuickButtons row products={quick} onPick={(p) => void addToSale(p)} />
         <div className="flex gap-2 px-4 pt-3">
           <Button
@@ -1003,9 +1001,9 @@ export function SellPage() {
             type="button"
             onClick={openPay}
             disabled={!cart.lines.length}
-            className="flex h-[60px] w-full items-center justify-between rounded-lg bg-primario px-5 text-lg font-semibold text-sobre-primario disabled:bg-deshabilitado disabled:text-texto-apagado"
+            className="flex h-[60px] w-full items-center justify-between rounded-ui bg-primario px-5 text-lg font-semibold text-sobre-primario disabled:bg-deshabilitado disabled:text-texto-apagado"
           >
-            <span className="text-[15px] font-medium">
+            <span className="text-base font-medium">
               {plural(totals.itemCount, "ítem", "ítems")} · {formatMoney(totals.totalCents)}
             </span>
             <span>Cobrar</span>
@@ -1054,18 +1052,16 @@ export function SellPage() {
           {notices}
           {quick.length > 0 && (
             <>
-              <div className="pt-1 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-                Sin código · pesables y sueltos
-              </div>
+              <div className="pui-label-group pt-1">Sin código · pesables y sueltos</div>
               <QuickButtons products={quick} onPick={(p) => void addToSale(p)} />
             </>
           )}
         </div>
         <div className="flex-1" />
-        <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-borde bg-superficie px-5 py-2.5 text-[13px]">
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-borde bg-superficie px-5 py-2.5 text-sm">
           {SHORTCUTS_BAR.map(([k, v]) => (
             <span key={k} className="inline-flex h-6 items-center gap-1.5">
-              <kbd className="min-w-7 rounded border border-borde bg-fondo px-1.5 py-0.5 text-center text-[11px] font-semibold">
+              <kbd className="min-w-7 rounded border border-borde bg-fondo px-1.5 py-0.5 text-center text-xs font-semibold">
                 {k}
               </kbd>
               <span className="text-texto-suave">{v}</span>
@@ -1076,7 +1072,7 @@ export function SellPage() {
         </div>
       </div>
       <aside aria-label="Total" className="flex flex-col gap-3.5 bg-superficie p-5">
-        <div className="flex justify-between text-[13px] text-texto-suave">
+        <div className="flex justify-between text-sm text-texto-suave">
           <span>Venta en curso</span>
           <span>{plural(totals.itemCount, "ítem", "ítems")}</span>
         </div>
@@ -1102,7 +1098,7 @@ export function SellPage() {
           </div>
         )}
         <div className="flex flex-col gap-0.5 border-t border-borde pt-3">
-          <span className="text-[13px] text-texto-suave">Total</span>
+          <span className="text-sm text-texto-suave">Total</span>
           <output
             className="tnum text-[64px] leading-none font-semibold tracking-[-.02em]"
             aria-label="Total"
@@ -1114,7 +1110,7 @@ export function SellPage() {
           type="button"
           onClick={() => setDialog({ kind: "customer" })}
           className={cx(
-            "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm font-medium",
+            "flex items-center gap-2.5 rounded-ui border px-3 py-2.5 text-left text-sm font-medium",
             customer
               ? customer.overdueCents
                 ? "border-peligro bg-peligro-suave text-peligro"
@@ -1137,19 +1133,17 @@ export function SellPage() {
               "Asignar cliente o fiado"
             )}
           </span>
-          <kbd className="rounded border border-borde px-1.5 py-0.5 text-[11px] font-semibold">
-            F5
-          </kbd>
+          <kbd className="rounded border border-borde px-1.5 py-0.5 text-xs font-semibold">F5</kbd>
         </button>
         <div className="flex-1" />
-        <Button onClick={openPay} disabled={!cart.lines.length} className="h-[72px] text-[22px]">
+        <Button onClick={openPay} disabled={!cart.lines.length} className="h-[72px] text-2xl">
           Cobrar <kbd className="rounded bg-white/20 px-1.5 py-0.5 text-xs">F12</kbd>
         </Button>
         {/* Modo simple: Cobrar domina; espera a mano y lo demás en Más (las teclas F siguen). */}
         <div className="flex gap-2">
           <Button
             variant="secondary"
-            className="h-11 flex-1 text-[13px]"
+            className="h-11 flex-1 text-sm"
             onClick={() => setDialog({ kind: "held" })}
           >
             Espera · F6{held.length ? ` (${held.length})` : ""}

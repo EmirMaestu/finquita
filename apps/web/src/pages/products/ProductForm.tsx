@@ -280,7 +280,7 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
             <IconButton
               label="Escanear el código con la cámara"
               onClick={() => scanRouter.openCamera()}
-              className="mb-6 size-12 rounded-lg bg-primario text-sobre-primario"
+              className="mb-6 size-12 rounded-ui bg-marca text-sobre-marca"
             >
               <Camera size={22} />
             </IconButton>

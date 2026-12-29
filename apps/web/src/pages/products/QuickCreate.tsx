@@ -103,7 +103,7 @@ export function QuickCreateForm({
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       {code && (
-        <div className="flex items-center justify-between rounded-lg bg-fondo px-3 py-2 text-sm">
+        <div className="flex items-center justify-between rounded-ui bg-fondo px-3 py-2 text-sm">
           <span className="text-texto-suave">Código</span>
           <span className="tnum font-semibold">{code}</span>
         </div>
@@ -163,7 +163,7 @@ export function QuickCreateForm({
         ])}
       </SelectField>
       {error && (
-        <div role="alert" className="text-[13px] font-semibold text-peligro">
+        <div role="alert" className="text-sm font-semibold text-peligro">
           {error}
         </div>
       )}

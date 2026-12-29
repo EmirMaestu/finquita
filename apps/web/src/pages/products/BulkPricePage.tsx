@@ -11,6 +11,7 @@ import { Button } from "../../ui/Button";
 import { FilterChip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
 import { SelectField, TextField } from "../../ui/Field";
+import { Page } from "../../ui/Page";
 import { OfflineBanner } from "../../ui/States";
 import { Steps } from "../../ui/Steps";
 
@@ -65,16 +66,16 @@ export function BulkPricePage() {
   const step = apply.data ? 3 : preview.data ? 2 : 0;
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 lg:p-6">
+    <Page>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 flex-1 text-[22px] font-semibold">Cambio masivo de precios</h1>
+        <h1 className="m-0 flex-1 text-2xl font-semibold">Cambio masivo de precios</h1>
         <Steps steps={["Elegir", "Vista previa", "Confirmar", "Etiquetas"]} current={step} />
       </div>
       {!online && <OfflineBanner>El cambio masivo necesita internet.</OfflineBanner>}
       {error && (
         <div
           role="alert"
-          className="rounded-lg bg-peligro-suave px-3 py-2 text-sm font-semibold text-peligro"
+          className="rounded-ui bg-peligro-suave px-3 py-2 text-sm font-semibold text-peligro"
         >
           {error}
         </div>
@@ -122,7 +123,7 @@ export function BulkPricePage() {
             </>
           )}
           <div className="flex flex-col gap-2 lg:col-span-2">
-            <span className="text-[13px] font-semibold">Qué cambia</span>
+            <span className="text-sm font-semibold">Qué cambia</span>
             <div className="flex flex-wrap gap-2">
               <FilterChip active={mode === "price_pct"} onClick={() => setMode("price_pct")}>
                 % al precio
@@ -145,7 +146,7 @@ export function BulkPricePage() {
             />
           )}
           <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-semibold">Redondeo</span>
+            <span className="text-sm font-semibold">Redondeo</span>
             <div className="flex gap-2">
               {ROUNDINGS.map(([v, label]) => (
                 <FilterChip key={v} active={rounding === v} onClick={() => setRounding(v)}>
@@ -266,6 +267,6 @@ export function BulkPricePage() {
           </div>
         </section>
       )}
-    </div>
+    </Page>
   );
 }

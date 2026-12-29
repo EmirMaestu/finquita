@@ -15,6 +15,7 @@ import { FilterChip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
 import { Ean13 } from "../../ui/Ean13";
 import { Toggle } from "../../ui/Field";
+import { Page } from "../../ui/Page";
 import { EmptyState, SkeletonList } from "../../ui/States";
 
 type Template = "chica" | "mediana" | "grande";
@@ -51,7 +52,7 @@ function Label({
   return (
     <div
       className={cx(
-        "flex break-inside-avoid flex-col justify-between gap-1 rounded-lg border-2 border-black bg-white p-3 text-black",
+        "flex break-inside-avoid flex-col justify-between gap-1 rounded-ui border-2 border-black bg-white p-3 text-black",
         t === "grande" ? "min-h-64" : "min-h-32",
       )}
     >
@@ -62,7 +63,7 @@ function Label({
       </span>
       <div className="flex items-end justify-between gap-2">
         {showUnit && content && (
-          <span className="text-[11px]">
+          <span className="text-xs">
             {formatMoney(unitPriceCents(p.priceCents, content))} /{" "}
             {content.unit === "kg" ? "kg" : "litro"}
           </span>
@@ -91,10 +92,10 @@ export function ShelfLabelsPage() {
       }),
   });
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 lg:p-6 print:max-w-none print:p-0">
+    <Page className="print:max-w-none print:p-0">
       <div className="flex flex-col gap-3 print:hidden">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="m-0 flex-1 text-[22px] font-semibold">Etiquetas de góndola</h1>
+          <h1 className="m-0 flex-1 text-2xl font-semibold">Etiquetas de góndola</h1>
           <Button
             icon={<Printer size={18} />}
             onClick={() => window.print()}
@@ -152,6 +153,6 @@ export function ShelfLabelsPage() {
           ))}
         </section>
       )}
-    </div>
+    </Page>
   );
 }
