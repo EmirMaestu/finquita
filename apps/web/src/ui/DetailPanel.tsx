@@ -31,11 +31,14 @@ export function DetailPanel({
   label,
   backLabel,
   onBack,
+  pinned,
   children,
 }: {
   label: string;
   backLabel: string;
   onBack: () => void;
+  /** En la compu entra entera en la pantalla: lo del medio se desliza y el pie queda a la vista. */
+  pinned?: boolean;
   children: ReactNode;
 }) {
   const wide = useWide();
@@ -55,7 +58,13 @@ export function DetailPanel({
       </aside>
     );
   return (
-    <aside aria-label={label} className="pui-card sticky top-6 min-w-0">
+    <aside
+      aria-label={label}
+      className={cx(
+        "pui-card sticky top-6 min-w-0",
+        pinned && "flex max-h-[calc(100dvh-3rem)] flex-col overflow-hidden",
+      )}
+    >
       {children}
     </aside>
   );

@@ -1,6 +1,15 @@
-import { formatDate, formatMoney, formatPercent } from "@mostrador/shared";
+import { formatDate, formatMoney, formatPercent, plural } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileSpreadsheet, Plus, ScanBarcode, Search, ShoppingCart } from "lucide-react";
+import {
+  FileSpreadsheet,
+  Package,
+  Pencil,
+  Plus,
+  ScanBarcode,
+  Search,
+  ShoppingCart,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useCan } from "../../app/session";
@@ -14,15 +23,22 @@ import {
   type ProductItem,
 } from "../../data/products";
 import { useSettings } from "../../data/settings";
-import { Button } from "../../ui/Button";
+import { IconBubble } from "../../ui/Avatar";
+import { Button, IconButton } from "../../ui/Button";
+import { SectionHead } from "../../ui/Card";
 import { Checkbox } from "../../ui/Checkbox";
-import { FilterChip } from "../../ui/Chip";
+import { ChipSelect, FilterChip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
+import { DetailPanel, SplitView } from "../../ui/DetailPanel";
 import { SelectField } from "../../ui/Field";
+import { List, Row } from "../../ui/List";
 import { Menu } from "../../ui/Menu";
+import { Page, PageHeader } from "../../ui/Page";
+import { SearchField } from "../../ui/SearchField";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, ErrorState, OfflineBanner, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
+import { CategoryOptions } from "./CategoryOptions";
 import { ProductDetailView } from "./ProductDetailView";
 import { ProductForm } from "./ProductForm";
 import { ProductChips, StockChip } from "./StockChip";
@@ -45,48 +61,61 @@ function shortDate(iso: string | null) {
   return iso ? formatDate(new Date(iso)).slice(0, 5) : "—";
 }
 
-/** Catálogo vacío: tres caminos grandes. */
-function EmptyCatalog({ onNew }: { onNew: () => void }) {
-  const navigate = useNavigate();
-  const paths = [
-    {
-      icon: ShoppingCart,
-      title: "Empezá a vender",
-      body: "Lo que no está cargado se da de alta al escanearlo.",
-      go: () => navigate("/vender"),
-    },
-    {
-      icon: ScanBarcode,
-      title: "Modo carga",
-      body: "Pistola o cámara: código, nombre, precio, Enter y el siguiente.",
-      go: () => navigate("/productos/carga"),
-    },
-    {
-      icon: FileSpreadsheet,
-      title: "Importar Excel",
-      body: "Subí tu lista y relacioná las columnas.",
-      go: () => navigate("/productos/importar"),
-    },
-  ];
+/** Catálogo vacío: los caminos para cargarlo, del más cómodo al más manual. */
+function EmptyCatalog({
+  onNew,
+  canEdit,
+  canCreate,
+}: {
+  onNew: () => void;
+  canEdit: boolean;
+  canCreate: boolean;
+}) {
+  if (!canCreate)
+    return (
+      <EmptyState
+        icon={<Package />}
+        title="Todavía no hay productos"
+        body="Los cargan el dueño o el encargado. Cuando estén, los ves acá."
+      />
+    );
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        {paths.map((p) => (
-          <button
-            key={p.title}
-            type="button"
-            onClick={p.go}
-            className="flex flex-col items-start gap-2 rounded-card border border-borde bg-superficie p-5 text-left hover:border-marca"
-          >
-            <p.icon size={28} className="text-marca" aria-hidden />
-            <span className="text-base font-semibold">{p.title}</span>
-            <span className="text-sm text-texto-suave">{p.body}</span>
-          </button>
-        ))}
-      </div>
-      <Button variant="secondary" onClick={onNew} className="self-start">
-        O cargá uno a mano
-      </Button>
+    <div className="flex flex-col gap-4">
+      <SectionHead title="¿Cómo querés cargar tus productos?" />
+      <List card label="Formas de cargar productos">
+        {canEdit && (
+          <Row
+            to="/productos/importar"
+            leading={<IconBubble icon={FileSpreadsheet} />}
+            title="Importar desde Excel"
+            detail="Subís tu lista y nos decís qué es cada columna."
+            chevron
+          />
+        )}
+        <Row
+          to="/productos/carga"
+          leading={<IconBubble icon={ScanBarcode} />}
+          title="Escanear uno por uno"
+          detail="Con la pistola o la cámara: código, nombre, precio y el siguiente."
+          chevron
+        />
+        <Row
+          to="/vender"
+          leading={<IconBubble icon={ShoppingCart} />}
+          title="Empezar a vender"
+          detail="Lo que no está cargado se da de alta al escanearlo."
+          chevron
+        />
+        {canEdit && (
+          <Row
+            onClick={onNew}
+            leading={<IconBubble icon={Pencil} />}
+            title="Cargar uno a mano"
+            detail="Nombre, precio y lo que quieras completar."
+            chevron
+          />
+        )}
+      </List>
     </div>
   );
 }
@@ -123,7 +152,7 @@ function ChangeCategory({
     <Sheet
       open={open}
       onClose={onClose}
-      title={`Cambiar categoría de ${ids.length} productos`}
+      title={`Cambiar categoría de ${plural(ids.length, "producto", "productos")}`}
       error={error}
       footer={
         <Button
@@ -142,16 +171,7 @@ function ChangeCategory({
         onChange={(e) => setCategoryId(e.target.value)}
       >
         <option value="">Sin categoría</option>
-        {(cats.data ?? []).flatMap((c) => [
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>,
-          ...c.children.map((ch) => (
-            <option key={ch.id} value={ch.id}>
-              {c.name} › {ch.name}
-            </option>
-          )),
-        ])}
+        <CategoryOptions categories={cats.data} />
       </SelectField>
     </Sheet>
   );
@@ -201,18 +221,20 @@ export function ProductsPage() {
     else next.delete(id);
     setSelected(next);
   };
+  const close = () => (params.id ? navigate("/productos") : setSearch({}));
 
   if (!desktop && params.id) {
     return (
-      <div className="min-h-full bg-superficie">
-        <ProductDetailView
-          initialAdjust={adjustNow}
-          id={params.id}
-          onBack={() => navigate("/productos")}
-          onEdit={(p) => setForm({ product: p })}
-        />
+      <Page>
+        <DetailPanel label="Ficha del producto" backLabel="Productos" onBack={close}>
+          <ProductDetailView
+            initialAdjust={adjustNow}
+            id={params.id}
+            onEdit={(p) => setForm({ product: p })}
+          />
+        </DetailPanel>
         {form && <ProductForm open product={form.product} onClose={() => setForm(null)} />}
-      </div>
+      </Page>
     );
   }
 
@@ -253,153 +275,48 @@ export function ProductsPage() {
       hidden: !features.lots,
     },
   ];
-  const header = desktop ? (
-    <div className="flex items-center gap-3">
-      <h1 className="pui-title pui-title--screen">Productos</h1>
-      {list.data && (
-        <span className="text-texto-suave">· {list.data.total.toLocaleString("es-AR")}</span>
-      )}
-      <span className="flex-1" />
-      <label className="flex h-9 w-60 items-center gap-2 rounded-ui border border-borde bg-superficie px-2.5 text-sm text-texto-suave">
-        <ScanBarcode size={16} aria-hidden />
-        <input
-          aria-label="Buscar productos"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Nombre, código o PLU"
-          className="min-w-0 flex-1 bg-transparent text-texto outline-none"
-        />
-      </label>
-      <Menu label="Más acciones" items={actions} />
-      {canEdit && (
-        <Button className="h-9 text-sm" onClick={() => setForm({ product: null })}>
-          Nuevo producto
-        </Button>
-      )}
-    </div>
-  ) : (
-    <div className="flex flex-wrap items-center gap-2 border-b border-borde bg-superficie px-4 py-3">
-      <label className="flex h-12 min-w-0 basis-full items-center gap-2.5 rounded-ui border border-borde bg-fondo px-3 text-texto-suave sm:basis-0 sm:flex-1">
-        <Search size={22} aria-hidden />
-        <input
-          aria-label="Buscar productos"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={
-            catalogTotal
-              ? `Buscar en ${catalogTotal.toLocaleString("es-AR")} productos`
-              : "Nombre o código"
-          }
-          className="min-w-0 flex-1 bg-transparent text-base text-texto outline-none"
-        />
-      </label>
-      <Menu label="Más acciones" items={actions} />
-      {canEdit && (
-        <Button
-          className="h-12 px-3"
-          icon={<Plus size={20} aria-hidden />}
-          onClick={() => setForm({ product: null })}
-          aria-label="Nuevo producto"
-        >
-          Nuevo
-        </Button>
-      )}
-    </div>
-  );
-
-  const filters = (
-    <div className={cx("flex gap-2", desktop ? "flex-wrap" : "overflow-x-auto px-4 pt-3")}>
-      {FILTERS.map((f) => (
-        <FilterChip key={f.label} active={filter === f.id} onClick={() => setFilter(f.id)}>
-          {f.label}
-        </FilterChip>
-      ))}
-      <select
-        aria-label="Más filtros"
-        value={MORE_FILTERS.some((f) => f.id === filter) ? (filter ?? "") : ""}
-        onChange={(e) => setFilter((e.target.value || null) as ProductFilter | null)}
-        className={cx(
-          "h-11 shrink-0 rounded-full border px-3 text-sm font-semibold lg:h-8",
-          MORE_FILTERS.some((f) => f.id === filter)
-            ? "border-texto bg-texto text-fondo"
-            : "border-borde bg-superficie",
-        )}
-      >
-        <option value="">Más filtros</option>
-        {MORE_FILTERS.filter((f) => (!f.costs || seeCosts) && (!f.lots || features.lots)).map(
-          (f) => (
-            <option key={f.id} value={f.id}>
-              {f.label}
-            </option>
-          ),
-        )}
-      </select>
-    </div>
-  );
+  const more = MORE_FILTERS.filter((f) => (!f.costs || seeCosts) && (!f.lots || features.lots));
+  const empty = Boolean(list.data) && !items.length && !q && !filter;
+  const filterLabel = [...FILTERS, ...MORE_FILTERS].find((f) => f.id === filter)?.label;
 
   let body: React.ReactNode;
   if (list.isPending) body = <SkeletonList rows={8} />;
   else if (list.isError) body = <ErrorState onRetry={() => list.refetch()} />;
-  else if (!items.length && !q && !filter)
-    body = <EmptyCatalog onNew={() => setForm({ product: null })} />;
+  else if (empty)
+    body = (
+      <EmptyCatalog
+        canEdit={canEdit}
+        canCreate={canCreate}
+        onNew={() => setForm({ product: null })}
+      />
+    );
   else if (!items.length)
     body = (
       <EmptyState
-        title="No encontramos productos"
-        body={q ? `Nada coincide con "${q}".` : "No hay productos con ese filtro."}
+        icon={<Search />}
+        title={q ? `Nada coincide con “${q}”` : `Ningún producto en “${filterLabel}”`}
+        body={q && filter ? `Buscaste dentro de “${filterLabel}”.` : undefined}
+        action={
+          filter ? (
+            <Button variant="secondary" onClick={() => setFilter(null)}>
+              {q ? "Buscar en todos" : "Ver todos los productos"}
+            </Button>
+          ) : undefined
+        }
       />
     );
   else if (desktop) {
-    // Con la ficha abierta, la fecha se esconde para que entre el nombre.
-    const showDate = !openId;
-    const cols = [
-      "28px",
-      "minmax(0,1fr)",
-      "132px",
-      ...(seeCosts ? ["76px", "48px"] : []),
-      "80px",
-      ...(showDate ? ["56px"] : []),
-    ].join(" ");
+    // Con la ficha abierta quedan las columnas para elegir otro: lo demás está en la ficha.
+    const full = !openId;
     body = (
-      <div className="self-start overflow-hidden rounded-card border border-borde bg-superficie">
-        {selected.size > 0 && (
-          <div className="flex items-center gap-3 border-b border-borde bg-marca-suave px-4 py-2 text-sm font-semibold text-marca">
-            <span>{selected.size} seleccionados</span>
-            <span className="font-normal text-texto-suave">·</span>
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() => navigate(`/productos/precios?ids=${ids.join(",")}`)}
-              >
-                Cambiar precio
-              </button>
-            )}
-            {canEdit && (
-              <button type="button" onClick={() => setCatSheet(true)}>
-                Cambiar categoría
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => navigate(`/productos/etiquetas?ids=${ids.join(",")}`)}
-            >
-              Etiquetas
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate(`/compras/sugerido?ids=${ids.join(",")}`)}
-            >
-              Sumar al pedido
-            </button>
-          </div>
-        )}
-        <table className="block w-full border-collapse" aria-label="Productos">
-          <thead className="block">
-            <tr
-              className="grid h-9 items-center gap-2.5 border-b border-borde bg-fondo px-3.5 text-left text-xs font-semibold text-texto-suave"
-              style={{ gridTemplateColumns: cols }}
-            >
-              <th className="font-semibold">
+      <div className="pui-table-wrap">
+        <table
+          aria-label="Productos"
+          className="pui-table [&_td:first-child]:w-12 [&_td:first-child]:pr-0 [&_th:first-child]:pr-0"
+        >
+          <thead>
+            <tr>
+              <th>
                 <Checkbox
                   label="Elegir todos"
                   checked={allChecked}
@@ -407,30 +324,28 @@ export function ProductsPage() {
                   onChange={(v) => setSelected(v ? new Set(items.map((i) => i.id)) : new Set())}
                 />
               </th>
-              <th className="font-semibold">Producto</th>
-              <th className="font-semibold">Stock</th>
-              {seeCosts && <th className="text-right font-semibold">Costo</th>}
-              {seeCosts && (
-                <th className="text-right font-semibold" title="Ganancia sobre el costo">
+              <th>Producto</th>
+              <th>Stock</th>
+              {full && seeCosts && <th className="is-num">Costo</th>}
+              {full && seeCosts && (
+                <th className="is-num" title="Ganancia sobre el costo">
                   Ganancia
                 </th>
               )}
-              <th className="text-right font-semibold">Precio</th>
-              {showDate && <th className="font-semibold">Actualiz.</th>}
+              <th className="is-num">Precio</th>
+              {full && <th className="is-num hidden min-[1200px]:table-cell">Último cambio</th>}
             </tr>
           </thead>
-          <tbody className="block">
+          <tbody>
             {items.map((p) => (
               <tr
                 key={p.id}
+                data-href
                 tabIndex={0}
+                aria-selected={openId === p.id}
                 onClick={() => open(p.id)}
-                onKeyDown={(e) => e.key === "Enter" && open(p.id)}
-                className={cx(
-                  "grid h-10 cursor-pointer items-center gap-2.5 border-b border-borde px-3.5 last:border-b-0 hover:bg-fondo",
-                  (selected.has(p.id) || openId === p.id) && "bg-marca-suave/60",
-                )}
-                style={{ gridTemplateColumns: cols }}
+                onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && open(p.id)}
+                className="outline-offset-[-2px]"
               >
                 <td>
                   <Checkbox
@@ -439,9 +354,9 @@ export function ProductsPage() {
                     onChange={(v) => toggle(p.id, v)}
                   />
                 </td>
-                <td className="flex min-w-0 flex-col">
-                  <span className="truncate text-sm font-medium">{p.name}</span>
-                  <span className="truncate text-xs text-texto-suave">
+                <td className="w-full max-w-0">
+                  <span className="block truncate font-medium text-base">{p.name}</span>
+                  <span className="block truncate text-texto-suave">
                     {[
                       p.barcodes[0] ?? (p.internalCode ? `código ${p.internalCode}` : null),
                       p.supplierName,
@@ -450,29 +365,31 @@ export function ProductsPage() {
                       .join(" · ")}
                   </span>
                 </td>
-                <td>
+                <td className="whitespace-nowrap">
                   <StockChip p={p} />
                 </td>
-                {seeCosts && (
-                  <td className="tnum text-right text-sm">
+                {full && seeCosts && (
+                  <td className="is-num text-texto-suave">
                     {p.costCents != null ? formatMoney(p.costCents) : "—"}
                   </td>
                 )}
-                {seeCosts && (
+                {full && seeCosts && (
                   <td
                     className={cx(
-                      "tnum text-right text-sm",
-                      p.marginBp != null && p.marginBp < 0 && "text-peligro",
+                      "is-num",
+                      p.marginBp != null && p.marginBp < 0
+                        ? "font-semibold text-peligro"
+                        : "text-texto-suave",
                     )}
                   >
                     {p.marginBp != null ? formatPercent(p.marginBp) : "—"}
                   </td>
                 )}
-                <td className="tnum text-right text-sm font-semibold">
-                  {formatMoney(p.priceCents)}
-                </td>
-                {showDate && (
-                  <td className="text-xs text-texto-suave">{shortDate(p.priceUpdatedAt)}</td>
+                <td className="is-num text-base font-semibold">{formatMoney(p.priceCents)}</td>
+                {full && (
+                  <td className="is-num hidden text-texto-suave min-[1200px]:table-cell">
+                    {shortDate(p.priceUpdatedAt)}
+                  </td>
                 )}
               </tr>
             ))}
@@ -482,65 +399,156 @@ export function ProductsPage() {
     );
   } else {
     body = (
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      <List card label="Productos">
         {items.map((p) => (
-          <li key={p.id}>
-            <button
-              type="button"
-              onClick={() => open(p.id)}
-              className="flex min-h-[72px] w-full items-center gap-3 rounded-card border border-borde bg-superficie px-3.5 py-3 text-left"
-            >
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="truncate font-semibold">{p.name}</span>
-                <div className="flex flex-wrap gap-1">
-                  <StockChip p={p} />
-                  <ProductChips p={{ ...p, ageRestricted: false, fixedPrice: false }} />
-                </div>
-              </div>
-              <span className="tnum text-xl font-semibold tracking-[-.01em] whitespace-nowrap">
-                {formatMoney(p.priceCents)}
+          <Row
+            key={p.id}
+            onClick={() => open(p.id)}
+            title={p.name}
+            detail={
+              <span className="mt-1 flex flex-wrap gap-1">
+                <StockChip p={p} />
+                <ProductChips p={{ ...p, ageRestricted: false, fixedPrice: false }} />
               </span>
-            </button>
-          </li>
+            }
+            trailing={formatMoney(p.priceCents)}
+            trailingDetail={p.saleUnit === "unit" ? undefined : "el kilo"}
+          />
         ))}
-      </ul>
+      </List>
     );
   }
 
-  return (
-    <div className={cx("flex flex-col", desktop ? "h-full gap-3 px-6 py-5" : "")}>
-      {header}
-      {filters}
-      {list.data?.offline && (
-        <div className={desktop ? "" : "px-4 pt-3"}>
-          <OfflineBanner />
+  const count = list.data?.total ?? 0;
+  const main = (
+    <>
+      <PageHeader
+        root
+        title="Productos"
+        actions={
+          <>
+            <Menu
+              label="Más acciones"
+              variant="outline"
+              items={actions}
+              align={desktop ? "right" : "left"}
+            />
+            {canEdit && (
+              <Button
+                icon={<Plus aria-hidden />}
+                variant={openId || empty ? "outline" : "primary"}
+                onClick={() => setForm({ product: null })}
+                aria-label="Nuevo producto"
+              >
+                {desktop ? "Nuevo producto" : "Nuevo"}
+              </Button>
+            )}
+          </>
+        }
+      />
+      {!empty && (
+        <div className="flex flex-col gap-3">
+          <SearchField
+            label="Buscar productos"
+            value={q}
+            onChange={setQ}
+            placeholder={
+              catalogTotal
+                ? `Buscar en ${plural(catalogTotal, "producto", "productos")}`
+                : "Nombre o código"
+            }
+          />
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="pui-chips">
+              {FILTERS.map((f) => (
+                <FilterChip key={f.label} active={filter === f.id} onClick={() => setFilter(f.id)}>
+                  {f.label}
+                </FilterChip>
+              ))}
+              <ChipSelect label="Más filtros" value={filter} options={more} onChange={setFilter} />
+            </div>
+            {(q || filter) && list.data && items.length > 0 && (
+              <span role="status" className="text-sm text-texto-suave">
+                {plural(count, "producto", "productos")}
+              </span>
+            )}
+          </div>
         </div>
       )}
-      {desktop ? (
-        <div
-          className={cx(
-            "grid min-h-0 flex-1 gap-4",
-            openId ? "grid-cols-[minmax(0,1fr)_340px]" : "grid-cols-1",
-          )}
+      {list.data?.offline && <OfflineBanner />}
+      <div className="flex flex-col gap-3">
+        {body}
+        {count > items.length && items.length > 0 && (
+          <p className="m-0 px-1 text-sm text-texto-suave">
+            Se ven los primeros {items.length} de {count.toLocaleString("es-AR")}. Para encontrar
+            otro, buscalo por nombre o código.
+          </p>
+        )}
+      </div>
+      {desktop && selected.size > 0 && (
+        <section
+          aria-label="Con lo elegido"
+          className="sticky bottom-4 z-10 flex flex-wrap items-center gap-2 self-center rounded-card border border-borde bg-superficie py-2 pr-2 pl-5 shadow-flota"
         >
-          <div className="min-h-0 overflow-y-auto">{body}</div>
-          {openId && (
-            <aside
-              aria-label="Ficha del producto"
-              className="flex min-h-0 flex-col overflow-hidden rounded-card border border-borde bg-superficie"
+          <strong className="mr-2 font-semibold">
+            {plural(selected.size, "elegido", "elegidos")}
+          </strong>
+          {canEdit && (
+            <Button
+              size="sm"
+              variant="neutral"
+              onClick={() => navigate(`/productos/precios?ids=${ids.join(",")}`)}
             >
+              Cambiar precio
+            </Button>
+          )}
+          {canEdit && (
+            <Button size="sm" variant="neutral" onClick={() => setCatSheet(true)}>
+              Cambiar categoría
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="neutral"
+            onClick={() => navigate(`/productos/etiquetas?ids=${ids.join(",")}`)}
+          >
+            Etiquetas
+          </Button>
+          <Button
+            size="sm"
+            variant="neutral"
+            onClick={() => navigate(`/compras/sugerido?ids=${ids.join(",")}`)}
+          >
+            Sumar al pedido
+          </Button>
+          <IconButton label="Quitar la selección" size="sm" onClick={() => setSelected(new Set())}>
+            <X aria-hidden />
+          </IconButton>
+        </section>
+      )}
+    </>
+  );
+
+  return (
+    <Page width="wide">
+      <SplitView
+        open={Boolean(openId)}
+        columns="grid-cols-[minmax(0,1fr)_400px] min-[1440px]:grid-cols-[minmax(0,1fr)_460px]"
+        list={main}
+        detail={
+          openId && (
+            <DetailPanel pinned label="Ficha del producto" backLabel="Productos" onBack={close}>
               <ProductDetailView
                 key={openId}
                 initialAdjust={adjustNow}
                 id={openId}
+                onClose={close}
                 onEdit={(p) => setForm({ product: p })}
               />
-            </aside>
-          )}
-        </div>
-      ) : (
-        <div className="p-4">{body}</div>
-      )}
+            </DetailPanel>
+          )
+        }
+      />
       {form && (
         <ProductForm
           open
@@ -558,6 +566,6 @@ export function ProductsPage() {
         />
       )}
       <ChangeCategory ids={ids} open={catSheet} onClose={() => setCatSheet(false)} />
-    </div>
+    </Page>
   );
 }

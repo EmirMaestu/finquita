@@ -5,10 +5,18 @@ import { localStock } from "../../data/catalog";
 import { localDb } from "../../data/db";
 import { ADJUST_REASONS, type AdjustReason, adjustStockLocal } from "../../data/stock";
 import { Button } from "../../ui/Button";
-import { FilterChip } from "../../ui/Chip";
+import { askConfirm } from "../../ui/confirm";
 import { SelectField, TextField } from "../../ui/Field";
+import { Notice } from "../../ui/Notice";
+import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/toast";
+
+const MODES = [
+  { id: "out", label: "Sale" },
+  { id: "in", label: "Entra" },
+  { id: "real", label: "Stock real" },
+] as const;
 
 /** Ajuste de stock: cantidad que entra o sale (o el stock real), motivo y nota. */
 export function AdjustStockSheet({
@@ -65,7 +73,11 @@ export function AdjustStockSheet({
     const after = Math.round((stock + delta) * 1000) / 1000;
     if (
       after < 0 &&
-      !window.confirm(`El stock queda en ${formatQty(after, unit)} (negativo). ¿Ajustar igual?`)
+      !(await askConfirm({
+        title: "El stock queda en negativo",
+        body: `Con este ajuste queda en ${formatQty(after, unit).replace("-", "−")}. Si contaste lo que hay, usá “Stock real”.`,
+        confirm: "Ajustar igual",
+      }))
     )
       return;
     setBusy(true);
@@ -101,21 +113,19 @@ export function AdjustStockSheet({
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="text-sm text-texto-suave">
-          Stock según el sistema:{" "}
-          <strong className="text-texto">{stock === null ? "…" : formatQty(stock, unit)}</strong>
-        </div>
-        <div className="flex gap-2">
-          <FilterChip active={mode === "out"} onClick={() => setMode("out")}>
-            Sale
-          </FilterChip>
-          <FilterChip active={mode === "in"} onClick={() => setMode("in")}>
-            Entra
-          </FilterChip>
-          <FilterChip active={mode === "real"} onClick={() => setMode("real")}>
-            Stock real
-          </FilterChip>
-        </div>
+        <p className="m-0 text-texto-suave">
+          Según el sistema hay{" "}
+          <strong className="font-semibold text-texto">
+            {stock === null ? "…" : formatQty(stock, unit)}
+          </strong>
+        </p>
+        <Segmented
+          fill
+          label="Qué pasó con el stock"
+          value={mode}
+          onChange={setMode}
+          options={MODES}
+        />
         <TextField
           label={mode === "real" ? "Stock real contado" : "Cantidad"}
           inputMode="decimal"
@@ -148,9 +158,7 @@ export function AdjustStockSheet({
           error={noteLong ? "Nota: como mucho 500 caracteres." : undefined}
         />
         {grant === "approval" && (
-          <div className="rounded-ui bg-alerta-suave px-3 py-2 text-sm font-semibold text-alerta">
-            Lo que cargás queda pendiente hasta que lo apruebe un encargado o el dueño.
-          </div>
+          <Notice tone="warn">Queda pendiente hasta que lo apruebe un encargado o el dueño.</Notice>
         )}
       </div>
     </Sheet>

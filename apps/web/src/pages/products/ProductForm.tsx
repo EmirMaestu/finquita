@@ -20,6 +20,7 @@ import { SelectField, TextField, Toggle } from "../../ui/Field";
 import { MoreFields } from "../../ui/MoreFields";
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/toast";
+import { CategoryOptions } from "./CategoryOptions";
 import { saveSupplierLink, useCanLinkSuppliers } from "./SupplierLinkSheet";
 
 type Props = {
@@ -187,7 +188,7 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
       error={error}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} className="flex-1 lg:flex-none">
+          <Button variant="outline" onClick={onClose} className="flex-1 lg:flex-none">
             Cancelar
           </Button>
           <div className="hidden flex-1 lg:block" />
@@ -219,16 +220,7 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
           <option value="">Sin categoría</option>
           {/* Opciones planas ("Almacén", "Almacén › Infusiones"): con grupos, la lista se leía
               como si solo existiera "Sin categoría" (ronda 3). */}
-          {(cats.data ?? []).flatMap((c) => [
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>,
-            ...c.children.map((ch) => (
-              <option key={ch.id} value={ch.id}>
-                {c.name} › {ch.name}
-              </option>
-            )),
-          ])}
+          <CategoryOptions categories={cats.data} />
         </SelectField>
         <SelectField
           label="Se vende por"
@@ -263,7 +255,7 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
             margin !== null && margin < 0 ? "El precio está debajo del costo: pierde plata." : null
           }
         />
-        <div className="flex items-end gap-2">
+        <div className="flex items-start gap-2">
           <TextField
             label="Códigos de barras"
             value={codes}
@@ -280,9 +272,10 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
             <IconButton
               label="Escanear el código con la cámara"
               onClick={() => scanRouter.openCamera()}
-              className="mb-6 size-12 rounded-ui bg-marca text-sobre-marca"
+              tone="soft"
+              className="mt-7 shrink-0"
             >
-              <Camera size={22} />
+              <Camera aria-hidden />
             </IconButton>
           )}
         </div>
@@ -304,16 +297,13 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
         )}
         {/* Lo pesable necesita su código interno a la vista; lo demás es opcional y va plegado. */}
         {unit === "kg" && (
-          <>
-            {" "}
-            <TextField
-              label="Código interno (el de la planilla)"
-              value={plu}
-              onChange={(e) => setPlu(e.target.value)}
-              placeholder="Ej.: 1042"
-              hint="Para pesables y botones rápidos."
-            />
-          </>
+          <TextField
+            label="Código interno (el de la planilla)"
+            value={plu}
+            onChange={(e) => setPlu(e.target.value)}
+            placeholder="Ej.: 1042"
+            hint="Para pesables y botones rápidos."
+          />
         )}
         <div className="lg:col-span-2">
           <MoreFields
@@ -321,16 +311,13 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
           >
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {unit !== "kg" && (
-                <>
-                  {" "}
-                  <TextField
-                    label="Código interno (el de la planilla)"
-                    value={plu}
-                    onChange={(e) => setPlu(e.target.value)}
-                    placeholder="Ej.: 1042"
-                    hint="Para pesables y botones rápidos."
-                  />
-                </>
+                <TextField
+                  label="Código interno (el de la planilla)"
+                  value={plu}
+                  onChange={(e) => setPlu(e.target.value)}
+                  placeholder="Ej.: 1042"
+                  hint="Para pesables y botones rápidos."
+                />
               )}
               {!editing && canLink && (
                 <>

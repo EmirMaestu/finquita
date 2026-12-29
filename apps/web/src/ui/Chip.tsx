@@ -1,5 +1,6 @@
 import {
   Check,
+  ChevronDown,
   CircleAlert,
   CircleHelp,
   Clock,
@@ -89,5 +90,43 @@ export function FilterChip({
       {children}
       {count !== undefined && <span className="tabular-nums opacity-75">{count}</span>}
     </button>
+  );
+}
+
+/** Filtro con varias opciones que no entran como chips: se ve como uno y abre la lista del sistema. */
+export function ChipSelect<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  /** Lo que dice cuando no hay ninguna elegida ("Más filtros"). */
+  label: string;
+  value: T | null;
+  options: { id: T; label: string }[];
+  onChange: (id: T | null) => void;
+}) {
+  const on = options.find((o) => o.id === value);
+  return (
+    <span
+      data-state={on ? "on" : undefined}
+      className="pui-chip relative has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-marca"
+    >
+      <span aria-hidden>{on?.label ?? label}</span>
+      <ChevronDown aria-hidden />
+      <select
+        aria-label={label}
+        value={on?.id ?? ""}
+        onChange={(e) => onChange((e.target.value || null) as T | null)}
+        className="absolute inset-0 size-full cursor-pointer text-base opacity-0"
+      >
+        <option value="">{on ? "Quitar este filtro" : "Elegí un filtro"}</option>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </span>
   );
 }

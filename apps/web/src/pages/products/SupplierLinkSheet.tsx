@@ -5,6 +5,8 @@ import { useCan, useGrant } from "../../app/session";
 import { ApiError, api } from "../../data/api";
 import { Button } from "../../ui/Button";
 import { SelectField, TextField, Toggle } from "../../ui/Field";
+import { List, Row } from "../../ui/List";
+import { Notice } from "../../ui/Notice";
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/toast";
 
@@ -112,11 +114,11 @@ function ProductSearch({
   });
   if (value)
     return (
-      <div className="flex flex-col gap-1.5 text-sm font-semibold">
-        Producto
-        <div className="flex min-h-12 items-center gap-2 rounded-ui border border-borde px-3">
-          <span className="flex-1 text-base font-medium">{value.name}</span>
-          <Button variant="ghost" onClick={() => onPick(null)}>
+      <div className="pui-field">
+        <span className="pui-field__label">Producto</span>
+        <div className="flex min-h-12 items-center gap-2 rounded-ui border border-borde pl-4">
+          <span className="min-w-0 flex-1 py-2">{value.name}</span>
+          <Button variant="ghost" size="sm" onClick={() => onPick(null)}>
             Cambiar
           </Button>
         </div>
@@ -132,30 +134,25 @@ function ProductSearch({
         placeholder="Buscá por nombre o código"
       />
       {term.length > 1 && (
-        <ul
-          aria-label="Productos encontrados"
-          className="m-0 list-none overflow-hidden rounded-ui border border-borde p-0"
-        >
+        <List card label="Productos encontrados">
           {found.isPending ? (
-            <li className="px-3 py-2.5 text-sm text-texto-suave">Buscando…</li>
+            <Row dense title={<span className="text-texto-suave">Buscando…</span>} />
           ) : found.isError ? (
-            <li className="px-3 py-2.5 text-sm text-peligro">No pudimos buscar. Probá de nuevo.</li>
+            <Row
+              dense
+              title={<span className="text-peligro">No pudimos buscar. Probá de nuevo.</span>}
+            />
           ) : !found.data.items.length ? (
-            <li className="px-3 py-2.5 text-sm text-texto-suave">No encontramos ese producto.</li>
+            <Row
+              dense
+              title={<span className="text-texto-suave">No encontramos ese producto.</span>}
+            />
           ) : (
             found.data.items.map((p) => (
-              <li key={p.id} className="border-b border-borde last:border-b-0">
-                <button
-                  type="button"
-                  onClick={() => onPick(p)}
-                  className="flex min-h-12 w-full items-center px-3 text-left text-base hover:bg-paso"
-                >
-                  {p.name}
-                </button>
-              </li>
+              <Row key={p.id} dense onClick={() => onPick(p)} title={p.name} />
             ))
           )}
-        </ul>
+        </List>
       )}
     </div>
   );
@@ -269,11 +266,12 @@ export function SupplierLinkSheet({
       open
       onClose={onClose}
       title={title}
+      error={error}
       footer={
         confirmRemove ? (
           <>
-            <Button variant="secondary" className="flex-1" onClick={() => setConfirmRemove(false)}>
-              No
+            <Button variant="outline" className="flex-1" onClick={() => setConfirmRemove(false)}>
+              Volver
             </Button>
             <Button variant="danger" className="flex-1" disabled={busy} onClick={doRemove}>
               Sí, quitar
@@ -282,7 +280,7 @@ export function SupplierLinkSheet({
         ) : (
           <>
             {editing && (
-              <Button variant="secondary" disabled={busy} onClick={() => setConfirmRemove(true)}>
+              <Button variant="danger-soft" disabled={busy} onClick={() => setConfirmRemove(true)}>
                 Quitar
               </Button>
             )}
@@ -361,20 +359,9 @@ export function SupplierLinkSheet({
           onChange={setPrimary}
         />
         {confirmRemove && (
-          <div
-            role="alert"
-            className="rounded-ui bg-alerta-suave px-3 py-2 text-sm font-semibold text-alerta"
-          >
+          <Notice tone="warn" role="alert">
             ¿Quitás el vínculo? El producto deja de salir en los pedidos de este proveedor.
-          </div>
-        )}
-        {error && (
-          <div
-            role="alert"
-            className="rounded-ui bg-peligro-suave px-3 py-2 text-sm font-semibold text-peligro"
-          >
-            {error}
-          </div>
+          </Notice>
         )}
       </div>
     </Sheet>
