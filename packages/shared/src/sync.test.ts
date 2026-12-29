@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { addDays, todayAR } from "./dates";
 import { newId } from "./ids";
 import {
   isClockSkewed,
@@ -137,7 +138,8 @@ const VALID: Record<OpType, () => unknown> = {
         damagedQty: 0,
         unitCostCents: 235000,
         lotCode: "1004",
-        expiresOn: "2026-11-07",
+        // Relativa a hoy: una fecha fija termina vencida y la validación la rechaza.
+        expiresOn: addDays(todayAR(), 30),
       },
     ],
   }),

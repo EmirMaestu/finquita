@@ -178,3 +178,24 @@ Cinco usuarios nuevos recorrieron la app (docs/QA-USUARIOS.md). Las tareas agrup
 
 - [x] T69 · **CI en GitHub Actions.** Pedido del dueño el 02/11: ver los pipelines en GitHub. Un workflow que corre `bun run check` y `bun run e2e` con Postgres 16 en cada push y PR, y guarda las trazas si un e2e falla. El deploy sigue siendo manual (`bash infra/vps/deploy.sh`).
   Listo cuando: `.github/workflows/ci.yml` existe, el YAML es válido y check queda en verde.
+
+## Hito Rediseño · La cara de Patio, estilo Wise
+
+Pedido del dueño el 29/12: que todas las apps de Patio se vean y funcionen con la calidad de wise.com. Lo visual sale del kit compartido de Patio (tokens, componentes y su guía); reemplaza a `docs/design` en colores, tipografía, formas y espacios. Las reglas de negocio, los textos y los permisos siguen siendo los del spec. El inicio de sesión cambia de aspecto, no de funcionamiento: unificar los logins es otro trabajo.
+
+- [x] T70 · **Tests que vencían.** Dos tests usaban un vencimiento fijo que ya pasó y dejaban `check` en rojo desde antes del rediseño.
+  Listo cuando: las fechas son relativas a hoy y los dos pasan.
+- [ ] T71 · **Base del rediseño:** tokens claro y oscuro, tipografía y componentes de `ui/` con el kit; lo que se repetía en cada pantalla (encabezado, tarjeta, lista, dato, buscador, aviso) pasa a componentes. §Sistema de diseño.
+  Listo cuando: ninguna pantalla usa colores fuera de los tokens (con su test) y el contraste de texto da AA en los dos temas.
+- [ ] T72 · **Armazón y entrada:** barra lateral, barras superior e inferior, modo mostrador, búsqueda global, menús, login, "¿Quién sos?", PIN, primeros pasos e Inicio. §Navegación · §Inicio · §Usuarios y permisos.
+  Listo cuando: iPhone (393 px) y Mac (1280 px) sin desbordes en claro y oscuro, con cada rol.
+- [ ] T73 · **Vender y Caja:** venta, cobro, peso, venta lista, historial, abrir turno, turno en curso, arqueo, cierre y comprobantes. §Vender · §Caja.
+  Listo cuando: los e2e de venta y caja pasan y Cobrar se ve sin desplazar en 375 px.
+- [ ] T74 · **Productos y Compras:** todas sus pantallas y hojas. §Productos y stock · §Proveedores y compras.
+  Listo cuando: los e2e de productos, conteos y recepción pasan en 393 px y 1280 px.
+- [ ] T75 · **Clientes, Reportes, Avisos y Ajustes:** todas sus pantallas. §Clientes y fiado · §Reportes · §Ajustes.
+  Listo cuando: iPhone y Mac sin desbordes en claro y oscuro.
+- [ ] T76 · **Fuera de la app:** ícono y colores de la PWA, panel de soporte (`/api/admin`), PDF y recibos.
+  Listo cuando: el test del build de la PWA pasa y el panel se ve con el mismo estilo.
+- [ ] T77 · **Repaso final del rediseño:** contraste, sin conexión, teclado y capturas en los dos tamaños.
+  Listo cuando: `bun run check` y `bun run e2e` salen con 0.
