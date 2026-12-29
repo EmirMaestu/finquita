@@ -5,6 +5,7 @@ import {
   formatTime,
   METHOD_LABEL,
   parseMoney,
+  plural,
   statementText,
   TERMS_LABEL,
   toDateStr,
@@ -12,7 +13,7 @@ import {
   waLink,
 } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, MessageCircle, Search, Share2 } from "lucide-react";
+import { Download, MessageCircle, Plus, Search, Share2, Undo2, Users } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
@@ -21,20 +22,31 @@ import { useRegister } from "../../cash/useRegister";
 import { ApiError, api, downloadFile } from "../../data/api";
 import { collectCreditLocal, saveCustomerLocal } from "../../data/customers";
 import { localDb } from "../../data/db";
-import { Button } from "../../ui/Button";
+import { Avatar } from "../../ui/Avatar";
+import { Button, IconButton, LinkButton } from "../../ui/Button";
+import { Card } from "../../ui/Card";
 import { Checkbox } from "../../ui/Checkbox";
 import { Chip, FilterChip } from "../../ui/Chip";
+import { askConfirm } from "../../ui/confirm";
 import { cx } from "../../ui/cx";
+import { DetailPanel, SplitView } from "../../ui/DetailPanel";
 import { SelectField, TextField } from "../../ui/Field";
+import { List, Row } from "../../ui/List";
+import { keepMoney } from "../../ui/Money";
 import { MoreFields } from "../../ui/MoreFields";
+import { Notice } from "../../ui/Notice";
 import { NumPad } from "../../ui/NumPad";
-import { Page } from "../../ui/Page";
+import { Page, PageHeader } from "../../ui/Page";
+import { Progress } from "../../ui/Progress";
+import { SearchField } from "../../ui/SearchField";
+import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
-import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
+import { Stat, Stats } from "../../ui/Stat";
+import { EmptyState, ErrorState, Skeleton, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
 import { useWide } from "../../ui/useMedia";
 
-type Row = {
+type Customer = {
   id: string;
   name: string;
   nickname: string | null;
@@ -65,7 +77,7 @@ type Movement = {
   by: string | null;
   method: string | null;
 };
-type Detail = Row & {
+type Detail = Customer & {
   address: string | null;
   dni: string | null;
   terms: "weekly" | "biweekly" | "30d" | "month_end";
@@ -80,6 +92,12 @@ const FILTERS = [
   ["all", "Todos"],
 ] as const;
 
+const EMPTY = {
+  debt: "Nadie te debe nada",
+  overdue: "No hay fiado vencido",
+  over_limit: "Nadie pasó su límite",
+} as const;
+
 const money = (c: number) => (c < 0 ? `−${formatMoney(-c)}` : formatMoney(c));
 const when = (iso: string | null) => {
   if (!iso) return "—";
@@ -87,7 +105,7 @@ const when = (iso: string | null) => {
   return toDateStr(d) === todayAR() ? `hoy ${formatTime(d)}` : formatDate(d).slice(0, 5);
 };
 
-function statusChip(c: Row) {
+function statusChip(c: Customer) {
   if (c.balanceCents < 0) return <Chip tone="ok">A favor</Chip>;
   if (c.overLimit) return <Chip tone="peligro">Sobre el límite</Chip>;
   if (c.overdueCents > 0) return <Chip tone="alerta">Vencido</Chip>;
@@ -147,7 +165,6 @@ export function CustomerForm({
       error={error}
       footer={
         <Button
-          className="flex-1"
           disabled={!f.name.trim()}
           busy={save.isPending}
           busyLabel="Guardando…"
@@ -157,7 +174,7 @@ export function CustomerForm({
         </Button>
       }
     >
-      <div className="flex flex-col gap-3">
+      <div className="pui-form">
         <TextField
           label="Nombre"
           value={f.name}
@@ -247,41 +264,44 @@ export function CollectSheet({ customer, onClose }: { customer: Detail; onClose:
   });
   if (receipt) {
     return (
-      <Sheet open onClose={onClose} title="Pago registrado">
-        <section aria-label="Recibo">
-          <pre className="m-0 rounded-ui bg-neutro p-4 font-sans text-sm whitespace-pre-wrap">
-            {receipt}
-          </pre>
-        </section>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {!customer.phone && (
-            <span className="w-full text-sm text-texto-suave">
-              Sin teléfono cargado: el recibo se manda a mano.
-            </span>
-          )}
-          {customer.phone && (
-            <a
-              href={waLink(customer.phone, receipt)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-11 items-center gap-2 rounded-ui bg-marca px-4 font-semibold text-white no-underline"
+      <Sheet
+        open
+        onClose={onClose}
+        title="Pago registrado"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => {
+                const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+                if (nav.share) void nav.share({ title: "Recibo", text: receipt }).catch(() => {});
+                else window.print();
+              }}
             >
-              <MessageCircle size={18} aria-hidden /> Mandar por WhatsApp
-            </a>
+              Compartir o imprimir
+            </Button>
+            {customer.phone ? (
+              <LinkButton
+                href={waLink(customer.phone, receipt)}
+                target="_blank"
+                rel="noreferrer"
+                icon={<MessageCircle aria-hidden />}
+              >
+                Mandar por WhatsApp
+              </LinkButton>
+            ) : (
+              <Button onClick={onClose}>Listo</Button>
+            )}
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <section aria-label="Recibo" className="pui-card pui-card--fog">
+            <pre className="m-0 font-sans whitespace-pre-wrap">{receipt}</pre>
+          </section>
+          {!customer.phone && (
+            <p className="text-texto-suave">Sin teléfono cargado: el recibo se manda a mano.</p>
           )}
-          <Button
-            variant="secondary"
-            onClick={() => {
-              const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
-              if (nav.share) void nav.share({ title: "Recibo", text: receipt }).catch(() => {});
-              else window.print();
-            }}
-          >
-            Compartir o imprimir
-          </Button>
-          <Button variant="secondary" onClick={onClose}>
-            Cerrar
-          </Button>
         </div>
       </Sheet>
     );
@@ -291,6 +311,7 @@ export function CollectSheet({ customer, onClose }: { customer: Detail; onClose:
       open
       onClose={onClose}
       title="Cobrar fiado"
+      error={error}
       footer={
         <Button
           className="flex-1"
@@ -304,35 +325,51 @@ export function CollectSheet({ customer, onClose }: { customer: Detail; onClose:
         </Button>
       }
     >
-      <div className="flex flex-col gap-3">
-        <div className="text-sm text-texto-suave">
-          {customer.name} · debe {money(customer.balanceCents)}
-        </div>
-        <div className="grid grid-cols-2 gap-2 rounded-ui border border-borde bg-fondo p-3">
-          <div>
-            <div className="text-xs text-texto-suave">Paga</div>
-            <output aria-label="Paga" className="tnum text-[28px] leading-tight font-semibold">
-              {formatMoney(amount)}
-            </output>
+      <div className="flex flex-col gap-5">
+        <div className="flex items-center gap-3">
+          <Avatar name={customer.name} />
+          <div className="min-w-0">
+            <div className="font-semibold">{customer.name}</div>
+            <div className="text-sm text-texto-suave">Debe {money(customer.balanceCents)}</div>
           </div>
-          <div>
-            <div className="text-xs text-texto-suave">Queda debiendo</div>
-            <output
-              aria-label="Queda debiendo"
-              className={cx(
-                "tnum text-[28px] leading-tight font-semibold",
-                tooMuch ? "text-peligro" : customer.balanceCents - amount === 0 && "text-exito",
-              )}
+        </div>
+        <div className="flex flex-col items-center gap-1 text-center">
+          <span className="text-sm text-texto-suave">Paga</span>
+          <output
+            aria-label="Paga"
+            className={cx("pui-money pui-money--hero", !amount && "text-texto-apagado")}
+          >
+            {formatMoney(amount)}
+          </output>
+          {amountHint ? (
+            <div role="alert" className="font-semibold text-peligro">
+              {keepMoney(amountHint)}
+            </div>
+          ) : (
+            <div className="text-texto-suave">
+              Queda debiendo{" "}
+              <output
+                aria-label="Queda debiendo"
+                className={cx(
+                  "pui-money",
+                  customer.balanceCents - amount === 0 ? "text-exito" : "text-texto",
+                )}
+              >
+                {money(customer.balanceCents - amount)}
+              </output>
+            </div>
+          )}
+          {amount !== owed && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-2"
+              onClick={() => setTyped(String(Math.floor(owed / 100)))}
             >
-              {money(customer.balanceCents - amount)}
-            </output>
-          </div>
+              Paga todo
+            </Button>
+          )}
         </div>
-        {amountHint && (
-          <div role="alert" className="text-sm font-semibold text-alerta">
-            {amountHint}
-          </div>
-        )}
         <div data-keypad>
           <NumPad
             onKey={(k) =>
@@ -346,7 +383,8 @@ export function CollectSheet({ customer, onClose }: { customer: Detail; onClose:
             }
           />
         </div>
-        <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0" aria-label="Medio de pago">
+        <fieldset className="pui-chips m-0 border-0 p-0" aria-label="Medio de pago">
+          <legend className="pui-field__label mb-2 p-0">Con qué paga</legend>
           <FilterChip active={method === "cash"} onClick={() => setMethod("cash")}>
             Efectivo
           </FilterChip>
@@ -361,44 +399,47 @@ export function CollectSheet({ customer, onClose }: { customer: Detail; onClose:
             Crédito
           </FilterChip>
         </fieldset>
-        {method === "cash" && (
-          <div className="text-xs text-texto-suave">
-            {reg.shift
-              ? `El efectivo entra a la caja del turno de ${reg.cashierName ?? "hoy"}.`
-              : "La caja está cerrada: abrila para cobrar en efectivo."}
-          </div>
-        )}
-        <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0" aria-label="Se aplica a">
-          <FilterChip active={mode === "oldest"} onClick={() => setMode("oldest")}>
-            Las más viejas primero
-          </FilterChip>
-          <FilterChip active={mode === "pick"} onClick={() => setMode("pick")}>
-            Elegir tickets
-          </FilterChip>
-        </fieldset>
-        {mode === "pick" && (
-          <div className="flex flex-col gap-1">
-            {open.map((m) => (
-              <Checkbox
-                key={m.id}
-                label={`${formatDate(new Date(m.at)).slice(0, 5)} · ${m.label} · ${formatMoney(m.openCents ?? 0)}`}
-                showLabel
-                checked={picked.has(m.id)}
-                onChange={(v) =>
-                  setPicked((s) => {
-                    const n = new Set(s);
-                    if (v) n.add(m.id);
-                    else n.delete(m.id);
-                    return n;
-                  })
-                }
-              />
-            ))}
-          </div>
-        )}
-        {error && (
-          <div role="alert" className="text-sm font-semibold text-peligro">
-            {error}
+        {method === "cash" &&
+          (reg.shift ? (
+            <p className="-mt-2 text-sm text-texto-suave">
+              El efectivo entra a la caja del turno de {reg.cashierName ?? "hoy"}.
+            </p>
+          ) : (
+            <Notice tone="warn">La caja está cerrada: abrila para cobrar en efectivo.</Notice>
+          ))}
+        {open.length > 1 && (
+          <div className="flex flex-col gap-2">
+            <span className="pui-field__label">Se descuenta de</span>
+            <Segmented
+              label="Se aplica a"
+              fill
+              value={mode}
+              onChange={setMode}
+              options={[
+                { id: "oldest", label: "Lo más viejo" },
+                { id: "pick", label: "Elegir tickets" },
+              ]}
+            />
+            {mode === "pick" && (
+              <div className="flex flex-col">
+                {open.map((m) => (
+                  <Checkbox
+                    key={m.id}
+                    label={`${formatDate(new Date(m.at)).slice(0, 5)} · ${m.label} · ${formatMoney(m.openCents ?? 0)}`}
+                    showLabel
+                    checked={picked.has(m.id)}
+                    onChange={(v) =>
+                      setPicked((s) => {
+                        const n = new Set(s);
+                        if (v) n.add(m.id);
+                        else n.delete(m.id);
+                        return n;
+                      })
+                    }
+                  />
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -445,7 +486,7 @@ function CustomerView({ id, onEdit }: { id: string; onEdit: (d: Detail) => void 
     onError: (e) =>
       toast({ text: e instanceof ApiError ? e.message : "No se pudo anular.", tone: "error" }),
   });
-  if (q.isPending) return <SkeletonList rows={5} className="p-4" />;
+  if (q.isPending) return <SkeletonList rows={5} />;
   if (q.isError)
     return <ErrorState message="La ficha se ve con conexión." onRetry={() => q.refetch()} />;
   const c = q.data;
@@ -462,128 +503,170 @@ function CustomerView({ id, onEdit }: { id: string; onEdit: (d: Detail) => void 
     window.open(waLink(c.phone, text), "_blank", "noopener");
   };
   return (
-    <div className="flex flex-col gap-4 p-5 text-sm">
+    <div className="flex flex-col gap-5">
       <div className="flex items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-marca-suave font-semibold text-marca">
-          {c.name
-            .split(" ")
-            .map((w) => w[0])
-            .slice(0, 2)
-            .join("")}
-        </span>
+        <Avatar name={c.name} size="lg" />
         <div className="min-w-0 flex-1">
-          <h2 className="m-0 text-lg font-semibold">{c.name}</h2>
+          <h2 className="pui-title">{c.name}</h2>
           <div className="text-texto-suave">
-            {[c.phone, c.address, `plazo ${TERMS_LABEL[c.terms].toLowerCase()}`]
-              .filter(Boolean)
-              .join(" · ")}
+            {[c.nickname && `“${c.nickname}”`, c.phone, c.address].filter(Boolean).join(" · ") ||
+              "Sin teléfono cargado"}
           </div>
         </div>
-        <Button variant="ghost" onClick={() => onEdit(c)}>
+        <Button variant="secondary" size="sm" onClick={() => onEdit(c)}>
           Editar
         </Button>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <section aria-label="Saldo" className="rounded-ui border border-borde px-3 py-2">
-          <div className="text-xs text-texto-suave">
-            {c.balanceCents < 0 ? "Saldo a favor" : "Saldo"}
-          </div>
-          <div
-            className={cx(
-              "tnum text-2xl font-semibold",
-              c.balanceCents < 0 ? "text-exito" : c.overdueCents > 0 ? "text-peligro" : "",
-            )}
-          >
-            {formatMoney(Math.abs(c.balanceCents))}
-          </div>
-        </section>
-        <section aria-label="Límite" className="rounded-ui border border-borde px-3 py-2">
-          <div className="text-xs text-texto-suave">Límite</div>
-          <div className="tnum text-2xl font-semibold">{formatMoney(c.creditLimitCents)}</div>
-        </section>
-      </div>
-      <div className="text-texto-suave">
-        {c.oldestDebtDays != null ? `Deuda más vieja: ${c.oldestDebtDays} días · ` : ""}
-        {c.overdueCents > 0 ? (
-          <span className="font-semibold text-peligro">vencido {formatMoney(c.overdueCents)}</span>
-        ) : (
-          "nada vencido"
-        )}
-      </div>
-      <div className="pui-label-group">Cuenta corriente</div>
-      {c.movements.length === 0 ? (
-        <div className="text-texto-suave">Sin movimientos todavía.</div>
-      ) : (
-        <ul className="m-0 list-none p-0" aria-label="Movimientos">
-          {c.movements.map((m) => (
-            <li
-              key={m.id}
-              className={cx(
-                "flex items-center gap-2 border-t border-borde py-2",
-                m.reversed && "text-texto-apagado line-through",
-              )}
-            >
-              <span className="tnum w-12 shrink-0 text-texto-suave">
-                {formatDate(new Date(m.at)).slice(0, 5)}
-              </span>
-              <span className="min-w-0 flex-1">
-                {m.label}
-                {m.method && m.kind === "payment"
-                  ? ` · ${METHOD_LABEL[m.method as keyof typeof METHOD_LABEL] ?? m.method}`
-                  : ""}
-                {m.openCents != null && m.openCents > 0 && m.openCents < m.amountCents ? (
-                  <span className="block text-xs text-texto-suave">
-                    falta pagar {formatMoney(m.openCents)} de esta compra
-                  </span>
-                ) : null}
-              </span>
-              <span className="flex shrink-0 flex-col items-end">
-                <span className={cx("tnum font-semibold", m.amountCents < 0 && "text-exito")}>
-                  {m.amountCents < 0
-                    ? `−${formatMoney(-m.amountCents)}`
-                    : formatMoney(m.amountCents)}
-                </span>
-                <span className="tnum text-xs text-texto-suave">saldo {money(m.balanceCents)}</span>
-              </span>
-              {canReverse && !m.reversed && m.kind !== "reversal" && (
-                <button
-                  type="button"
-                  className="text-xs font-semibold text-peligro"
-                  onClick={() =>
-                    window.confirm(`¿Anular "${m.label}" por ${money(Math.abs(m.amountCents))}?`) &&
-                    reverse.mutate(m.id)
-                  }
-                  aria-label={`Anular ${m.label} del ${formatDate(new Date(m.at)).slice(0, 5)}`}
-                >
-                  Anular
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" icon={<Share2 size={18} />} onClick={share}>
-          Compartir estado
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={() =>
-            void downloadFile(
-              `/api/customers/${c.id}/statement.pdf`,
-              `estado-de-cuenta-${c.name.toLowerCase().replace(/\s+/g, "-")}.pdf`,
-            )
-          }
+      <Card tone="soft" label="Saldo" className="gap-3">
+        <div className="flex items-start justify-between gap-3">
+          <span className="text-texto-suave">{c.balanceCents < 0 ? "Saldo a favor" : "Debe"}</span>
+          {statusChip(c)}
+        </div>
+        <span
+          className={cx(
+            "pui-money pui-money--hero -mt-2",
+            c.balanceCents < 0 ? "text-exito" : c.overdueCents > 0 && "text-peligro",
+          )}
         >
-          Descargar PDF
-        </Button>
-        <span className="flex-1" />
-        {c.balanceCents <= 0 && (
-          <span className="self-center text-sm text-texto-suave">Nada que cobrar</span>
+          {formatMoney(Math.abs(c.balanceCents))}
+        </span>
+        {c.creditLimitCents > 0 && c.balanceCents > 0 && (
+          <Progress
+            label="Límite usado"
+            value={Math.min(c.balanceCents, c.creditLimitCents)}
+            max={c.creditLimitCents}
+          />
         )}
-        <Button onClick={() => setCollecting(true)} disabled={c.balanceCents <= 0}>
+        <div className="text-sm text-texto-suave">
+          {keepMoney(
+            c.creditLimitCents <= 0
+              ? "Sin límite de fiado: se autoriza cada vez"
+              : c.availableCents > 0
+                ? `Puede fiar ${formatMoney(c.availableCents)} más, de un límite de ${formatMoney(c.creditLimitCents)}`
+                : `Llegó al límite de ${formatMoney(c.creditLimitCents)}`,
+          )}
+        </div>
+      </Card>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="lg"
+          className="min-w-40 flex-1"
+          onClick={() => setCollecting(true)}
+          disabled={c.balanceCents <= 0}
+        >
           Cobrar fiado
         </Button>
+        <Button
+          variant="outline"
+          size="lg"
+          className="min-w-40 flex-1"
+          icon={<Share2 aria-hidden />}
+          onClick={share}
+        >
+          Compartir estado
+        </Button>
+      </div>
+      <dl className="pui-dl">
+        <div>
+          <dt>Vencido</dt>
+          <dd className={cx(c.overdueCents > 0 && "text-peligro")}>
+            {c.overdueCents > 0 ? formatMoney(c.overdueCents) : "Nada"}
+          </dd>
+        </div>
+        {c.oldestDebtDays != null && (
+          <div>
+            <dt>Deuda más vieja</dt>
+            <dd>{plural(c.oldestDebtDays, "día", "días")}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Plazo</dt>
+          <dd>{TERMS_LABEL[c.terms]}</dd>
+        </div>
+      </dl>
+      <div className="flex flex-col gap-1">
+        <div className="flex min-h-9 items-center justify-between gap-2">
+          <h3 className="pui-title pui-title--xs">Cuenta corriente</h3>
+          {c.movements.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<Download aria-hidden />}
+              onClick={() =>
+                downloadFile(
+                  `/api/customers/${c.id}/statement.pdf`,
+                  `estado-de-cuenta-${c.name.toLowerCase().replace(/\s+/g, "-")}.pdf`,
+                ).catch(() =>
+                  toast({ text: "No se pudo descargar. Probá de nuevo.", tone: "error" }),
+                )
+              }
+            >
+              PDF
+            </Button>
+          )}
+        </div>
+        {c.movements.length === 0 ? (
+          <p className="text-texto-suave">Sin movimientos todavía.</p>
+        ) : (
+          <ul className="pui-list pui-list--divided" aria-label="Movimientos">
+            {c.movements.map((m) => (
+              <li key={m.id} className="flex min-h-14 items-center gap-3 py-2.5">
+                <span className={cx("min-w-0 flex-1", m.reversed && "text-texto-suave")}>
+                  <span className={cx("block font-medium", m.reversed && "line-through")}>
+                    {m.label}
+                    {m.method && m.kind === "payment"
+                      ? ` · ${METHOD_LABEL[m.method as keyof typeof METHOD_LABEL] ?? m.method}`
+                      : ""}
+                  </span>
+                  <span className="block text-sm text-texto-suave">
+                    {[
+                      when(m.at),
+                      m.reversed && "anulado",
+                      m.openCents != null &&
+                        m.openCents > 0 &&
+                        m.openCents < m.amountCents &&
+                        `falta pagar ${formatMoney(m.openCents)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </span>
+                <span className="flex shrink-0 flex-col items-end">
+                  <span
+                    className={cx(
+                      "tnum font-semibold",
+                      m.reversed
+                        ? "text-texto-suave line-through"
+                        : m.amountCents < 0 && "text-exito",
+                    )}
+                  >
+                    {money(m.amountCents)}
+                  </span>
+                  <span className="tnum text-sm text-texto-suave">
+                    saldo {money(m.balanceCents)}
+                  </span>
+                </span>
+                {canReverse && !m.reversed && m.kind !== "reversal" && (
+                  <IconButton
+                    label={`Anular ${m.label} del ${formatDate(new Date(m.at)).slice(0, 5)}`}
+                    size="sm"
+                    onClick={async () => {
+                      const ok = await askConfirm({
+                        title: `¿Anular ${m.label.toLowerCase()}?`,
+                        body: `Son ${money(Math.abs(m.amountCents))} del ${formatDate(new Date(m.at))}. Queda anotado en la cuenta con un movimiento que lo compensa.`,
+                        confirm: "Anular",
+                        danger: true,
+                      });
+                      if (ok) reverse.mutate(m.id);
+                    }}
+                  >
+                    <Undo2 aria-hidden />
+                  </IconButton>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       {collecting && <CollectSheet customer={c} onClose={() => setCollecting(false)} />}
     </div>
@@ -602,7 +685,7 @@ export function CustomersPage() {
   const q = useQuery({
     queryKey: ["customers", filter, term],
     queryFn: () =>
-      api<{ items: Row[]; totals: Totals }>(
+      api<{ items: Customer[]; totals: Totals }>(
         `/api/customers?filter=${filter}${term ? `&q=${encodeURIComponent(term)}` : ""}`,
       ),
     enabled: can,
@@ -616,7 +699,7 @@ export function CustomersPage() {
             async ([f]) =>
               [
                 f,
-                (await api<{ items: Row[] }>(`/api/customers?filter=${f}`)).items.length,
+                (await api<{ items: Customer[] }>(`/api/customers?filter=${f}`)).items.length,
               ] as const,
           ),
         ),
@@ -625,178 +708,155 @@ export function CustomersPage() {
   });
   if (!can) return <NoPermissionFor perm="sell" />;
   const t = q.data?.totals;
-  const showList = wide || !id;
+  const list = (
+    <>
+      <PageHeader
+        root
+        title="Clientes y fiado"
+        // Con la ficha abierta, la principal es "Cobrar fiado": esta pasa a secundaria.
+        actions={
+          <Button
+            variant={id ? "outline" : "primary"}
+            icon={<Plus aria-hidden />}
+            onClick={() => setForm({ c: null })}
+          >
+            Nuevo cliente
+          </Button>
+        }
+      />
+      {t ? (
+        <Stats>
+          <Stat
+            label="Plata en la calle"
+            value={formatMoney(t.inTheStreetCents)}
+            className="max-sm:col-span-full"
+          />
+          <Stat
+            label="Vencido"
+            value={formatMoney(t.overdueCents)}
+            tone={t.overdueCents > 0 ? "peligro" : undefined}
+            detail={
+              t.overdueCustomers ? plural(t.overdueCustomers, "cliente", "clientes") : "Al día"
+            }
+          />
+          <Stat label="Cobrado este mes" value={formatMoney(t.collectedThisMonthCents)} />
+        </Stats>
+      ) : (
+        q.isPending && <Skeleton className="h-24" />
+      )}
+      <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
+        <SearchField
+          label="Buscar cliente"
+          value={term}
+          onChange={setTerm}
+          className="w-full lg:order-last lg:ml-auto lg:w-64"
+        />
+        <div className="pui-chips">
+          {FILTERS.map(([f, label]) => (
+            <FilterChip
+              key={f}
+              active={filter === f}
+              count={counts.data?.[f]}
+              onClick={() => setFilter(f)}
+            >
+              {label}
+            </FilterChip>
+          ))}
+        </div>
+      </div>
+      {q.isPending ? (
+        <SkeletonList />
+      ) : q.isError ? (
+        <ErrorState
+          message="La lista de clientes se ve con conexión. Para fiar, buscá al cliente desde Vender."
+          onRetry={() => q.refetch()}
+        />
+      ) : !q.data.items.length ? (
+        term ? (
+          <EmptyState
+            icon={<Search />}
+            title={`Nadie se llama “${term}”`}
+            body={filter === "all" ? undefined : "Buscaste dentro de un filtro."}
+            action={
+              filter === "all" ? (
+                <Button onClick={() => setForm({ c: null })}>Nuevo cliente</Button>
+              ) : (
+                <Button variant="secondary" onClick={() => setFilter("all")}>
+                  Buscar en todos
+                </Button>
+              )
+            }
+          />
+        ) : filter === "all" ? (
+          <EmptyState
+            icon={<Users />}
+            title="Todavía no hay clientes"
+            body="Cargalos para fiarles y llevar la cuenta de cada uno."
+            action={<Button onClick={() => setForm({ c: null })}>Nuevo cliente</Button>}
+          />
+        ) : (
+          <EmptyState
+            icon={<Users />}
+            title={EMPTY[filter]}
+            action={
+              <Button variant="secondary" onClick={() => setFilter("all")}>
+                Ver todos los clientes
+              </Button>
+            }
+          />
+        )
+      ) : (
+        <List card label="Clientes">
+          {q.data.items.map((c) => (
+            <Row
+              key={c.id}
+              onClick={() => navigate(`/clientes/${c.id}`)}
+              selected={id === c.id}
+              leading={<Avatar name={c.name} />}
+              title={c.name}
+              detail={[
+                c.oldestDebtDays != null
+                  ? `debe hace ${plural(c.oldestDebtDays, "día", "días")}`
+                  : c.phone,
+                // En el celular, con deuda, alcanza con cuánto hace que debe.
+                (wide || c.oldestDebtDays == null) &&
+                  (c.lastMovementAt
+                    ? `último movimiento ${when(c.lastMovementAt)}`
+                    : "sin movimientos"),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              trailing={
+                <span className={cx(c.balanceCents < 0 && "text-exito")}>
+                  {money(c.balanceCents)}
+                </span>
+              }
+              trailingDetail={
+                (wide || c.overdueCents > 0 || c.overLimit || c.balanceCents < 0) && statusChip(c)
+              }
+            />
+          ))}
+        </List>
+      )}
+    </>
+  );
   return (
     <Page>
-      {showList && (
-        <>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="m-0 flex-1 text-2xl font-semibold">Clientes y fiado</h1>
-            {/* Con la ficha abierta, la primaria es "Cobrar fiado": esta pasa a secundaria. */}
-            <Button variant={id ? "secondary" : "primary"} onClick={() => setForm({ c: null })}>
-              Nuevo cliente
-            </Button>
-          </div>
-          {t && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <section
-                aria-label="Plata en la calle"
-                className="rounded-card border border-borde bg-superficie px-4 py-3"
-              >
-                <div className="text-xs text-texto-suave">Plata en la calle</div>
-                <div className="tnum text-2xl font-semibold">{formatMoney(t.inTheStreetCents)}</div>
-              </section>
-              <section
-                aria-label="Vencido"
-                className="rounded-card border border-borde bg-superficie px-4 py-3"
-              >
-                <div className="text-xs text-texto-suave">
-                  Vencido · {t.overdueCustomers} clientes
-                </div>
-                <div
-                  className={cx(
-                    "tnum text-2xl font-semibold",
-                    t.overdueCents > 0 && "text-peligro",
-                  )}
-                >
-                  {formatMoney(t.overdueCents)}
-                </div>
-              </section>
-              <section
-                aria-label="Cobrado este mes"
-                className="rounded-card border border-borde bg-superficie px-4 py-3"
-              >
-                <div className="text-xs text-texto-suave">Cobrado este mes</div>
-                <div className="tnum text-2xl font-semibold">
-                  {formatMoney(t.collectedThisMonthCents)}
-                </div>
-              </section>
-            </div>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {FILTERS.map(([f, label]) => (
-              <FilterChip key={f} active={filter === f} onClick={() => setFilter(f)}>
-                {label}
-                {counts.data ? ` · ${counts.data[f]}` : ""}
-              </FilterChip>
-            ))}
-            <label className="ml-auto flex h-12 items-center gap-2 rounded-ui lg:h-10 border border-borde bg-superficie px-3">
-              <Search size={16} className="text-texto-suave" aria-hidden />
-              <input
-                aria-label="Buscar cliente"
-                value={term}
-                onChange={(e) => setTerm(e.target.value)}
-                placeholder="Buscar"
-                className="w-36 bg-transparent outline-none"
-              />
-            </label>
-          </div>
-        </>
-      )}
-      <div className={cx("grid gap-4", wide && id ? "grid-cols-[minmax(0,1fr)_440px]" : "")}>
-        {showList &&
-          (q.isPending ? (
-            <SkeletonList />
-          ) : q.isError ? (
-            <ErrorState
-              message="La lista de clientes se ve con conexión. Para fiar, buscá al cliente desde Vender."
-              onRetry={() => q.refetch()}
-            />
-          ) : !q.data.items.length ? (
-            <EmptyState
-              title={
-                filter === "all"
-                  ? "Cargá a tus clientes para fiarles y llevar su cuenta"
-                  : "No hay clientes acá"
-              }
-              action={
-                filter === "all" ? (
-                  <Button onClick={() => setForm({ c: null })}>Nuevo cliente</Button>
-                ) : undefined
-              }
-            />
-          ) : (
-            <ul
-              className="m-0 list-none overflow-hidden rounded-card border border-borde bg-superficie p-0"
-              aria-label="Clientes"
+      <SplitView
+        open={Boolean(id)}
+        list={list}
+        detail={
+          id && (
+            <DetailPanel
+              label="Ficha del cliente"
+              backLabel="Clientes y fiado"
+              onBack={() => navigate("/clientes")}
             >
-              {/* Qué es cada monto (ronda 3: "dos montos sin encabezado"). */}
-              {wide && (
-                <li
-                  aria-hidden
-                  className="flex items-center gap-3 border-b border-borde bg-fondo px-4 py-2 text-xs font-semibold text-texto-suave"
-                >
-                  <span className="flex-1">Cliente</span>
-                  <span className="w-24 text-right">Límite</span>
-                  <span className="w-24 text-right">Saldo</span>
-                  <span className="w-32 text-right">Estado</span>
-                </li>
-              )}
-              {q.data.items.map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/clientes/${c.id}`)}
-                    className={cx(
-                      "flex w-full items-center gap-3 border-b border-borde px-4 py-3 text-left",
-                      id === c.id && "bg-marca-suave/60",
-                    )}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={cx("block font-semibold", c.overdueCents > 0 && "text-peligro")}
-                      >
-                        {c.name}
-                      </span>
-                      <span className="block truncate text-sm text-texto-suave">
-                        {c.phone ?? "sin teléfono"}
-                        {c.oldestDebtDays != null ? ` · deuda de ${c.oldestDebtDays} días` : ""} ·{" "}
-                        {when(c.lastMovementAt)}
-                      </span>
-                    </span>
-                    {wide && (
-                      <span className="tnum w-24 text-right text-texto-suave">
-                        {formatMoney(c.creditLimitCents)}
-                      </span>
-                    )}
-                    <span
-                      className={cx(
-                        "tnum text-right font-semibold",
-                        wide ? "w-24" : "text-xl",
-                        c.balanceCents < 0 && "text-exito",
-                      )}
-                    >
-                      {money(c.balanceCents)}
-                    </span>
-                    {wide ? (
-                      <span className="w-32 text-right">{statusChip(c)}</span>
-                    ) : (
-                      (c.overdueCents > 0 || c.overLimit) && statusChip(c)
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ))}
-        {id && (
-          <aside
-            aria-label="Ficha del cliente"
-            className="rounded-card border border-borde bg-superficie"
-          >
-            {!wide && (
-              <Button
-                variant="ghost"
-                className="m-2"
-                icon={<ChevronLeft size={18} />}
-                onClick={() => navigate("/clientes")}
-              >
-                Clientes y fiado
-              </Button>
-            )}
-            <CustomerView key={id} id={id} onEdit={(c) => setForm({ c })} />
-          </aside>
-        )}
-      </div>
+              <CustomerView key={id} id={id} onEdit={(c) => setForm({ c })} />
+            </DetailPanel>
+          )
+        }
+      />
       {form && (
         <CustomerForm
           customer={form.c}

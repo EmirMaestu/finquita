@@ -29,6 +29,7 @@ import { useShell } from "../../app/shell";
 import { api } from "../../data/api";
 import { scanRouter } from "../../scan/GlobalScan";
 import { IconBubble } from "../../ui/Avatar";
+import { BarChart } from "../../ui/BarChart";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { cx } from "../../ui/cx";
@@ -229,54 +230,20 @@ function HourChart({ data }: { data: Dashboard["byHour"] }) {
   const from = Math.min(8, ...used.map((h) => h.hour));
   const to = Math.max(22, ...used.map((h) => h.hour));
   const hours = data.filter((h) => h.hour >= from && h.hour <= to);
-  const max = Math.max(1, ...hours.map((h) => Math.max(h.todayCents, h.avgCents)));
   return (
-    <Card
-      title="Ventas por hora"
-      action={
-        <ul className="pui-legend">
-          <li>
-            <i className="size-2.5 rounded-full bg-marca" /> Hoy
-          </li>
-          <li>
-            <i className="w-4 border-t-2 border-dashed border-texto-suave" /> Promedio de 4 semanas
-          </li>
-        </ul>
-      }
-    >
-      <div>
-        <div
-          className="flex h-44 items-end gap-1 border-b border-borde sm:gap-1.5"
-          role="img"
-          aria-label="Barras de ventas por hora"
-        >
-          {hours.map((h) => (
-            <div
-              key={h.hour}
-              className="group relative flex h-full flex-1 items-end justify-center"
-              title={`${h.hour} h: ${formatMoney(h.todayCents)} (promedio ${formatMoney(h.avgCents)})`}
-            >
-              <div
-                className="w-full max-w-9 rounded-t-md bg-marca transition-opacity group-hover:opacity-80"
-                style={{ height: `${(h.todayCents / max) * 100}%` }}
-              />
-              {h.avgCents > 0 && (
-                <div
-                  className="absolute inset-x-0 border-t-2 border-dashed border-texto-suave"
-                  style={{ bottom: `${(h.avgCents / max) * 100}%` }}
-                />
-              )}
-            </div>
-          ))}
-        </div>
-        <div className="mt-2 flex gap-1 text-center text-xs text-texto-suave tabular-nums sm:gap-1.5">
-          {hours.map((h, i) => (
-            <span key={h.hour} className={cx("flex-1", i % 3 !== 0 && "invisible sm:visible")}>
-              {h.hour}
-            </span>
-          ))}
-        </div>
-      </div>
+    <Card title="Ventas por hora">
+      <BarChart
+        label="Ventas por hora"
+        points={hours.map((h) => ({
+          label: String(h.hour),
+          name: `${h.hour} h`,
+          value: h.todayCents,
+          previous: h.avgCents,
+        }))}
+        valueLabel="Hoy"
+        previousLabel="Promedio de 4 semanas"
+        previousAs="mark"
+      />
     </Card>
   );
 }

@@ -2,7 +2,6 @@ import {
   formatDate,
   formatMoney,
   formatPercent,
-  formatQty,
   PERIOD_LABEL,
   type PeriodPreset,
   parseMoney,
@@ -13,20 +12,54 @@ import {
   writeXlsx,
 } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, FileSpreadsheet, Share2 } from "lucide-react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  ChevronLeft,
+  FileSpreadsheet,
+  HandCoins,
+  type LucideIcon,
+  Package,
+  Percent,
+  Scale,
+  Share2,
+  Trash2,
+  TrendingUp,
+  Truck,
+  Wallet,
+} from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
 import { useGrant, useMe } from "../../app/session";
-import { api } from "../../data/api";
-import { Button } from "../../ui/Button";
+import { ApiError, api } from "../../data/api";
+import { IconBubble } from "../../ui/Avatar";
+import { BarChart } from "../../ui/BarChart";
+import { Button, IconButton } from "../../ui/Button";
+import { Card } from "../../ui/Card";
 import { FilterChip } from "../../ui/Chip";
+import { askConfirm } from "../../ui/confirm";
 import { cx } from "../../ui/cx";
 import { TextField } from "../../ui/Field";
-import { Page } from "../../ui/Page";
-import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
+import { List, Row } from "../../ui/List";
+import { keepMoney } from "../../ui/Money";
+import { Notice } from "../../ui/Notice";
+import { Page, PageHeader } from "../../ui/Page";
+import { NavTabs } from "../../ui/Segmented";
+import { Stat, Stats } from "../../ui/Stat";
+import { EmptyState, ErrorState, Skeleton } from "../../ui/States";
 import { toast } from "../../ui/toast";
 import { useWide } from "../../ui/useMedia";
+
+const ICON: Record<Kind, LucideIcon> = {
+  sales: TrendingUp,
+  profitability: Percent,
+  stock: Package,
+  cash: Wallet,
+  purchases: Truck,
+  credit: HandCoins,
+  result: Scale,
+};
 
 type Kind = "sales" | "profitability" | "stock" | "cash" | "purchases" | "credit" | "result";
 type Loaded = Report & { kind: Kind; range: { from: string; to: string } };
@@ -72,7 +105,8 @@ function fmt(
     case "percent":
       return `${v < 0 ? "−" : ""}${formatPercent(Math.abs(v))}`;
     case "qty":
-      return formatQty(v, Number.isInteger(v) ? "unit" : "kg");
+      // La tabla no dice si es por unidad o por kilo: un promedio de 95,9 huevos no son kilos.
+      return new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 }).format(v);
     default:
       return new Intl.NumberFormat("es-AR").format(v);
   }
@@ -145,81 +179,75 @@ const canShareFiles = (() => {
 })();
 
 function Bars({ chart }: { chart: NonNullable<Report["chart"]> }) {
-  const max = Math.max(1, ...chart.points.map((p) => Math.max(p.value, p.previous ?? 0)));
-  const many = chart.points.length > 12;
   const total = chart.points.reduce((a, p) => a + p.value, 0);
-  const top = chart.points.reduce<(typeof chart.points)[number] | null>(
-    (best, p) => (p.value > 0 && (!best || p.value > best.value) ? p : best),
+  const best = chart.points.reduce<(typeof chart.points)[number] | null>(
+    (b, p) => (p.value > 0 && (!b || p.value > b.value) ? p : b),
     null,
   );
+  const byDay = chart.points.some((p) => p.previous != null);
   return (
-    <section
-      aria-label={chart.label}
-      className="rounded-card border border-borde bg-superficie p-4"
+    <Card
+      title={chart.label}
+      detail={
+        byDay && best && total > 0
+          ? keepMoney(`Mejor día: ${best.label}, con ${formatMoney(best.value)}`)
+          : undefined
+      }
     >
-      <div className="mb-2 text-sm font-semibold">{chart.label}</div>
-      {top && (
-        <div className="mb-1 text-xs text-texto-suave">
-          Mejor día: {top.label}, {formatMoney(top.value)}
-          {total > 0 ? ` · total ${formatMoney(total)}` : ""}
-        </div>
-      )}
-      {total === 0 && chart.points.every((p) => !p.previous) && (
-        <div className="mb-1 text-xs text-texto-suave">Sin ventas en este período.</div>
-      )}
-      <div className={cx("flex h-40 items-end", many ? "gap-px" : "gap-1")}>
-        {chart.points.map((p) => (
-          <div
-            key={p.label}
-            className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
-            title={`${p.label}: ${formatMoney(p.value)}${p.previous != null ? ` · antes ${formatMoney(p.previous)}` : ""}`}
-          >
-            <div className={cx("flex h-full w-full items-end", many ? "gap-px" : "gap-0.5")}>
-              {p.previous != null && (
-                <div
-                  className="flex-1 rounded-t bg-neutro"
-                  style={{ height: `${(p.previous / max) * 100}%` }}
-                />
-              )}
-              <div
-                className="flex-1 rounded-t bg-marca"
-                style={{ height: `${(p.value / max) * 100}%` }}
-              />
-            </div>
-            {!many && <span className="text-xs whitespace-nowrap text-texto-suave">{p.label}</span>}
-          </div>
-        ))}
-      </div>
-      {chart.points.some((p) => p.previous != null) && (
-        <div className="mt-2 flex gap-4 text-xs text-texto-suave">
-          <span className="inline-flex items-center gap-1">
-            <span className="size-2.5 rounded-sm bg-marca" /> Este período
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="size-2.5 rounded-sm bg-neutro" /> Anterior
-          </span>
-        </div>
-      )}
-    </section>
+      <BarChart
+        label={chart.label}
+        points={chart.points}
+        valueLabel={byDay ? "Este período" : "Deuda"}
+        previousLabel={byDay ? "Período anterior" : undefined}
+      />
+    </Card>
   );
 }
 
 const DAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+const DAY_NAMES = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+
+/** Qué días y a qué hora se vende más. Al pasar o tocar un cuadro dice cuánto. */
 function Heatmap({ grid }: { grid: number[][] }) {
+  const [on, setOn] = useState<{ d: number; h: number } | null>(null);
+  const used = grid.flatMap((row) => row.flatMap((v, h) => (v ? [h] : [])));
+  const from = Math.min(8, ...used);
+  const to = Math.max(21, ...used);
+  const hours = Array.from({ length: to - from + 1 }, (_, i) => i + from);
   const max = Math.max(1, ...grid.flat());
-  const hours = Array.from({ length: 16 }, (_, i) => i + 7);
+  let peak = { d: 1, h: from };
+  for (const [d, row] of grid.entries())
+    for (const [h, v] of row.entries()) if (v > (grid[peak.d]?.[peak.h] ?? 0)) peak = { d, h };
+  const at = on ?? peak;
+  const name = `${DAY_NAMES[at.d]} a las ${at.h} h`;
   return (
-    <section
-      aria-label="Mapa de calor día por hora"
-      className="overflow-x-auto rounded-card border border-borde bg-superficie p-4"
+    <Card
+      title="Cuándo se vende más"
+      label="Mapa de calor día por hora"
+      detail={
+        <output>
+          {on ? name : `El mejor momento: ${name.toLowerCase()}`} ·{" "}
+          {keepMoney(formatMoney(grid[at.d]?.[at.h] ?? 0))}
+        </output>
+      }
     >
-      <div className="mb-2 text-sm font-semibold">Día × hora</div>
-      <table className="border-separate border-spacing-0.5 text-xs">
+      <table
+        className="w-full table-fixed border-separate border-spacing-0.5 text-xs"
+        onPointerLeave={() => setOn(null)}
+      >
         <thead>
           <tr>
-            <th />
+            <th className="w-9">
+              <span className="pui-sr">Día</span>
+            </th>
             {hours.map((h) => (
-              <th key={h} className="font-normal text-texto-suave">
+              <th
+                key={h}
+                className={cx(
+                  "font-normal text-texto-suave tabular-nums",
+                  (h - from) % 3 !== 0 && "max-sm:text-transparent",
+                )}
+              >
                 {h}
               </th>
             ))}
@@ -228,27 +256,44 @@ function Heatmap({ grid }: { grid: number[][] }) {
         <tbody>
           {[1, 2, 3, 4, 5, 6, 0].map((d) => (
             <tr key={d}>
-              <th className="pr-1 text-left font-normal text-texto-suave">{DAYS[d]}</th>
+              <th className="text-left font-normal text-texto-suave">{DAYS[d]}</th>
               {hours.map((h) => {
                 const v = grid[d]?.[h] ?? 0;
                 return (
                   <td
                     key={h}
-                    title={formatMoney(v)}
-                    className="size-5 rounded-sm"
+                    onPointerEnter={() => setOn({ d, h })}
+                    onPointerDown={() => setOn({ d, h })}
+                    className={cx(
+                      "h-6 rounded-sm p-0 sm:h-7",
+                      at.d === d && at.h === h && "outline-2 outline-offset-1 outline-marca",
+                    )}
                     style={{
                       background: v
-                        ? `color-mix(in srgb, var(--pui-ink) ${Math.round(15 + (v / max) * 85)}%, transparent)`
+                        ? `color-mix(in srgb, var(--pui-ink) ${Math.round(12 + (v / max) * 88)}%, var(--pui-surface))`
                         : "var(--pui-fog)",
                     }}
-                  />
+                  >
+                    <span className="pui-sr">{formatMoney(v)}</span>
+                  </td>
                 );
               })}
             </tr>
           ))}
         </tbody>
       </table>
-    </section>
+      <div aria-hidden className="flex items-center gap-2 text-xs text-texto-suave">
+        Menos
+        <span
+          className="h-2 w-24 rounded-full"
+          style={{
+            background:
+              "linear-gradient(90deg, color-mix(in srgb, var(--pui-ink) 12%, var(--pui-surface)), var(--pui-ink))",
+          }}
+        />
+        Más
+      </div>
+    </Card>
   );
 }
 
@@ -274,40 +319,53 @@ function FixedExpenses() {
       setAmount("");
       await done();
     },
+    onError: (e) =>
+      toast({ text: e instanceof ApiError ? e.message : "No se pudo agregar.", tone: "error" }),
   });
   const del = useMutation({
     mutationFn: (id: string) => api(`/api/fixed-expenses/${id}`, { method: "DELETE" }),
     onSuccess: done,
     onError: (e) =>
-      toast({ text: e instanceof Error ? e.message : "No se pudo borrar.", tone: "error" }),
+      toast({ text: e instanceof ApiError ? e.message : "No se pudo borrar.", tone: "error" }),
   });
+  const ready = Boolean(name.trim()) && (parseMoney(amount) ?? 0) > 0;
   return (
-    <section
-      aria-label="Gastos fijos"
-      className="rounded-card border border-borde bg-superficie p-4 text-sm"
+    <Card
+      title="Gastos fijos del mes"
+      label="Gastos fijos"
+      detail="Lo que se paga por fuera de la caja: alquiler, servicios, sueldos. Se reparte por día."
     >
-      <div className="mb-1 font-semibold">Gastos fijos del mes</div>
-      <p className="m-0 mb-2 text-xs text-texto-suave">
-        Lo que se paga por fuera de la caja: alquiler, servicios, sueldos. Se reparte por día.
-      </p>
-      {(list.data ?? []).map((f) => (
-        <div key={f.id} className="flex items-center gap-2 border-t border-borde py-1.5">
-          <span className="flex-1">{f.name}</span>
-          <span className="tnum">{formatMoney(f.monthlyCents)} por mes</span>
-          <Button
-            variant="ghost"
-            onClick={() =>
-              window.confirm(
-                `¿Borrar "${f.name}" de los gastos fijos? Deja de restarse en el resultado.`,
-              ) && del.mutate(f.id)
-            }
-            aria-label={`Borrar ${f.name}`}
-          >
-            Borrar
-          </Button>
-        </div>
-      ))}
-      <div className="mt-2 flex flex-wrap items-end gap-2">
+      {Boolean(list.data?.length) && (
+        <ul className="pui-list pui-list--divided" aria-label="Gastos cargados">
+          {(list.data ?? []).map((f) => (
+            <li key={f.id} className="flex min-h-14 items-center gap-3">
+              <span className="min-w-0 flex-1 font-medium">{f.name}</span>
+              <span className="tnum font-semibold">{formatMoney(f.monthlyCents)}</span>
+              <IconButton
+                label={`Borrar ${f.name}`}
+                onClick={async () => {
+                  const ok = await askConfirm({
+                    title: `¿Borrar “${f.name}” de los gastos fijos?`,
+                    body: "Deja de restarse en el resultado del mes.",
+                    confirm: "Borrar",
+                    danger: true,
+                  });
+                  if (ok) del.mutate(f.id);
+                }}
+              >
+                <Trash2 aria-hidden />
+              </IconButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready && !add.isPending) add.mutate();
+        }}
+      >
         <TextField
           label="Concepto"
           value={name}
@@ -320,24 +378,205 @@ function FixedExpenses() {
           inputMode="decimal"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          className="w-32"
+          placeholder="150000"
+          className="w-36"
         />
-        <Button
-          variant="secondary"
-          disabled={!name.trim() || !(parseMoney(amount) ?? 0)}
-          onClick={() => add.mutate()}
-        >
+        <Button variant="secondary" type="submit" size="lg" disabled={!ready} busy={add.isPending}>
           Agregar
         </Button>
-      </div>
-    </section>
+      </form>
+    </Card>
+  );
+}
+
+/** "Costo $ 100", pero "45 %" y "Caja 1" solos: ahí el rótulo repetiría lo mismo. */
+function cellText(c: ReportColumn, v: ReportCell): string {
+  const text = keepMoney(fmt(v, c.kind));
+  return c.label === "%" || text.toLowerCase().startsWith(c.label.toLowerCase())
+    ? text
+    : `${c.label.replace(/ %$/, "")} ${text}`;
+}
+
+const isNumber = (c: ReportColumn) => Boolean(c.kind && c.kind !== "text" && c.kind !== "date");
+const MAX_ROWS = 200;
+
+/** Una tabla del reporte: filas en el celular, tabla en la compu. */
+function ReportTable({
+  t,
+  onDrill,
+}: {
+  t: Report["tables"][number];
+  onDrill: (param: string, value: string) => void;
+}) {
+  const wide = useWide();
+  const rows = t.rows.slice(0, MAX_ROWS).map((row, i) => {
+    const id = t.drill ? (row[t.drill.column] as string | null) : null;
+    const { param } = t.drill ?? { param: "" };
+    return {
+      row,
+      key: `${t.key}:${i}`,
+      go: id && id !== "none" ? () => onDrill(param, id) : undefined,
+      total: row.name === "Resultado",
+    };
+  });
+  const [first, ...rest] = t.columns;
+  if (!first) return null;
+  // En el celular el dato que más importa (el primer monto) va a la derecha; el resto, abajo.
+  const main = rest.find((c) => c.kind === "money") ?? rest[0];
+  return (
+    <Card title={t.title} flush>
+      {!rows.length ? (
+        <p className="px-5 pb-5 text-texto-suave">Nada en este período.</p>
+      ) : wide ? (
+        <div className="overflow-x-auto">
+          <table className="pui-table border-t border-borde [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5">
+            <thead>
+              <tr>
+                {t.columns.map((c, i) => (
+                  <th key={c.key} className={cx(i > 0 && isNumber(c) && "is-num")}>
+                    {c.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ row, key, go, total }) => (
+                <tr
+                  key={key}
+                  onClick={go}
+                  className={cx(go && "cursor-pointer hover:bg-paso", total && "font-semibold")}
+                >
+                  {t.columns.map((c, i) => {
+                    const text = fmt(row[c.key] ?? null, c.kind);
+                    return (
+                      <td
+                        key={c.key}
+                        className={cx(
+                          i === 0 && "font-medium",
+                          i > 0 && isNumber(c) && "is-num",
+                          isLoss(row[c.key], c) && "text-peligro",
+                        )}
+                      >
+                        {i === 0 && go ? (
+                          <button
+                            type="button"
+                            className="pui-link text-left"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              go();
+                            }}
+                          >
+                            {text}
+                          </button>
+                        ) : (
+                          text
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <List divided label={t.title} className="border-t border-borde">
+          {rows.map(({ row, key, go, total }) => (
+            <Row
+              key={key}
+              onClick={go}
+              chevron={Boolean(go)}
+              title={fmt(row[first.key] ?? null, first.kind)}
+              detail={rest
+                .filter((c) => c !== main && row[c.key] != null && row[c.key] !== "")
+                .map((c) => cellText(c, row[c.key] ?? null))
+                .join(" · ")}
+              trailing={
+                main && (
+                  <span
+                    className={cx(
+                      isLoss(row[main.key], main) && "text-peligro",
+                      total && "text-lg font-semibold",
+                    )}
+                  >
+                    {fmt(row[main.key] ?? null, main.kind)}
+                  </span>
+                )
+              }
+              trailingDetail={main && main.kind !== "money" ? main.label.toLowerCase() : undefined}
+            />
+          ))}
+        </List>
+      )}
+      {t.rows.length > MAX_ROWS && (
+        <p className="border-t border-borde px-5 py-3 text-sm text-texto-suave">
+          Se ven las primeras {MAX_ROWS} de {t.rows.length}. En el Excel están todas.
+        </p>
+      )}
+    </Card>
+  );
+}
+
+const isLoss = (v: ReportCell | undefined, c: ReportColumn) =>
+  typeof v === "number" && v < 0 && (c.kind === "money" || c.kind === "percent");
+
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+function ExportButtons({ r, kind, title }: { r: Loaded; kind: Kind; title?: string }) {
+  const name = `${kind}-${r.range.from}.xlsx`;
+  const data = () => writeXlsx(exportRows(r), title) as BlobPart;
+  return (
+    <div className="flex flex-wrap gap-2" data-print-hide>
+      <Button
+        variant="outline"
+        icon={<FileSpreadsheet aria-hidden />}
+        onClick={() => save(data(), XLSX, name)}
+      >
+        Descargar Excel
+      </Button>
+      {/* Compartir solo donde el equipo comparte archivos (el celular); si no, sobra. */}
+      {canShareFiles && (
+        <Button
+          variant="ghost"
+          icon={<Share2 aria-hidden />}
+          onClick={() => {
+            // En el celular, el archivo va directo a WhatsApp o al mail.
+            const file = new File([data()], name, { type: XLSX });
+            const nav = navigator as Navigator & {
+              canShare?: (d: ShareData) => boolean;
+              share?: (d: ShareData) => Promise<void>;
+            };
+            if (nav.share && nav.canShare?.({ files: [file] }))
+              void nav.share({ files: [file], title }).catch(() => {});
+            else toast({ text: "Este equipo no comparte archivos: usá Descargar." });
+          }}
+        >
+          Compartir
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Delta({ h, short }: { h: Report["headline"]; short?: boolean }) {
+  if (h.deltaBp == null) return null;
+  const up = h.deltaBp >= 0;
+  const Arrow = up ? ArrowUpRight : ArrowDownRight;
+  return (
+    <span className={cx("pui-delta", up ? "pui-delta--good" : "pui-delta--bad")}>
+      <Arrow aria-hidden />
+      {fmt(h.deltaBp, "percent")}
+      {!short && (
+        <span className="font-normal text-texto-suave">
+          contra el período anterior ({keepMoney(fmt(h.previous ?? 0, h.kind))})
+        </span>
+      )}
+    </span>
   );
 }
 
 function ReportView({ kind }: { kind: Kind }) {
   const [params, setParams] = useSearchParams();
-  // En el celular, cada fila es una tarjeta (la tabla obligaba a desplazar de costado).
-  const wide = useWide();
   const meta = KINDS.find((k) => k.kind === kind);
   const q = useReport(kind, params);
   const preset = (params.get("preset") as PeriodPreset | null) ?? "month";
@@ -351,139 +590,98 @@ function ReportView({ kind }: { kind: Kind }) {
     });
   const r = q.data;
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div>
-        <h2 className="m-0 text-xl font-semibold">{meta?.title}</h2>
-        <div className="text-sm text-texto-suave">{meta?.question}</div>
-      </div>
+    <div className="flex min-w-0 flex-col gap-5 lg:gap-6">
       {meta?.period && (
-        <fieldset className="m-0 flex flex-wrap items-end gap-2 border-0 p-0" aria-label="Período">
-          {PRESETS.map((p) => (
-            <FilterChip
-              key={p}
-              active={preset === p}
-              onClick={() =>
-                set({
-                  preset: p,
-                  ...(p === "custom"
-                    ? { from: params.get("from") ?? todayAR(), to: params.get("to") ?? todayAR() }
-                    : { from: null, to: null }),
-                })
-              }
-            >
-              {PERIOD_LABEL[p]}
-            </FilterChip>
-          ))}
+        <div className="flex flex-col gap-3">
+          <fieldset
+            className="pui-chips max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none]"
+            aria-label="Período"
+          >
+            {PRESETS.map((p) => (
+              <FilterChip
+                key={p}
+                active={preset === p}
+                onClick={() =>
+                  set({
+                    preset: p,
+                    ...(p === "custom"
+                      ? {
+                          from: params.get("from") ?? todayAR(),
+                          to: params.get("to") ?? todayAR(),
+                        }
+                      : { from: null, to: null }),
+                  })
+                }
+              >
+                {PERIOD_LABEL[p]}
+              </FilterChip>
+            ))}
+          </fieldset>
           {preset === "custom" && (
-            <>
+            <div className="grid grid-cols-2 gap-3 sm:max-w-96">
               <TextField
                 label="Desde"
                 type="date"
                 value={params.get("from") ?? ""}
                 onChange={(e) => set({ from: e.target.value })}
-                className="w-40"
               />
               <TextField
                 label="Hasta"
                 type="date"
                 value={params.get("to") ?? ""}
                 onChange={(e) => set({ to: e.target.value })}
-                className="w-40"
               />
-            </>
+            </div>
           )}
-        </fieldset>
+        </div>
       )}
       {q.isPending ? (
-        <SkeletonList rows={5} />
+        <div role="status" aria-label="Cargando" className="flex flex-col gap-5">
+          <Skeleton className="h-20 w-64" />
+          <Skeleton className="h-24" />
+          <Skeleton className="h-64" />
+        </div>
       ) : q.isError ? (
         <ErrorState message="Los reportes se ven con conexión." onRetry={() => q.refetch()} />
       ) : r ? (
         <>
           <section
             aria-label="Respuesta"
-            className="flex flex-wrap items-end gap-x-8 gap-y-3 rounded-card border border-borde bg-superficie p-5"
+            className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4"
           >
-            <div>
-              <div className="text-sm text-texto-suave">{r.headline.label}</div>
-              <div
+            <div className="flex min-w-0 flex-col gap-1">
+              <span className="text-texto-suave">{r.headline.label}</span>
+              <span
                 className={cx(
-                  "tnum text-[40px] leading-tight font-semibold",
+                  "pui-money pui-money--hero",
                   r.headline.kind === "money" && r.headline.value < 0 && "text-peligro",
                 )}
               >
                 {fmt(r.headline.value, r.headline.kind)}
-              </div>
-              {r.headline.deltaBp != null && (
-                <div
-                  className={cx(
-                    "inline-flex items-center gap-1 text-sm font-semibold",
-                    r.headline.deltaBp >= 0 ? "text-exito" : "text-peligro",
-                  )}
-                >
-                  {r.headline.deltaBp >= 0 ? (
-                    <ArrowUpRight size={16} aria-hidden />
-                  ) : (
-                    <ArrowDownRight size={16} aria-hidden />
-                  )}
-                  {fmt(r.headline.deltaBp, "percent")} contra el período anterior (
-                  {fmt(r.headline.previous ?? 0, r.headline.kind)})
-                </div>
-              )}
-              {r.headline.hint && <div className="text-sm text-texto-suave">{r.headline.hint}</div>}
+              </span>
+              <Delta h={r.headline} />
+              {r.headline.hint && <span className="text-texto-suave">{r.headline.hint}</span>}
             </div>
-            {r.stats?.map((s) => (
-              <div key={s.label}>
-                <div className="text-xs text-texto-suave">{s.label}</div>
-                <div className="tnum text-lg font-semibold">{fmt(s.value, s.kind)}</div>
-              </div>
-            ))}
-            <span className="flex-1" />
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="secondary"
-                icon={<FileSpreadsheet size={18} />}
-                onClick={() =>
-                  save(
-                    writeXlsx(exportRows(r), meta?.title) as BlobPart,
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    `${kind}-${r.range.from}.xlsx`,
-                  )
-                }
-              >
-                Descargar Excel
-              </Button>
-              {/* Compartir solo donde el equipo comparte archivos (el celular); si no, sobra. */}
-              {canShareFiles && (
-                <Button
-                  variant="ghost"
-                  icon={<Share2 size={18} />}
-                  onClick={() => {
-                    // En el celular, el archivo va directo a WhatsApp o al mail.
-                    const file = new File(
-                      [writeXlsx(exportRows(r), meta?.title) as BlobPart],
-                      `${kind}-${r.range.from}.xlsx`,
-                      { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
-                    );
-                    const nav = navigator as Navigator & {
-                      canShare?: (d: ShareData) => boolean;
-                      share?: (d: ShareData) => Promise<void>;
-                    };
-                    if (nav.share && nav.canShare?.({ files: [file] }))
-                      void nav.share({ files: [file], title: meta?.title }).catch(() => {});
-                    else toast({ text: "Este equipo no comparte archivos: usá Descargar." });
-                  }}
-                >
-                  Compartir
-                </Button>
-              )}
-            </div>
+            <ExportButtons r={r} kind={kind} title={meta?.title} />
           </section>
+          {Boolean(r.stats?.length) && (
+            <Stats>
+              {r.stats?.map((s) => (
+                <Stat
+                  key={s.label}
+                  label={s.label}
+                  value={fmt(s.value, s.kind)}
+                  tone={s.kind === "money" && s.value < 0 ? "peligro" : undefined}
+                />
+              ))}
+            </Stats>
+          )}
           {params.get("categoryId") && (
             <Button
               variant="ghost"
-              className="self-start"
-              icon={<ChevronLeft size={18} />}
+              size="sm"
+              className="-ml-3 self-start"
+              icon={<ChevronLeft aria-hidden />}
               onClick={() => set({ categoryId: null })}
             >
               Todas las categorías
@@ -494,137 +692,11 @@ function ReportView({ kind }: { kind: Kind }) {
           {r.chart?.grid?.flat().some(Boolean) && <Heatmap grid={r.chart.grid} />}
           {kind === "result" && <FixedExpenses />}
           {r.tables.map((t) => (
-            <section
+            <ReportTable
               key={t.key}
-              aria-label={t.title}
-              className="overflow-hidden rounded-card border border-borde bg-superficie"
-            >
-              <div className="border-b border-borde px-4 py-2.5 text-sm font-semibold">
-                {t.title}
-              </div>
-              {!t.rows.length ? (
-                <div className="px-4 py-4 text-sm text-texto-suave">Nada en este período.</div>
-              ) : !wide ? (
-                <ul className="m-0 list-none p-0" aria-label={t.title}>
-                  {t.rows
-                    .slice(0, 200)
-                    .map((row, i) => ({ row, rowKey: `${t.key}:${i}` }))
-                    .map(({ row, rowKey }) => {
-                      const [first, ...rest] = t.columns;
-                      const drill = t.drill ? (row[t.drill.column] as string | null) : null;
-                      const go =
-                        drill && drill !== "none" && t.drill
-                          ? () => set({ [t.drill?.param ?? "categoryId"]: drill })
-                          : undefined;
-                      const body = (
-                        <>
-                          <span className="block font-semibold">
-                            {first ? fmt(row[first.key] ?? null, first.kind) : ""}
-                          </span>
-                          <span className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-sm">
-                            {rest.map((c) => (
-                              <span key={c.key} className="contents">
-                                <span className="text-texto-suave">{c.label}</span>
-                                <span className="tnum text-right">
-                                  {fmt(row[c.key] ?? null, c.kind)}
-                                </span>
-                              </span>
-                            ))}
-                          </span>
-                        </>
-                      );
-                      return (
-                        <li key={rowKey} className="border-t border-borde first:border-t-0">
-                          {go ? (
-                            <button
-                              type="button"
-                              onClick={go}
-                              className="w-full px-4 py-3 text-left"
-                            >
-                              {body}
-                            </button>
-                          ) : (
-                            <div className="px-4 py-3">{body}</div>
-                          )}
-                        </li>
-                      );
-                    })}
-                </ul>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-sm">
-                    <thead>
-                      <tr className="text-left text-xs text-texto-suave">
-                        {t.columns.map((c, i) => (
-                          <th
-                            key={c.key}
-                            className={cx(
-                              "px-4 py-2 font-semibold whitespace-nowrap",
-                              i > 0 &&
-                                c.kind &&
-                                c.kind !== "text" &&
-                                c.kind !== "date" &&
-                                "text-right",
-                            )}
-                          >
-                            {c.label}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {t.rows
-                        .slice(0, 200)
-                        .map((row, i) => ({ row, rowKey: `${t.key}:${i}` }))
-                        .map(({ row, rowKey }) => {
-                          const drill = t.drill ? (row[t.drill.column] as string | null) : null;
-                          return (
-                            <tr
-                              key={rowKey}
-                              className={cx(
-                                "border-t border-borde",
-                                drill && drill !== "none" && "cursor-pointer hover:bg-paso",
-                              )}
-                              // Las filas que bajan de nivel también andan con teclado (Enter).
-                              tabIndex={drill && drill !== "none" ? 0 : undefined}
-                              onKeyDown={
-                                drill && drill !== "none" && t.drill
-                                  ? (e) => {
-                                      if (e.key === "Enter")
-                                        set({ [t.drill?.param ?? "categoryId"]: drill });
-                                    }
-                                  : undefined
-                              }
-                              onClick={
-                                drill && drill !== "none" && t.drill
-                                  ? () => set({ [t.drill?.param ?? "categoryId"]: drill })
-                                  : undefined
-                              }
-                            >
-                              {t.columns.map((c, i) => (
-                                <td
-                                  key={c.key}
-                                  className={cx(
-                                    "px-4 py-2",
-                                    i > 0 &&
-                                      c.kind &&
-                                      c.kind !== "text" &&
-                                      c.kind !== "date" &&
-                                      "tnum text-right whitespace-nowrap",
-                                    row.name === "Resultado" && "font-semibold",
-                                  )}
-                                >
-                                  {fmt(row[c.key] ?? null, c.kind)}
-                                </td>
-                              ))}
-                            </tr>
-                          );
-                        })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
+              t={t}
+              onDrill={(param, value) => set({ [param || "categoryId"]: value })}
+            />
           ))}
         </>
       ) : null}
@@ -632,36 +704,33 @@ function ReportView({ kind }: { kind: Kind }) {
   );
 }
 
-function Card({ k }: { k: (typeof KINDS)[number] }) {
-  const navigate = useNavigate();
+/** Un reporte en la lista del celular: la pregunta y ya la respuesta. */
+function ReportRow({ k, to }: { k: (typeof KINDS)[number]; to: string }) {
   const [params] = useSearchParams();
   const q = useReport(k.kind, params);
   return (
-    <button
-      type="button"
-      onClick={() => navigate(`/reportes/${k.kind}`)}
-      className="flex flex-col gap-1 rounded-card border border-borde bg-superficie p-4 text-left"
-    >
-      <span className="text-sm text-texto-suave">{k.question}</span>
-      <span className="font-semibold">{k.title}</span>
-      <span className="tnum text-2xl font-semibold">
-        {q.data
-          ? fmt(q.data.headline.value, q.data.headline.kind)
-          : q.isError
-            ? "No se pudo cargar"
-            : "…"}
-      </span>
-      {q.data?.headline.deltaBp != null && (
-        <span
-          className={cx(
-            "text-xs font-semibold",
-            q.data.headline.deltaBp >= 0 ? "text-exito" : "text-peligro",
-          )}
-        >
-          {fmt(q.data.headline.deltaBp, "percent")} contra el período anterior
-        </span>
-      )}
-    </button>
+    <Row
+      to={to}
+      leading={<IconBubble icon={ICON[k.kind]} />}
+      title={k.title}
+      detail={k.question}
+      trailing={
+        q.data ? (
+          <span
+            className={cx(
+              q.data.headline.kind === "money" && q.data.headline.value < 0 && "text-peligro",
+            )}
+          >
+            {fmt(q.data.headline.value, q.data.headline.kind)}
+          </span>
+        ) : q.isError ? (
+          <span className="font-normal text-texto-suave">—</span>
+        ) : (
+          <Skeleton className="h-4 w-20" />
+        )
+      }
+      trailingDetail={q.data && <Delta h={q.data.headline} short />}
+    />
   );
 }
 
@@ -671,8 +740,8 @@ export function ReportsPage() {
   const grant = useGrant("reports");
   const profit = useGrant("reports_profitability") === "allow";
   const wide = useWide();
-  const navigate = useNavigate();
   const { kind } = useParams();
+  const [params] = useSearchParams();
   if (grant === "deny") return <NoPermissionFor perm="reports" />;
   const list = KINDS.filter((k) => (grant === "own" ? k.kind === "sales" : !k.profit || profit));
   if (!list.length)
@@ -682,52 +751,44 @@ export function ReportsPage() {
         body="Los reportes los ven el dueño y el encargado; el cajero ve solo sus ventas."
       />
     );
-  const current = (list.find((k) => k.kind === kind) ?? (wide ? list[0] : null))?.kind ?? null;
+  const current = list.find((k) => k.kind === kind) ?? (wide ? list[0] : undefined);
+  // El período elegido se mantiene al pasar de un reporte a otro.
+  const keep = new URLSearchParams();
+  for (const p of ["preset", "from", "to"]) {
+    const v = params.get(p);
+    if (v) keep.set(p, v);
+  }
+  const to = (k: string) => `/reportes/${k}${keep.size ? `?${keep}` : ""}`;
   return (
     <Page>
-      <h1 className="pui-title pui-title--screen">Reportes</h1>
-      {me?.member.role === "cashier" && (
-        <span className="rounded-full bg-info-suave px-3 py-1 text-sm font-semibold text-info">
-          Solo tus ventas: lo que cobraste vos
-        </span>
-      )}
-      {wide ? (
-        <div className="grid grid-cols-[220px_minmax(0,1fr)] gap-6">
-          <nav aria-label="Reportes" className="flex flex-col gap-1">
-            {list.map((k) => (
-              <button
-                key={k.kind}
-                type="button"
-                onClick={() => navigate(`/reportes/${k.kind}`)}
-                className={cx(
-                  "rounded-ui px-3 py-2 text-left text-sm",
-                  current === k.kind ? "bg-marca-suave font-semibold text-marca" : "hover:bg-paso",
-                )}
-              >
-                {k.title}
-              </button>
-            ))}
-          </nav>
-          {current && <ReportView key={current} kind={current} />}
-        </div>
-      ) : current ? (
-        <>
-          <Button
-            variant="ghost"
-            className="self-start"
-            icon={<ChevronLeft size={18} />}
-            onClick={() => navigate("/reportes")}
-          >
-            Reportes
-          </Button>
-          <ReportView key={current} kind={current} />
-        </>
+      {!wide && current ? (
+        <PageHeader
+          title={current.title}
+          detail={current.question}
+          back={{ label: "Volver a Reportes", to: "/reportes" }}
+        />
       ) : (
-        <div className="grid grid-cols-1 gap-3">
+        <PageHeader root title="Reportes" detail={wide ? current?.question : undefined} />
+      )}
+      {me?.member.role === "cashier" && <Notice>Solo tus ventas: lo que cobraste vos.</Notice>}
+      {wide && list.length > 1 && (
+        <NavTabs
+          label="Reportes"
+          // Sin reporte en la ruta se abre el primero: su solapa apunta a esta misma pantalla.
+          items={list.map((k, i) => ({
+            to: !kind && i === 0 ? "/reportes" : to(k.kind),
+            label: k.title,
+          }))}
+        />
+      )}
+      {current ? (
+        <ReportView key={current.kind} kind={current.kind} />
+      ) : (
+        <List label="Reportes" divided>
           {list.map((k) => (
-            <Card key={k.kind} k={k} />
+            <ReportRow key={k.kind} k={k} to={to(k.kind)} />
           ))}
-        </div>
+        </List>
       )}
     </Page>
   );

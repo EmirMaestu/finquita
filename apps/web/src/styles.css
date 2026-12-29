@@ -96,3 +96,16 @@
     display: none;
   }
 }
+
+/* La inicial se pierde en una fila elegida: bruma sobre bruma. */
+@layer components {
+  :is([aria-current="true"], [aria-selected="true"], [data-selected="true"])
+    > .pui-row__lead
+    > .pui-avatar {
+    background: var(--pui-surface);
+  }
+  /* En una tarjeta sin relleno, las filas arrancan a la altura del título. */
+  .pui-card--flush .pui-row {
+    padding-inline: 1.25rem;
+  }
+}

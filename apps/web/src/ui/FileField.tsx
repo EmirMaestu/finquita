@@ -26,7 +26,6 @@ export function FileField({
   return (
     <div className="pui-field">
       <span className="pui-field__label">{label}</span>
-      {/* biome-ignore lint/a11y/noLabelWithoutControl: el control es el input de adentro. */}
       <label
         data-over={over || undefined}
         onDragOver={(e) => {
