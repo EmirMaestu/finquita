@@ -15,6 +15,9 @@ x-app-env: &app-env
   VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
   VAPID_SUBJECT: ${VAPID_SUBJECT}
   OFF_USER_AGENT: ${OFF_USER_AGENT}
+  # Entrar con la cuenta Patio (opcional): vacío, queda apagado.
+  PATIO_URL: ${PATIO_URL:-}
+  PATIO_CLIENT_SECRET: ${PATIO_CLIENT_SECRET:-}
   FILES_DIR: /data/files
   LOG_LEVEL: info
   TZ: America/Argentina/Buenos_Aires

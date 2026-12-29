@@ -14,6 +14,8 @@ const ACTION: Record<string, string> = {
   "lot.supplier": "Devolvió un lote al proveedor",
   "lot.waste": "Dio de baja un lote vencido",
   "member.invited": "Invitó a alguien al equipo",
+  "member.patio_linked": "Unió su cuenta Patio",
+  "member.patio_unlinked": "Desunió una cuenta Patio",
   "member.permissions": "Cambió permisos",
   "member.pin_changed": "Cambió un PIN",
   "order.created": "Armó un pedido",

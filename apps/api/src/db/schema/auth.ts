@@ -26,8 +26,13 @@ export const authSession = pgTable(
     userId: text()
       .notNull()
       .references(() => authUser.id, { onDelete: "cascade" }),
+    /** Sesión de la cuenta Patio que la abrió (vacío si no la informó): cerrarla allá la corta acá. */
+    patioSid: text(),
   },
-  (t) => [index("auth_session_user_idx").on(t.userId)],
+  (t) => [
+    index("auth_session_user_idx").on(t.userId),
+    index("auth_session_patio_idx").on(t.patioSid),
+  ],
 );
 
 export const authAccount = pgTable("auth_account", {

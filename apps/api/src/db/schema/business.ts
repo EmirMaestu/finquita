@@ -41,6 +41,8 @@ export const members = pgTable(
     username: text(),
     phone: text(),
     authUserId: text(),
+    /** Identificador de su cuenta Patio, si ya la unió. */
+    patioSub: text(),
     pinHash: text(),
     pinFailedAttempts: integer().notNull().default(0),
     pinLockedUntil: ts("pin_locked_until"),
@@ -52,6 +54,7 @@ export const members = pgTable(
     uniqueIndex("members_email_uq").on(t.email),
     uniqueIndex("members_username_uq").on(t.username),
     uniqueIndex("members_auth_uq").on(t.authUserId),
+    uniqueIndex("members_patio_uq").on(t.patioSub),
   ],
 );
 

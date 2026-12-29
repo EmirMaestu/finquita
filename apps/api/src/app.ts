@@ -4,6 +4,7 @@ import { z } from "zod";
 import { type AdminConfig, adminConfigFromEnv } from "./admin/session";
 import { type Actor, type Device, resolveActor } from "./auth/actor";
 import { type Auth, type AuthConfig, authConfigFromEnv, createAuth } from "./auth/better-auth";
+import { type PatioConfig, patioConfigFromEnv } from "./auth/patio";
 import type { Authorization } from "./auth/permissions";
 import type { Db } from "./db/client";
 import { ApiError, notFound } from "./lib/errors";
@@ -26,6 +27,7 @@ import { importRoutes } from "./routes/import";
 import { labelRoutes } from "./routes/labels";
 import { offRoutes } from "./routes/off";
 import { orderRoutes } from "./routes/orders";
+import { patioRoutes } from "./routes/patio";
 import { payableRoutes } from "./routes/payables";
 import { priceListRoutes } from "./routes/pricelists";
 import { priceRoutes } from "./routes/prices";
@@ -52,6 +54,8 @@ export type AppDeps = {
   off?: Partial<OffConfig>;
   jobs?: JobQueue;
   admin?: Partial<AdminConfig>;
+  /** Ingreso con la cuenta Patio; null lo apaga. */
+  patio?: PatioConfig | null;
 };
 
 export type AppEnv = {
@@ -65,13 +69,16 @@ export type AppEnv = {
     events: EventHub;
     off: OffClient;
     jobs: JobQueue | null;
+    /** Si se puede entrar con la cuenta Patio. */
+    patio: boolean;
   };
 };
 
 export function createApp(deps: AppDeps) {
   const app = new Hono<AppEnv>();
   const authConfig = deps.auth ?? authConfigFromEnv();
-  const auth = createAuth(deps.db, authConfig);
+  const patio = deps.patio === undefined ? patioConfigFromEnv(authConfig.baseURL) : deps.patio;
+  const auth = createAuth(deps.db, authConfig, { patio: patio !== null });
   const admin: AdminConfig = {
     ...adminConfigFromEnv(),
     secret: authConfig.secret,
@@ -89,6 +96,7 @@ export function createApp(deps: AppDeps) {
     c.set("events", events);
     c.set("off", off);
     c.set("jobs", deps.jobs ?? null);
+    c.set("patio", patio !== null);
     const start = performance.now();
     await next();
     c.header("x-request-id", requestId);
@@ -139,6 +147,10 @@ export function createApp(deps: AppDeps) {
 
   app.use("/api/*", resolveActor());
   app.route("/api", authRoutes);
+  app.route(
+    "/api",
+    patioRoutes({ config: patio, secret: authConfig.secret, origin: admin.origin }),
+  );
   app.route("/api", auditRoutes);
   app.route("/api", syncRoutes);
   app.route("/api", catalogRoutes);

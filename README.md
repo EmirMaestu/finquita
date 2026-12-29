@@ -32,6 +32,7 @@ bun run --filter @mostrador/api worker        # opcional: avisos programados y p
 Entrá a http://localhost:5173:
 
 - **Dueño:** "¿Primera vez? Creá la cuenta del dueño" con `carlos@laesquina.example` (el email del escenario) y la contraseña que quieras. Con la base vacía (sin `db:seed`), la primera cuenta es la del dueño y arranca la checklist de primeros pasos.
+- **Cuenta Patio (apagada si `PATIO_URL` y `PATIO_CLIENT_SECRET` están vacías):** aparece "Entrar con Patio". A quien está cargado con ese email confirmado lo reconoce solo; el resto pone una vez su usuario y contraseña y queda unido. Usuario, contraseña y PIN siguen andando. El dueño desune desde Ajustes > Usuarios.
 - **Equipo (PIN apagado, como viene):** todos entran con usuario (o email) y contraseña. Usuarios del escenario: `lucia` / `lucia2026` y `tomas` / `tomas2026` (cajeros), `nico` / `nico2026` (repositor). Julián (encargado) crea su cuenta con `julian@laesquina.example` desde el ingreso. Lo que pedía PIN se hace igual y queda en Actividad con aviso al dueño.
 - **PIN en el mostrador:** se prende en Ajustes > Funciones. Con el PIN prendido, la Mac se habilita en Ajustes > Dispositivos > "Habilitar este dispositivo" y desde ahí se entra con PIN. PIN del escenario: Carlos 1234 (dueño), Julián 2345 (encargado), Lucía 3456 y Tomás 4567 (cajeros), Nico 5678 (repositor).
 

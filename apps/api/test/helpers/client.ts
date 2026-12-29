@@ -38,7 +38,7 @@ export class TestClient {
       data = JSON.parse(text);
     } catch {}
     // biome-ignore lint/suspicious/noExplicitAny: comodidad en los tests
-    return { status: res.status, body: data as any };
+    return { status: res.status, body: data as any, location: res.headers.get("location") };
   }
 
   async form(path: string, fields: Record<string, string>, origin = ORIGIN) {

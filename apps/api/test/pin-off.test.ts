@@ -41,7 +41,7 @@ async function sold(extra: Parameters<typeof saleOf>[2] = {}) {
 describe("PIN apagado (por defecto)", () => {
   it("todos entran con usuario y contraseña; el ingreso con PIN no se ofrece", async () => {
     const anon = new TestClient(app());
-    expect((await anon.get("/api/login/options")).body).toEqual({ pin: false });
+    expect((await anon.get("/api/login/options")).body).toEqual({ pin: false, patio: false });
 
     const wrong = await anon.post("/api/login", { identifier: "tomas", password: "otra-cosa" });
     expect(wrong.status).toBe(401);
@@ -220,7 +220,7 @@ describe("PIN apagado (por defecto)", () => {
     const me = await tomas.get("/api/me");
     expect(me.body.permissions.void_sale).toBe("pin");
     expect(me.body).toMatchObject({ pinEnabled: true, needsPin: false });
-    expect((await carlos.get("/api/login/options")).body).toEqual({ pin: true });
+    expect((await carlos.get("/api/login/options")).body).toEqual({ pin: true, patio: false });
     await ref.t.db
       .update(members)
       .set({ pinHash: null })

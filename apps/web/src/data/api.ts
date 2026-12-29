@@ -105,6 +105,8 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
     Boolean(pinToken || sessionKnown) &&
     !path.startsWith("/api/auth") &&
     !path.startsWith("/api/pin/") &&
+    !path.startsWith("/api/patio/") &&
+    path !== "/api/login" &&
     path !== "/api/me";
   if (expired) {
     // Había sesión y ya no: se avisa en pantalla, sin tirar lo que se estaba cargando.

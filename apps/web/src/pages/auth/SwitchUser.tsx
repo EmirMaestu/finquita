@@ -9,6 +9,7 @@ import { Button } from "../../ui/Button";
 import { PasswordInput } from "../../ui/PasswordInput";
 import { EmptyState, SkeletonList } from "../../ui/States";
 import { AuthError, AuthLayout, PeopleList } from "./AuthLayout";
+import { PatioButton } from "./PatioSignIn";
 
 type Person = { id: string; name: string; role: Role; active?: boolean; hasPassword?: boolean };
 
@@ -18,10 +19,13 @@ type Person = { id: string; name: string; role: Role; active?: boolean; hasPassw
  */
 export function SwitchUser({
   current,
+  patio,
   onDone,
   onCancel,
 }: {
   current?: { id: string; name: string } | null;
+  /** Se puede entrar con la cuenta Patio. */
+  patio?: boolean;
   onDone: () => void;
   /** Sin esto (bloqueo por inactividad) no hay "Volver": hay que entrar. */
   onCancel?: () => void;
@@ -67,8 +71,10 @@ export function SwitchUser({
         title={`Hola, ${who.name}`}
         detail={
           current?.id === who.id
-            ? "La pantalla se bloqueó por inactividad. Poné tu contraseña para seguir donde estabas."
-            : "Poné tu contraseña."
+            ? "La pantalla se bloqueó por inactividad. Entrá de nuevo para seguir donde estabas."
+            : patio
+              ? "Entrá con tu contraseña o con Patio."
+              : "Poné tu contraseña."
         }
         onSubmit={submit}
       >
@@ -85,6 +91,7 @@ export function SwitchUser({
           <Button type="submit" size="lg" busy={busy} busyLabel="Entrando…" disabled={!password}>
             Entrar
           </Button>
+          {patio && <PatioButton variant="outline" other onOffline={setError} />}
           <Button
             variant="ghost"
             onClick={() => {
@@ -112,8 +119,12 @@ export function SwitchUser({
           body="El dueño se la pone a cada uno en Ajustes › Usuarios."
         />
       )}
+      {patio && (
+        <PatioButton label="Entrar con Patio" variant="outline" other onOffline={setError} />
+      )}
+      <AuthError>{error}</AuthError>
       {onCancel && (
-        <Button variant="outline" onClick={onCancel}>
+        <Button variant={patio ? "ghost" : "outline"} onClick={onCancel}>
           Volver
         </Button>
       )}

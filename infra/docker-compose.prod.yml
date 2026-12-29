@@ -19,6 +19,9 @@ x-app-env: &app-env
   # Factura por foto (opcional): sin clave, el botón no aparece.
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   INVOICE_AI_MODEL: ${INVOICE_AI_MODEL:-}
+  # Entrar con la cuenta Patio (opcional): vacío, queda apagado.
+  PATIO_URL: ${PATIO_URL:-}
+  PATIO_CLIENT_SECRET: ${PATIO_CLIENT_SECRET:-}
   FILES_DIR: /data/files
   LOG_LEVEL: info
   TZ: America/Argentina/Buenos_Aires
