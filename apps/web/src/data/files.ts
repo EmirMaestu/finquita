@@ -19,7 +19,7 @@ export async function shrinkPhoto(file: Blob, max = 1024): Promise<Blob> {
   }
 }
 
-async function upload(id: string, blob: Blob, type: string): Promise<boolean> {
+export async function upload(id: string, blob: Blob, type: string): Promise<boolean> {
   const { deviceToken, pinToken } = credentials.get();
   const headers: Record<string, string> = { "content-type": type };
   if (deviceToken) headers["x-device-token"] = deviceToken;

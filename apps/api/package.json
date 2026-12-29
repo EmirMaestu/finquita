@@ -13,6 +13,7 @@
     "db:seed": "bun --env-file=../../.env scripts/seed.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.133.0",
     "@mostrador/shared": "workspace:*",
     "@node-rs/argon2": "^2.2.1",
     "better-auth": "^1.7.7",

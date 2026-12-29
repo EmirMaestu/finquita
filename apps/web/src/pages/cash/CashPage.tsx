@@ -8,7 +8,16 @@ import {
   shiftTooLong,
 } from "@mostrador/shared";
 import { useQuery } from "@tanstack/react-query";
-import { TriangleAlert } from "lucide-react";
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
+  type LucideIcon,
+  ReceiptText,
+  ShoppingCart,
+  Truck,
+  Undo2,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
@@ -19,10 +28,16 @@ import { OtherShiftNotice } from "../../cash/OtherShiftNotice";
 import { useRegister } from "../../cash/useRegister";
 import { syncEngine } from "../../sync";
 import { useSyncStatus } from "../../sync/status";
+import { type BubbleTone, IconBubble } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
-import { Chip, FilterChip } from "../../ui/Chip";
+import { Card } from "../../ui/Card";
+import { FilterChip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
-import { ErrorState, OfflineBanner, Skeleton } from "../../ui/States";
+import { Key } from "../../ui/Key";
+import { Row } from "../../ui/List";
+import { Notice } from "../../ui/Notice";
+import { Page, PageHeader } from "../../ui/Page";
+import { EmptyState, ErrorState, OfflineBanner, Skeleton } from "../../ui/States";
 import { MovementSheet } from "./MovementSheet";
 import { OpenShift } from "./OpenShift";
 
@@ -44,9 +59,7 @@ export function CashPage() {
   const navigate = useNavigate();
   const reg = useRegister();
   const { version } = useSyncStatus();
-  const [sheet, setSheet] = useState<
-    null | "withdrawal" | "expense" | "income" | "supplier_payment"
-  >(null);
+  const [sheet, setSheet] = useState<SheetKind | null>(null);
   const [filter, setFilter] = useState<"all" | "cash" | "manual">("all");
   const shift = reg.shift;
   // Desde Inicio › "Registrar gasto" se llega con la hoja del gasto abierta.
@@ -76,7 +89,7 @@ export function CashPage() {
   }, [shift]);
 
   if (!can) return <NoPermissionFor perm="shift" />;
-  if (!reg.ready) return <Skeleton className="m-6 h-64" />;
+  if (!reg.ready) return <Skeleton className="m-4 h-64 rounded-card lg:m-10" />;
   if (!reg.registerId)
     return (
       <ErrorState
@@ -90,9 +103,9 @@ export function CashPage() {
     );
   if (!shift) {
     return (
-      <div className="p-4 lg:p-6">
+      <Page>
         <OpenShift registerId={reg.registerId} registerName={reg.registerName} />
-      </div>
+      </Page>
     );
   }
 
@@ -112,149 +125,136 @@ export function CashPage() {
   // Los renglones de la cuenta pueden repetir texto (dos gastos iguales).
   const lines = (v?.summary.lines ?? []).map((l, n) => ({ ...l, key: `${n}:${l.label}` }));
   const summary = (
-    <div className="flex flex-col gap-3">
-      <section
-        aria-label="Efectivo esperado"
-        className="rounded-card border border-borde bg-superficie p-5"
-      >
-        <div className="text-[13px] text-texto-suave">Efectivo esperado en el cajón</div>
-        {v ? (
-          <div className="tnum text-[40px] leading-tight font-semibold tracking-[-.02em] lg:text-5xl">
-            {formatMoney(v.summary.expectedCashCents)}
-          </div>
-        ) : (
-          <Skeleton className="my-2 h-12 w-48" />
-        )}
-        <div className="mt-3 flex flex-col text-[15px]">
+    <div className="flex flex-col gap-4">
+      <Card label="Efectivo esperado" tone="dark">
+        <div>
+          <div className="text-texto-medio">Efectivo esperado en el cajón</div>
+          {v ? (
+            <div className="pui-money pui-money--hero mt-1">
+              {formatMoney(v.summary.expectedCashCents)}
+            </div>
+          ) : (
+            <Skeleton className="my-2 h-12 w-48" />
+          )}
+        </div>
+        <dl className="pui-dl">
           {lines.map((l, i) => (
-            <div key={l.key} className="flex justify-between border-t border-borde py-1.5">
-              <span className="text-texto-suave">{l.label}</span>
-              <span className="tnum">{signed(l.amountCents, i === 0)}</span>
+            <div key={l.key}>
+              <dt>{l.label}</dt>
+              <dd className="tnum">{signed(l.amountCents, i === 0)}</dd>
             </div>
           ))}
-        </div>
-      </section>
-      <section
-        aria-label="Por medio de pago"
-        className="rounded-card border border-borde bg-superficie p-5"
-      >
-        <div className="mb-2 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-          Por medio de pago
-        </div>
+        </dl>
+      </Card>
+      <Card title="Por medio de pago" className="gap-2">
         {methods.length === 0 && (
-          <div className="text-sm text-texto-suave">Todavía no hay ventas en este turno.</div>
+          <p className="text-texto-suave">Todavía no hay ventas en este turno.</p>
         )}
-        {methods.map((m) => (
-          <div key={m} className="flex justify-between py-1 text-[15px]">
-            <span>
-              {METHOD_LABEL[m]}{" "}
-              <span className="text-texto-suave">· {v?.summary.byMethod[m].count} op.</span>
-            </span>
-            <span className="tnum font-semibold">
-              {formatMoney(v?.summary.byMethod[m].amountCents ?? 0)}
-            </span>
+        <dl className="pui-dl">
+          {methods.map((m) => (
+            <div key={m}>
+              <dt>
+                <span className="text-texto">{METHOD_LABEL[m]}</span> ·{" "}
+                {v?.summary.byMethod[m].count} op.
+              </dt>
+              <dd className="tnum">{formatMoney(v?.summary.byMethod[m].amountCents ?? 0)}</dd>
+            </div>
+          ))}
+          <div className="pui-dl__total">
+            <dt>Ventas del turno</dt>
+            <dd className="tnum">{formatMoney(v?.summary.salesCents ?? 0)}</dd>
           </div>
-        ))}
-        <div className="mt-2 flex justify-between border-t border-borde pt-2 font-semibold">
-          <span>Ventas del turno</span>
-          <span className="tnum">{formatMoney(v?.summary.salesCents ?? 0)}</span>
-        </div>
-      </section>
+        </dl>
+      </Card>
     </div>
   );
 
   const list = (
-    <section
-      aria-label="Movimientos"
-      className="flex min-h-0 flex-col overflow-hidden rounded-card border border-borde bg-superficie"
+    <Card
+      flush
+      label="Movimientos"
+      className={cx("min-h-0", desktop && "h-full")}
+      title={
+        <span className="flex items-center gap-2">
+          Movimientos
+          <span className="pui-count">{v?.moves.length ?? 0}</span>
+        </span>
+      }
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-borde px-4 py-3">
-        <span className="font-semibold">Movimientos</span>
-        <span className="text-texto-suave">· {v?.moves.length ?? 0}</span>
-        <span className="flex-1" />
-        {/* Los filtros aparecen cuando hay algo que filtrar. */}
-        {(v?.moves.length ?? 0) > 0 && (
-          <>
-            <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>
-              Todos
-            </FilterChip>
-            <FilterChip active={filter === "cash"} onClick={() => setFilter("cash")}>
-              Solo efectivo
-            </FilterChip>
-            <FilterChip active={filter === "manual"} onClick={() => setFilter("manual")}>
-              Manuales
-            </FilterChip>
-          </>
-        )}
-      </div>
-      <ul className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0">
-        {moves.map((m) => (
-          <li
-            key={m.id}
-            className="grid grid-cols-[48px_auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-borde px-4 py-2 text-sm last:border-b-0 lg:grid-cols-[48px_130px_minmax(0,1fr)_90px_100px]"
-          >
-            <span className="tnum text-texto-suave">{formatTime(new Date(m.at))}</span>
-            <Chip>{MOVE_LABEL[m.kind]}</Chip>
-            <span className="truncate">
-              {m.reason ?? ""}
-              {m.authorizedByName ? ` · autorizó ${m.authorizedByName}` : ""}
-              {m.source === "local" ? " · sin sincronizar" : ""}
-            </span>
-            <span className="hidden text-texto-suave lg:inline">{METHOD_LABEL[m.method]}</span>
-            <span
-              className={cx("tnum text-right font-semibold", m.amountCents < 0 && "text-peligro")}
-            >
-              {signed(m.amountCents, false)}
-            </span>
-          </li>
-        ))}
-        {v && moves.length === 0 && (
-          <li className="px-4 py-6 text-center text-sm text-texto-suave">
-            Sin movimientos todavía.
-          </li>
-        )}
-      </ul>
-    </section>
+      {/* Los filtros aparecen cuando hay algo que filtrar. */}
+      {(v?.moves.length ?? 0) > 0 && (
+        <div className="pui-chips pui-chips--scroll shrink-0 px-4 pb-3 sm:px-5">
+          <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>
+            Todos
+          </FilterChip>
+          <FilterChip active={filter === "cash"} onClick={() => setFilter("cash")}>
+            Solo efectivo
+          </FilterChip>
+          <FilterChip active={filter === "manual"} onClick={() => setFilter("manual")}>
+            Manuales
+          </FilterChip>
+        </div>
+      )}
+      {v && moves.length === 0 ? (
+        <EmptyState
+          small
+          icon={<ArrowLeftRight />}
+          title="Sin movimientos todavía"
+          body="Las ventas y lo que entre o salga del cajón aparece acá."
+        />
+      ) : (
+        <ul className="m-0 min-h-0 flex-1 list-none overflow-y-auto border-t border-borde p-2">
+          {moves.map((m) => {
+            const [Icon, tone] = moveIcon(m.kind, m.amountCents);
+            const extra = [
+              m.reason,
+              m.authorizedByName && `autorizó ${m.authorizedByName}`,
+              m.source === "local" && "sin sincronizar",
+            ].filter(Boolean);
+            return (
+              <Row
+                key={m.id}
+                dense
+                leading={<IconBubble icon={Icon} tone={tone} />}
+                title={MOVE_LABEL[m.kind]}
+                detail={[formatTime(new Date(m.at)), METHOD_LABEL[m.method], ...extra].join(" · ")}
+                trailing={
+                  <span className={m.amountCents < 0 ? "text-peligro" : undefined}>
+                    {signed(m.amountCents, false)}
+                  </span>
+                }
+              />
+            );
+          })}
+        </ul>
+      )}
+    </Card>
   );
 
   return (
-    <div className={cx("flex flex-col gap-4 p-4 lg:p-6", desktop && "h-full")}>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 text-[22px] font-semibold">
-          {reg.registerName} · {shiftName(new Date(shift.openedAt))}
-        </h1>
-        <span className="text-texto-suave">
-          {reg.cashierName ? `${reg.cashierName} · ` : ""}Abierto{" "}
-          {formatTime(new Date(shift.openedAt))} · {elapsed(shift.openedAt)}
-        </span>
-        <span className="flex-1" />
-        {/* En el celular: Retiro, Gasto e Ingreso en una fila de tres y el cierre a lo ancho. */}
-        <div className="grid w-full grid-cols-3 gap-2 lg:flex lg:w-auto lg:flex-wrap">
-          <Button variant="secondary" onClick={() => setSheet("withdrawal")}>
-            Retiro{desktop ? " · F9" : ""}
-          </Button>
-          <Button variant="secondary" onClick={() => setSheet("expense")}>
-            Gasto
-          </Button>
-          <Button variant="secondary" onClick={() => setSheet("income")}>
-            Ingreso
-          </Button>
-          {desktop && (
-            <Button variant="ghost" onClick={() => navigate("/caja/historial")}>
-              Cierres
-            </Button>
-          )}
-          {/* En la compu, F8 y Enter llevan del mostrador al cierre (ronda 3). */}
-          <Button
-            size={desktop ? "md" : "xl"}
-            className="col-span-3 lg:col-span-1"
-            autoFocus={desktop}
-            onClick={() => navigate("/caja/cierre")}
-          >
-            Arqueo y cierre{desktop ? " · Enter" : ""}
-          </Button>
-        </div>
-      </div>
+    <Page className={desktop ? "h-full" : undefined}>
+      <PageHeader
+        title={`${reg.registerName} · ${shiftName(new Date(shift.openedAt))}`}
+        detail={
+          <>
+            {reg.cashierName ? `${reg.cashierName} · ` : ""}Abierto{" "}
+            {formatTime(new Date(shift.openedAt))} · {elapsed(shift.openedAt)}
+          </>
+        }
+        actions={
+          desktop && (
+            <>
+              <Button variant="ghost" onClick={() => navigate("/caja/historial")}>
+                Cierres
+              </Button>
+              {/* En la compu, F8 y Enter llevan del mostrador al cierre (ronda 3). */}
+              <Button autoFocus onClick={() => navigate("/caja/cierre")}>
+                Arqueo y cierre <Key>Enter</Key>
+              </Button>
+            </>
+          )
+        }
+      />
       <OtherShiftNotice />
       {v?.offline && (
         <OfflineBanner>
@@ -262,23 +262,26 @@ export function CashPage() {
         </OfflineBanner>
       )}
       {shiftTooLong(new Date(shift.openedAt)) && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 rounded-lg bg-alerta-suave px-3 py-2 text-sm font-semibold text-alerta"
-        >
-          <TriangleAlert size={16} aria-hidden /> Este turno está abierto hace más de 14 horas. ¿Te
-          olvidaste de cerrar?
-        </div>
+        <Notice tone="warn" role="alert">
+          Este turno está abierto hace más de 14 horas. ¿Te olvidaste de cerrar?
+        </Notice>
       )}
       {view.isError && <ErrorState onRetry={() => view.refetch()} />}
       {desktop ? (
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px] gap-4">
-          {list}
-          <div className="min-h-0 overflow-y-auto">{summary}</div>
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] gap-5">
+          <div className="flex min-h-0 flex-col gap-5">
+            <MoveActions onPick={setSheet} />
+            {list}
+          </div>
+          <div className="min-h-0 overflow-y-auto rounded-card">{summary}</div>
         </div>
       ) : (
         <>
+          <MoveActions onPick={setSheet} />
           {summary}
+          <Button size="xl" onClick={() => navigate("/caja/cierre")}>
+            Arqueo y cierre
+          </Button>
           {list}
           {/* En el celular, los cierres anteriores al final: es lo que menos se usa. */}
           <Button variant="ghost" onClick={() => navigate("/caja/historial")}>
@@ -296,6 +299,41 @@ export function CashPage() {
           registerName={reg.registerName}
         />
       )}
+    </Page>
+  );
+}
+
+type SheetKind = "withdrawal" | "expense" | "income" | "supplier_payment";
+
+/** Lo que entra o sale del cajón a mano: un toque y se abre la hoja. */
+function MoveActions({ onPick }: { onPick: (k: SheetKind) => void }) {
+  const items: [SheetKind, string, LucideIcon, string?][] = [
+    ["withdrawal", "Retiro", ArrowUpRight, "F9"],
+    ["expense", "Gasto", ReceiptText],
+    ["income", "Ingreso", ArrowDownLeft],
+    ["supplier_payment", "Pago a proveedor", Truck],
+  ];
+  return (
+    <div className="grid shrink-0 grid-cols-4 gap-2 lg:flex lg:gap-6">
+      {items.map(([kind, label, Icon, key]) => (
+        <button key={kind} type="button" onClick={() => onPick(kind)} className="pui-action">
+          <span className="pui-action__icon">
+            <Icon aria-hidden />
+          </span>
+          <span>
+            {label}
+            {key && <Key className="ml-1.5">{key}</Key>}
+          </span>
+        </button>
+      ))}
     </div>
   );
+}
+
+function moveIcon(kind: keyof typeof MOVE_LABEL, cents: number): [LucideIcon, BubbleTone] {
+  if (kind === "sale") return [ShoppingCart, "marca"];
+  if (kind === "refund" || kind === "void") return [Undo2, "peligro"];
+  if (kind === "expense") return [ReceiptText, "neutro"];
+  if (kind === "supplier_payment") return [Truck, "neutro"];
+  return cents < 0 ? [ArrowUpRight, "neutro"] : [ArrowDownLeft, "ok"];
 }

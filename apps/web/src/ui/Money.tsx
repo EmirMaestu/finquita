@@ -27,9 +27,14 @@ export function Money({
           ? "text-peligro"
           : "";
   return (
-    <span className={cx("tnum", color, className)}>
+    <span className={cx("tnum font-semibold", color, className)}>
       {signed && cents > 0 ? "+" : ""}
       {formatMoney(cents)}
     </span>
   );
+}
+
+/** Un monto dentro de una frase no se parte en dos renglones ("$" solo al final de la línea). */
+export function keepMoney(text: string): string {
+  return text.replace(/\$ (?=\d)/g, "$\u00a0");
 }

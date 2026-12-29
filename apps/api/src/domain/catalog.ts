@@ -5,8 +5,15 @@ import {
   type ProductFields,
   roundQty,
 } from "@mostrador/shared";
-import { eq, inArray } from "drizzle-orm";
-import { barcodes, customers, products, shortages } from "../db/schema/index";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import {
+  barcodes,
+  comboItems,
+  customers,
+  priceLists,
+  products,
+  shortages,
+} from "../db/schema/index";
 import { audit, diff } from "../lib/audit";
 import { raiseAlert } from "./alerts";
 import { applyStock } from "./stock";
@@ -23,6 +30,33 @@ export async function upsertProduct(tx: DbOrTx, ctx: OpContext, p: OpPayload<"pr
   const [current] = await tx.select().from(products).where(eq(products.id, p.id)).for("update");
   let created = false;
   await checkLinks(tx, p.id, { ...current, ...p.changes });
+  // Variantes: el mismo precio y la misma categoría que el producto padre.
+  const variantOf = p.changes.variantOfId ?? current?.variantOfId ?? null;
+  if (variantOf) {
+    const parent = await checkVariant(tx, p.id, variantOf, {
+      ...current,
+      ...p.changes,
+      comboItems: p.comboItems,
+    });
+    if (p.changes.priceCents !== undefined && p.changes.priceCents !== parent.priceCents && current)
+      throw new Rejection("La variante tiene el precio del producto: cambialo en el producto");
+    const variantName = p.changes.variantName ?? current?.variantName ?? "";
+    p = {
+      ...p,
+      changes: {
+        ...p.changes,
+        priceCents: parent.priceCents,
+        categoryId: parent.categoryId,
+        saleUnit: parent.saleUnit,
+        ...(!current && !p.changes.name ? { name: `${parent.name} · ${variantName}` } : {}),
+      },
+    };
+  }
+  const isCombo = (p.changes.kind ?? current?.kind) === "combo";
+  if (p.comboItems !== undefined || (isCombo && !current)) {
+    if (!isCombo) throw new Rejection("Solo un combo lleva componentes");
+    await checkCombo(tx, p.id, p.comboItems ?? []);
+  }
 
   if (!current) {
     // Alta rápida: la puede hacer quien vende; queda para completar si no tiene costo.
@@ -71,6 +105,19 @@ export async function upsertProduct(tx: DbOrTx, ctx: OpContext, p: OpPayload<"pr
     );
     if (Object.keys(apply).length) {
       const priceChanged = PRICE_FIELDS.some((k) => k in apply);
+      // Las variantes siguen el precio del producto padre.
+      if ("priceCents" in apply || "categoryId" in apply) {
+        await tx
+          .update(products)
+          .set({
+            ...("priceCents" in apply
+              ? { priceCents: apply.priceCents as number, priceUpdatedAt: new Date() }
+              : {}),
+            ...("categoryId" in apply ? { categoryId: apply.categoryId as string | null } : {}),
+            updatedAt: new Date(),
+          })
+          .where(eq(products.variantOfId, p.id));
+      }
       await tx
         .update(products)
         .set({
@@ -98,6 +145,14 @@ export async function upsertProduct(tx: DbOrTx, ctx: OpContext, p: OpPayload<"pr
         at: ctx.at,
       });
     }
+  }
+
+  if (p.comboItems !== undefined) {
+    await tx.delete(comboItems).where(eq(comboItems.comboId, p.id));
+    if (p.comboItems.length)
+      await tx
+        .insert(comboItems)
+        .values(p.comboItems.map((i) => ({ comboId: p.id, productId: i.productId, qty: i.qty })));
   }
 
   const duplicates: string[] = [];
@@ -128,6 +183,43 @@ export async function upsertProduct(tx: DbOrTx, ctx: OpContext, p: OpPayload<"pr
     }
   }
   return { productId: p.id, created, duplicateBarcodes: duplicates };
+}
+
+/** Una variante cuelga de un producto común (no de otra variante, ni de un combo). */
+async function checkVariant(
+  tx: DbOrTx,
+  id: string,
+  parentId: string,
+  next: {
+    kind?: string;
+    variantName?: string | null;
+    stockBaseId?: string | null;
+    comboItems?: unknown;
+  },
+) {
+  if (parentId === id) throw new Rejection("Un producto no puede ser variante de sí mismo");
+  const [parent] = await tx.select().from(products).where(eq(products.id, parentId));
+  if (!parent || parent.deletedAt) throw new Rejection("El producto de la variante no existe");
+  if (parent.variantOfId) throw new Rejection("Una variante no puede tener variantes");
+  if (parent.kind !== "product") throw new Rejection("Solo un producto común tiene variantes");
+  if (next.kind && next.kind !== "product")
+    throw new Rejection("Una variante es un producto común");
+  if (next.stockBaseId) throw new Rejection("Una variante tiene su propio stock");
+  if (!next.variantName?.trim())
+    throw new Rejection("Poné el nombre de la variante: sabor, color o talle");
+  return parent;
+}
+
+/** Los componentes de un combo: productos que existen, sin combos adentro. */
+async function checkCombo(tx: DbOrTx, id: string, items: { productId: string; qty: number }[]) {
+  if (!items.length) throw new Rejection("El combo necesita al menos un componente");
+  const ids = items.map((i) => i.productId);
+  if (new Set(ids).size !== ids.length) throw new Rejection("Un componente está repetido");
+  if (ids.includes(id)) throw new Rejection("Un combo no puede incluirse a sí mismo");
+  const rows = await tx.select().from(products).where(inArray(products.id, ids));
+  if (rows.length !== ids.length) throw new Rejection("Un componente del combo no existe");
+  if (rows.some((r) => r.kind === "combo"))
+    throw new Rejection("Un combo no puede tener otro combo adentro");
 }
 
 /** Reglas de presentaciones vinculadas, servicios y envases. */
@@ -179,6 +271,8 @@ export async function adjustStock(tx: DbOrTx, ctx: OpContext, p: OpPayload<"stoc
   const g = need(ctx, "adjust_stock", "Ajustar stock");
   const [prod] = await tx.select().from(products).where(eq(products.id, p.productId));
   if (!prod) throw new Rejection("El producto no existe");
+  if (prod.kind === "combo")
+    throw new Rejection("Un combo no tiene stock propio: ajustá el de sus componentes");
   let qty = p.qty;
   if (p.realQty !== undefined) {
     let current = prod.stockQty;
@@ -224,6 +318,18 @@ export async function upsertCustomer(tx: DbOrTx, ctx: OpContext, p: OpPayload<"c
     if (!(current && current.creditLimitCents === p.changes.creditLimitCents)) {
       throw new Rejection("Cambiar el límite de fiado: lo hace un encargado o el dueño");
     }
+  }
+  // La lista de precios del cliente la asigna quien cambia precios (no el cajero).
+  if (p.changes.priceListId !== undefined && ctx.grant("change_prices") !== "allow") {
+    if ((current?.priceListId ?? null) !== p.changes.priceListId)
+      throw new Rejection("Asignar una lista de precios: lo hace un encargado o el dueño");
+  }
+  if (p.changes.priceListId) {
+    const [list] = await tx
+      .select({ id: priceLists.id })
+      .from(priceLists)
+      .where(and(eq(priceLists.id, p.changes.priceListId), isNull(priceLists.deletedAt)));
+    if (!list) throw new Rejection("La lista de precios no existe");
   }
   const termsDays = p.changes.terms
     ? { weekly: 7, biweekly: 15, "30d": 30, month_end: 30 }[p.changes.terms]

@@ -1,6 +1,5 @@
-import { formatMoney, formatPercent } from "@mostrador/shared";
+import { formatMoney, formatPercent, plural } from "@mostrador/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ChevronLeft, FileSpreadsheet } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
@@ -8,12 +7,16 @@ import { useGrant } from "../../app/session";
 import { ApiError, api } from "../../data/api";
 import { localDb } from "../../data/db";
 import { useLive } from "../../data/live";
-import { Button, IconButton } from "../../ui/Button";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
 import { Chip } from "../../ui/Chip";
 import { SelectField, TextField, Toggle } from "../../ui/Field";
+import { FileField } from "../../ui/FileField";
+import { List, Row as ListRow } from "../../ui/List";
+import { Notice } from "../../ui/Notice";
+import { Page, PageHeader } from "../../ui/Page";
 import { toast } from "../../ui/toast";
 import { readSheetFile } from "../products/ImportPage";
-import { PurchasesTabs } from "./PurchasesTabs";
 import type { Supplier } from "./SuppliersPage";
 
 type Row = { code: string | null; description: string; costCents: number };
@@ -98,6 +101,8 @@ export function PriceListPage() {
       toast({
         text: `Costos guardados: ${r.changed.length} cambiaron y quedan con "Revisar precio"`,
       }),
+    onError: (e) =>
+      toast({ text: e instanceof ApiError ? e.message : "No se pudo guardar.", tone: "error" }),
   });
   const found = useLive(
     async () => {
@@ -121,18 +126,13 @@ export function PriceListPage() {
     ? Math.round(moved.reduce((t, x) => t + (x.changeBp ?? 0), 0) / moved.length)
     : null;
   return (
-    <div className="flex flex-col gap-4 p-4 lg:p-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 hidden text-[22px] font-semibold lg:block">Compras</h1>
-        <PurchasesTabs />
-      </div>
-      <div className="flex items-center gap-1">
-        <IconButton label="Volver a Proveedores" onClick={() => navigate("/compras/proveedores")}>
-          <ChevronLeft size={20} />
-        </IconButton>
-        <h2 className="m-0 text-lg font-semibold">Lista de precios del proveedor</h2>
-      </div>
-      <div className="grid gap-3 rounded-card border border-borde bg-superficie p-4 lg:grid-cols-2">
+    <Page>
+      <PageHeader
+        title="Lista de precios del proveedor"
+        detail="Subí su planilla y mirá qué costos cambian antes de guardar."
+        back={{ label: "Volver a Proveedores", to: "/compras/proveedores" }}
+      />
+      <Card as="div" className="grid gap-5 sm:grid-cols-2">
         <SelectField
           label="Proveedor"
           value={supplierId}
@@ -145,34 +145,26 @@ export function PriceListPage() {
             </option>
           ))}
         </SelectField>
-        <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
-          Archivo (.xlsx o .csv)
-          <span className="flex h-12 items-center gap-2 rounded-lg border border-dashed border-borde-fuerte px-3">
-            <FileSpreadsheet size={18} aria-hidden />
-            <input
-              type="file"
-              accept=".xlsx,.csv,.txt"
-              aria-label="Archivo de la lista"
-              onChange={async (e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                try {
-                  const s = await readSheetFile(f);
-                  const h = s[0] ?? [];
-                  setSheet(s);
-                  setCols({
-                    code: guess(h, /c[oó]d|art|sku|ean/),
-                    description: guess(h, /desc|prod|nombre|art[ií]culo/),
-                    cost: guess(h, /costo|precio|lista|importe/),
-                  });
-                  setError(null);
-                } catch (err) {
-                  setError((err as Error).message);
-                }
-              }}
-            />
-          </span>
-        </label>
+        <FileField
+          label="Archivo (.xlsx o .csv)"
+          inputLabel="Archivo de la lista"
+          accept=".xlsx,.csv,.txt"
+          onFile={async (f) => {
+            try {
+              const s = await readSheetFile(f);
+              const h = s[0] ?? [];
+              setSheet(s);
+              setCols({
+                code: guess(h, /c[oó]d|art|sku|ean/),
+                description: guess(h, /desc|prod|nombre|art[ií]culo/),
+                cost: guess(h, /costo|precio|lista|importe/),
+              });
+              setError(null);
+            } catch (err) {
+              setError((err as Error).message);
+            }
+          }}
+        />
         {sheet && (
           <>
             {(["code", "description", "cost"] as const).map((k) => (
@@ -210,23 +202,27 @@ export function PriceListPage() {
           </>
         )}
         {error && (
-          <div role="alert" className="text-sm font-semibold text-peligro lg:col-span-2">
+          <Notice tone="error" role="alert" className="sm:col-span-2">
             {error}
-          </div>
+          </Notice>
         )}
         <Button
-          className="self-end"
+          className="justify-self-start sm:col-span-2"
           // Con la vista previa a la vista, la primaria pasa a "Guardar costos".
           variant={preview.data ? "secondary" : "primary"}
-          disabled={!supplierId || !rows.length || preview.isPending}
+          disabled={!supplierId || !rows.length}
+          busy={preview.isPending}
+          busyLabel="Comparando…"
           onClick={() => preview.mutate()}
         >
-          Ver qué cambia ({rows.length} filas)
+          {rows.length
+            ? `Ver qué cambia (${plural(rows.length, "fila", "filas")})`
+            : "Ver qué cambia"}
         </Button>
-      </div>
+      </Card>
       {m && (
         <>
-          <div className="flex flex-wrap items-center gap-3 text-sm">
+          <div className="flex flex-wrap items-center gap-3">
             <span>
               <strong>{m.matched.length}</strong> relacionados · <strong>{m.changed}</strong>{" "}
               cambian de costo
@@ -237,7 +233,9 @@ export function PriceListPage() {
             </span>
             <span className="flex-1" />
             <Button
-              disabled={!m.matched.length || apply.isPending || apply.isSuccess}
+              disabled={!m.matched.length || apply.isSuccess}
+              busy={apply.isPending}
+              busyLabel="Guardando…"
               onClick={() => apply.mutate()}
             >
               Guardar costos
@@ -251,29 +249,31 @@ export function PriceListPage() {
               </Button>
             )}
           </div>
-          <div className="overflow-x-auto rounded-card border border-borde bg-superficie">
-            <table className="w-full min-w-[640px] border-collapse text-sm">
+          <div className="pui-table-wrap">
+            <table className="pui-table pui-table--cards md:min-w-[640px]">
               <thead>
-                <tr className="text-left text-xs text-texto-suave">
-                  <th className="px-4 py-2">Producto</th>
-                  <th className="px-2 py-2">Código</th>
-                  <th className="px-2 py-2 text-right">Costo actual</th>
-                  <th className="px-2 py-2 text-right">Costo nuevo</th>
-                  <th className="px-4 py-2 text-right">Cambio</th>
+                <tr>
+                  <th>Producto</th>
+                  <th>Código</th>
+                  <th className="is-num">Costo actual</th>
+                  <th className="is-num">Costo nuevo</th>
+                  <th className="is-num">Cambio</th>
                 </tr>
               </thead>
               <tbody>
                 {m.matched.map((x) => (
-                  <tr key={x.index} className="border-t border-borde">
-                    <td className="px-4 py-2">{x.name}</td>
-                    <td className="px-2 text-texto-suave">{x.code ?? "—"}</td>
-                    <td className="tnum px-2 text-right whitespace-nowrap">
+                  <tr key={x.index}>
+                    <td data-title>{x.name}</td>
+                    <td data-label="Código" className="text-texto-suave">
+                      {x.code ?? "—"}
+                    </td>
+                    <td data-label="Costo actual" className="is-num">
                       {x.oldCostCents != null ? formatMoney(x.oldCostCents) : "—"}
                     </td>
-                    <td className="tnum px-2 text-right font-semibold whitespace-nowrap">
+                    <td data-label="Costo nuevo" className="is-num font-semibold">
                       {formatMoney(x.newCostCents)}
                     </td>
-                    <td className="px-4 text-right">
+                    <td data-label="Cambio" className="is-num">
                       {x.changeBp ? (
                         <Chip tone={x.changeBp > 0 ? "alerta" : "ok"}>
                           {x.changeBp > 0 ? "+" : "−"}
@@ -289,17 +289,11 @@ export function PriceListPage() {
             </table>
           </div>
           {m.unmatched.length > 0 && (
-            <section
-              aria-label="Sin relacionar"
-              className="rounded-card border border-borde bg-superficie"
-            >
-              <div className="border-b border-borde px-4 py-2.5 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-                Sin relacionar
-              </div>
+            <Card flush title="Sin relacionar">
               {m.unmatched.slice(0, 100).map((u) => (
                 <div
                   key={u.index}
-                  className="flex flex-wrap items-center gap-3 border-b border-borde px-4 py-2 text-sm last:border-b-0"
+                  className="flex min-h-16 flex-wrap items-center gap-3 border-t border-borde px-5 py-2.5"
                 >
                   <span className="flex-1">
                     {u.description}{" "}
@@ -313,39 +307,41 @@ export function PriceListPage() {
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                       />
-                      {found.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          className="min-h-12 rounded-md px-2 py-1.5 text-left hover:bg-neutro-suave lg:min-h-10"
-                          onClick={() => {
-                            setLinks((l) => ({ ...l, [String(u.index)]: p.id }));
-                            setLinking(null);
-                            setSearch("");
-                          }}
-                        >
-                          {p.name}
-                        </button>
-                      ))}
+                      {found.length > 0 && (
+                        <List className="-mx-3">
+                          {found.map((p) => (
+                            <ListRow
+                              key={p.id}
+                              dense
+                              title={p.name}
+                              onClick={() => {
+                                setLinks((l) => ({ ...l, [String(u.index)]: p.id }));
+                                setLinking(null);
+                                setSearch("");
+                              }}
+                            />
+                          ))}
+                        </List>
+                      )}
                     </span>
                   ) : (
-                    <Button variant="secondary" onClick={() => setLinking(u.index)}>
+                    <Button variant="secondary" size="sm" onClick={() => setLinking(u.index)}>
                       Relacionar
                     </Button>
                   )}
                 </div>
               ))}
               {Object.keys(links).length > 0 && (
-                <div className="p-3">
+                <div className="border-t border-borde p-5">
                   <Button variant="secondary" onClick={() => preview.mutate()}>
                     Volver a calcular con lo relacionado
                   </Button>
                 </div>
               )}
-            </section>
+            </Card>
           )}
         </>
       )}
-    </div>
+    </Page>
   );
 }

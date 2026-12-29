@@ -1,7 +1,6 @@
 import { effectiveGrant, formatMoney, internalBarcode } from "@mostrador/shared";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { rgb } from "pdf-lib";
 import type { AppEnv } from "../app";
 import { actorOf, requireActor } from "../auth/actor";
 import { loadOverrides } from "../auth/permissions";
@@ -9,7 +8,7 @@ import type { Db } from "../db/client";
 import { barcodes, categories, products } from "../db/schema/index";
 import { audit } from "../lib/audit";
 import { getBusiness } from "../lib/business";
-import { A4, drawEan13, fit, mm, newPdf } from "../lib/pdf";
+import { A4, drawEan13, fit, LINE, mm, newPdf } from "../lib/pdf";
 
 export type CodeSheetItem = {
   id: string;
@@ -116,7 +115,7 @@ export async function codeSheetPdf(
         y: cy + 2,
         width: cellW - 4,
         height: cellH - 4,
-        borderColor: rgb(0.9, 0.88, 0.85),
+        borderColor: LINE,
         borderWidth: 0.5,
       });
       page.drawText(fit(it.name, bold, 9, cellW - 16), {

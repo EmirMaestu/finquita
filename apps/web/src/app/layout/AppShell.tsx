@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { PinAuthorizer } from "../../auth/pinAuth";
 import { GlobalScan } from "../../scan/GlobalScan";
+import { Confirmer } from "../../ui/confirm";
 import { InstallGuide } from "../../ui/InstallGuide";
 import { Toaster } from "../../ui/toast";
 import { GlobalSearch } from "../GlobalSearch";
@@ -24,8 +25,8 @@ function readCollapsed(): boolean {
 }
 
 /**
- * Celular: barra superior y barra inferior. Tablet vertical: riel de íconos.
- * Compu: barra superior con búsqueda y chips, y barra lateral colapsable.
+ * Celular: barra superior y barra inferior. Tablet vertical: barra angosta.
+ * Compu: barra lateral de alto completo (se puede achicar) y arriba la búsqueda, la caja y los avisos.
  */
 export function AppShell() {
   const { layout } = useViewport();
@@ -45,20 +46,28 @@ export function AppShell() {
     for (const m of document.querySelectorAll("main")) m.scrollTo?.(0, 0);
   }, [path]);
 
+  /** Lo que vive por encima de todas las pantallas. */
+  const overlays = (
+    <>
+      <GlobalScan />
+      <GlobalSearch />
+      <Toaster />
+      <PinAuthorizer />
+      <Confirmer />
+    </>
+  );
+
   if (layout === "phone") {
     return (
       <div className="flex min-h-full flex-col bg-fondo" data-layout="phone">
         <MobileTopBar title={title} />
         <SessionExpiredBar />
-        <main className="flex-1 pb-[96px]">
+        <main className="flex-1 pb-[calc(var(--pui-tab-h)+env(safe-area-inset-bottom)+16px)]">
           {location.pathname === "/inicio" && <InstallGuide />}
           <Outlet />
         </main>
         <BottomBar />
-        <GlobalScan />
-        <GlobalSearch />
-        <Toaster />
-        <PinAuthorizer />
+        {overlays}
       </div>
     );
   }
@@ -74,10 +83,7 @@ export function AppShell() {
             <Outlet />
           </main>
         </div>
-        <GlobalScan />
-        <GlobalSearch />
-        <Toaster />
-        <PinAuthorizer />
+        {overlays}
       </div>
     );
   }
@@ -91,10 +97,7 @@ export function AppShell() {
         <main className="min-h-0 flex-1">
           <Outlet />
         </main>
-        <GlobalScan />
-        <GlobalSearch />
-        <Toaster />
-        <PinAuthorizer />
+        {overlays}
       </div>
     );
   }
@@ -109,20 +112,17 @@ export function AppShell() {
   };
 
   return (
-    <div className="flex h-full flex-col bg-fondo" data-layout={layout}>
-      <DesktopTopBar onToggleSidebar={toggle} />
-      {/* En la compu también: es la que pide el PIN cuando la sesión vence (ronda 3). */}
-      <SessionExpiredBar />
-      <div className="flex min-h-0 flex-1">
-        {collapsed ? <Rail /> : <Sidebar />}
-        <main className="min-w-0 flex-1 overflow-y-auto">
+    <div className="pui-app h-full min-h-0 grid-cols-[auto_minmax(0,1fr)]" data-layout={layout}>
+      {collapsed ? <Rail onToggle={toggle} /> : <Sidebar onToggle={toggle} />}
+      <div className="flex h-full min-h-0 min-w-0 flex-col">
+        <DesktopTopBar />
+        {/* En la compu también: es la que pide el PIN cuando la sesión vence (ronda 3). */}
+        <SessionExpiredBar />
+        <main className="min-h-0 flex-1 overflow-y-auto">
           <Outlet />
         </main>
       </div>
-      <GlobalScan />
-      <GlobalSearch />
-      <Toaster />
-      <PinAuthorizer />
+      {overlays}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { Share, SquarePlus, X } from "lucide-react";
 import { useState } from "react";
+import { IconButton } from "./Button";
 import { cx } from "./cx";
 
 type Env = { userAgent: string; standalone: boolean; maxTouchPoints: number };
@@ -43,41 +44,30 @@ export function InstallGuide({ env = currentEnv() }: { env?: Env }) {
   return (
     <section
       aria-label="Instalá Mostrador en tu iPhone"
-      className="mx-4 mt-3 flex flex-col gap-3 rounded-card border border-borde bg-superficie px-4 py-2.5"
+      className="pui-card pui-card--mist mx-4 mt-3 flex flex-col gap-2 py-2 pr-2 pl-4"
     >
       <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
-          className="flex min-h-10 flex-1 items-center gap-2 text-left"
+          className="flex min-h-11 flex-1 items-center justify-between gap-2 border-0 bg-transparent p-0 text-left"
         >
-          <span className="text-[15px] font-semibold">Instalá Mostrador en tu iPhone</span>
-          <span className="text-[13px] font-semibold text-primario">
-            {open ? "Ocultar" : "Ver cómo"}
-          </span>
+          <span className="font-semibold">Instalá Mostrador en tu iPhone</span>
+          <span className="pui-link text-sm text-current">{open ? "Ocultar" : "Ver cómo"}</span>
         </button>
-        <button
-          type="button"
-          aria-label="Cerrar"
-          onClick={close}
-          className="inline-flex size-12 items-center justify-center text-texto-suave"
-        >
-          <X size={20} />
-        </button>
+        <IconButton label="Cerrar" onClick={close}>
+          <X aria-hidden />
+        </IconButton>
       </div>
-      <ol className={cx("m-0 flex list-none flex-col gap-2 p-0 text-[15px]", !open && "hidden")}>
+      <ol className={cx("m-0 flex list-none flex-col gap-3 p-0 pb-3", !open && "hidden")}>
         <li className="flex items-center gap-3">
-          <span className="inline-flex size-8 items-center justify-center rounded-full bg-primario-suave font-semibold text-primario">
-            1
-          </span>
-          Tocá Compartir <Share size={20} aria-label="Compartir" className="text-info" />
+          <span className="pui-avatar pui-avatar--sm bg-marca text-sobre-marca">1</span>
+          Tocá Compartir <Share size={20} aria-label="Compartir" />
         </li>
         <li className="flex items-center gap-3">
-          <span className="inline-flex size-8 items-center justify-center rounded-full bg-primario-suave font-semibold text-primario">
-            2
-          </span>
-          Elegí Agregar a inicio <SquarePlus size={20} aria-hidden className="text-texto-suave" />
+          <span className="pui-avatar pui-avatar--sm bg-marca text-sobre-marca">2</span>
+          Elegí Agregar a inicio <SquarePlus size={20} aria-hidden />
         </li>
       </ol>
     </section>

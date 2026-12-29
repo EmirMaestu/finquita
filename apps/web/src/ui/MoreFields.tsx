@@ -18,11 +18,11 @@ export function MoreFields({
   }, [openProp]);
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="group">
-      <summary className="flex h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-primario lg:h-9 [&::-webkit-details-marker]:hidden">
+      <summary className="pui-link flex h-11 w-fit cursor-pointer list-none items-center gap-1.5 no-underline [&::-webkit-details-marker]:hidden">
         <ChevronDown size={16} aria-hidden className="transition-transform group-open:rotate-180" />
         {label}
       </summary>
-      <div className="flex flex-col gap-3 pt-2">{children}</div>
+      <div className="flex flex-col gap-4 pt-2">{children}</div>
     </details>
   );
 }

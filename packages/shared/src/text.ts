@@ -8,6 +8,8 @@ export const OP_LABEL_ES: Record<OpType, string> = {
   "cash.shift_open": "la apertura de caja",
   "cash.movement": "el movimiento de caja",
   "cash.shift_close": "el cierre de caja",
+  "cash.drawer_open": "la apertura del cajón",
+  "sale.line_removed": "el ítem quitado",
   "stock.adjust": "el ajuste de stock",
   "product.upsert": "el producto",
   "customer.upsert": "el cliente",

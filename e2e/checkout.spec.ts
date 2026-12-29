@@ -1,5 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
-import { apiFromPage, ensureShiftOpen, loginWithPin, scanWithGun } from "./helpers";
+import { apiFromPage, ensureShiftOpen, loginWithPin, scanWithGun, setPin } from "./helpers";
+
+// Este recorrido conserva el PIN prendido (entrada con PIN en la Mac habilitada).
+test.beforeAll(() => setPin(true));
+test.afterAll(() => setPin(false));
 
 async function startSale(page: Page) {
   await loginWithPin(page, "Tomás", "4567");

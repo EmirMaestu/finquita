@@ -7,6 +7,8 @@ import { localDb } from "../../data/db";
 import type { LocalProduct } from "../../data/types";
 import { Button } from "../../ui/Button";
 import { SelectField, TextField } from "../../ui/Field";
+import { Notice } from "../../ui/Notice";
+import { CategoryOptions } from "./CategoryOptions";
 
 const LAST_CATEGORY = "mostrador.lastCategory";
 
@@ -101,9 +103,9 @@ export function QuickCreateForm({
 
   const parents = (cats.data ?? []).filter((c) => !c.parentId);
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3">
+    <form onSubmit={submit} className="flex flex-col gap-4">
       {code && (
-        <div className="flex items-center justify-between rounded-lg bg-fondo px-3 py-2 text-sm">
+        <div className="flex items-center justify-between gap-3 rounded-ui bg-neutro px-4 py-3">
           <span className="text-texto-suave">Código</span>
           <span className="tnum font-semibold">{code}</span>
         </div>
@@ -149,31 +151,28 @@ export function QuickCreateForm({
         onChange={(e) => setCategoryId(e.target.value)}
       >
         <option value="">Sin categoría</option>
-        {parents.flatMap((c) => [
-          <option key={c.id} value={c.id}>
-            {String(c.name)}
-          </option>,
-          ...(cats.data ?? [])
-            .filter((ch) => ch.parentId === c.id)
-            .map((ch) => (
-              <option key={ch.id} value={ch.id}>
-                {String(c.name)} › {String(ch.name)}
-              </option>
-            )),
-        ])}
+        <CategoryOptions
+          categories={parents.map((c) => ({
+            id: c.id,
+            name: String(c.name),
+            children: (cats.data ?? [])
+              .filter((ch) => ch.parentId === c.id)
+              .map((ch) => ({ id: ch.id, name: String(ch.name) })),
+          }))}
+        />
       </SelectField>
       {error && (
-        <div role="alert" className="text-[13px] font-semibold text-peligro">
+        <Notice tone="error" role="alert">
           {error}
-        </div>
+        </Notice>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-col-reverse gap-2 sm:flex-row">
         {onCancel && (
-          <Button variant="secondary" onClick={onCancel} className="flex-1">
+          <Button variant="outline" size="lg" onClick={onCancel} className="sm:flex-1">
             Cancelar
           </Button>
         )}
-        <Button type="submit" disabled={busy} className="flex-1" size="lg">
+        <Button type="submit" busy={busy} busyLabel="Guardando…" className="sm:flex-1" size="lg">
           {submitLabel}
         </Button>
       </div>

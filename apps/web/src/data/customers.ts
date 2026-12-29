@@ -61,6 +61,8 @@ export type CustomerChanges = {
   dni?: string | null;
   creditLimitCents?: number;
   terms?: "weekly" | "biweekly" | "30d" | "month_end";
+  /** Lista de precios de venta (la asigna quien cambia precios). */
+  priceListId?: string | null;
 };
 
 /** Alta o edición de la ficha: viaja por la cola. */

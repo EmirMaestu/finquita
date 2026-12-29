@@ -2,6 +2,7 @@ import {
   assertOp,
   newId,
   type OpPayload,
+  type RemoveReason,
   type ShiftSummary,
   summarizeShift,
 } from "@mostrador/shared";
@@ -134,6 +135,47 @@ export async function addCashMoveLocal(
     payload,
   });
   bumpLocalVersion();
+  void syncEngine().kick();
+}
+
+/** Abrir el cajón sin venta: queda en Actividad (y con el PIN apagado, avisa al dueño). */
+export async function drawerOpenLocal(
+  memberId: string,
+  registerId: string,
+  shiftId: string | null,
+  auth?: { memberId: string; name: string } | null,
+) {
+  await syncClient().enqueue({
+    opId: newId(),
+    type: "cash.drawer_open",
+    memberId,
+    authorizedBy: auth?.memberId ?? null,
+    deviceAt: new Date().toISOString(),
+    payload: { id: newId(), registerId, shiftId },
+  });
+  void syncEngine().kick();
+}
+
+/** Ítem quitado de la venta con su motivo: va a Actividad y al reporte de caja. */
+export async function lineRemovedLocal(
+  memberId: string,
+  registerId: string,
+  shiftId: string | null,
+  l: {
+    productId: string | null;
+    description: string;
+    qty: number;
+    totalCents: number;
+    reason: RemoveReason;
+  },
+) {
+  await syncClient().enqueue({
+    opId: newId(),
+    type: "sale.line_removed",
+    memberId,
+    deviceAt: new Date().toISOString(),
+    payload: { id: newId(), registerId, shiftId, ...l },
+  });
   void syncEngine().kick();
 }
 

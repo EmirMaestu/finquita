@@ -1,7 +1,7 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { newId } from "@mostrador/shared";
+import { addDays, newId, todayAR } from "@mostrador/shared";
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
@@ -23,6 +23,8 @@ const ref = useSeededDb();
 const app = () => createApp({ db: ref.t.db, auth: TEST_AUTH });
 const ORDER_42 = seedId("order:0042");
 const LACTEOS = seedId("supplier:lacteos");
+/** Relativa a hoy: una fecha fija termina vencida y la recepción la rechaza. */
+const VENCE = addDays(todayAR(), 20);
 
 beforeAll(async () => {
   process.env.FILES_DIR = await mkdtemp(join(tmpdir(), "mostrador-files-"));
@@ -80,9 +82,7 @@ describe("recepción del pedido 0042", () => {
         orderLineId: l.orderLineId,
         qty: l.name === "Yogur bebible 1 L" ? 10 : l.ordered,
         damagedQty: l.name === "Ricota 500 g" ? 1 : 0,
-        ...(l.name === "Leche entera 1 L sachet"
-          ? { lotCode: "L-881", expiresOn: "2026-10-20" }
-          : {}),
+        ...(l.name === "Leche entera 1 L sachet" ? { lotCode: "L-881", expiresOn: VENCE } : {}),
         unitCostCents: 999_999, // lo ignora: el repositor no ve costos
       })),
     });
@@ -96,7 +96,7 @@ describe("recepción del pedido 0042", () => {
     expect((await stockOf("ricota"))?.stockQty).toBe(2 + 3);
     expect((await stockOf("yogur"))?.costCents).toBe(210_000);
     const [lot] = await ref.t.db.select().from(lots).where(eq(lots.receiptId, receiptId));
-    expect(lot).toMatchObject({ code: "L-881", expiresOn: "2026-10-20", qtyRemaining: 24 });
+    expect(lot).toMatchObject({ code: "L-881", expiresOn: VENCE, qtyRemaining: 24 });
     const moves = await ref.t.db
       .select()
       .from(stockMovements)

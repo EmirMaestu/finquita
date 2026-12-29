@@ -16,7 +16,16 @@ export const BUSINESS = {
 /** Medios de pago del local: alias y CVU de ejemplo. */
 export const PAYMENTS = { alias: "la.esquina.mp", cvu: "0000003100012345678901" };
 
-export const TEAM: { key: string; name: string; role: Role; email?: string; pin: string }[] = [
+/** Con el PIN apagado (por defecto), Lucía, Tomás y Nico entran con usuario y contraseña. */
+export const TEAM: {
+  key: string;
+  name: string;
+  role: Role;
+  email?: string;
+  pin: string;
+  username?: string;
+  password?: string;
+}[] = [
   {
     key: "carlos",
     name: "Carlos Díaz",
@@ -31,9 +40,30 @@ export const TEAM: { key: string; name: string; role: Role; email?: string; pin:
     email: "julian@laesquina.example",
     pin: "2345",
   },
-  { key: "lucia", name: "Lucía", role: "cashier", pin: "3456" },
-  { key: "tomas", name: "Tomás", role: "cashier", pin: "4567" },
-  { key: "nico", name: "Nico", role: "stocker", pin: "5678" },
+  {
+    key: "lucia",
+    name: "Lucía",
+    role: "cashier",
+    pin: "3456",
+    username: "lucia",
+    password: "lucia2026",
+  },
+  {
+    key: "tomas",
+    name: "Tomás",
+    role: "cashier",
+    pin: "4567",
+    username: "tomas",
+    password: "tomas2026",
+  },
+  {
+    key: "nico",
+    name: "Nico",
+    role: "stocker",
+    pin: "5678",
+    username: "nico",
+    password: "nico2026",
+  },
 ];
 
 /** Categorías en dos niveles: [padre, hijo, ganancia por defecto %, +18] */

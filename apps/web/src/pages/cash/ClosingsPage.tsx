@@ -7,11 +7,10 @@ import {
   type PaymentMethodCode,
   type ShiftSummary,
   shiftName,
-  signedMoney,
   toDateStr,
 } from "@mostrador/shared";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Wallet } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
@@ -19,8 +18,11 @@ import { useCan, useMe } from "../../app/session";
 import { api } from "../../data/api";
 import { useSettings } from "../../data/settings";
 import { Button } from "../../ui/Button";
-import { FilterChip } from "../../ui/Chip";
+import { Chip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
+import { List, Row } from "../../ui/List";
+import { Page, PageHeader } from "../../ui/Page";
+import { Segmented } from "../../ui/Segmented";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 import { useWide } from "../../ui/useMedia";
 import { ClosingReceipt } from "./ClosingReceipt";
@@ -58,7 +60,14 @@ function Receipt({ id }: { id: string }) {
   if (q.isError || !q.data) return <ErrorState onRetry={() => q.refetch()} />;
   const { shift: s, summary } = q.data;
   if (s.status === "open")
-    return <div className="p-4 text-sm text-texto-suave">El turno sigue abierto.</div>;
+    return (
+      <EmptyState
+        small
+        icon={<Wallet />}
+        title="El turno sigue abierto"
+        body="El comprobante aparece al cerrar la caja."
+      />
+    );
   const lines = closingLines(
     {
       business: me?.business ?? { name: "Mostrador" },
@@ -86,6 +95,16 @@ function Receipt({ id }: { id: string }) {
     settings.tickets.width,
   );
   return <ClosingReceipt lines={lines} />;
+}
+
+/** Lo que faltó o sobró al contar, con palabra además del color. */
+function Difference({ cents }: { cents: number }) {
+  if (!cents) return <>Dio justo</>;
+  return (
+    <span className={cx("font-semibold", cents < 0 ? "text-peligro" : "text-exito")}>
+      {cents < 0 ? "Faltan" : "Sobran"} {formatMoney(Math.abs(cents))}
+    </span>
+  );
 }
 
 /** Historial de cierres: por fecha, con turno, cajero, ventas y diferencia en color. */
@@ -116,16 +135,22 @@ export function ClosingsPage() {
     }, {}),
   );
   return (
-    <div className="flex flex-col gap-4 p-4 lg:p-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 flex-1 text-[22px] font-semibold">Historial de cierres</h1>
-        <FilterChip active={!daily} onClick={() => setDaily(false)}>
-          Por turno
-        </FilterChip>
-        <FilterChip active={daily} onClick={() => setDaily(true)}>
-          Día completo
-        </FilterChip>
-      </div>
+    <Page>
+      <PageHeader
+        title="Historial de cierres"
+        back={{ label: "Volver a Caja", to: "/caja" }}
+        actions={
+          <Segmented
+            label="Agrupar"
+            options={[
+              { id: "shift", label: "Por turno" },
+              { id: "day", label: "Día completo" },
+            ]}
+            value={daily ? "day" : "shift"}
+            onChange={(v) => setDaily(v === "day")}
+          />
+        }
+      />
       {q.isPending ? (
         <SkeletonList />
       ) : q.isError ? (
@@ -140,94 +165,55 @@ export function ClosingsPage() {
           action={<Button onClick={() => navigate("/caja")}>Ir a Caja</Button>}
         />
       ) : (
-        <div className={cx("grid gap-4", open ? "lg:grid-cols-[minmax(0,1fr)_420px]" : "")}>
-          <ul
-            className={cx(
-              "m-0 list-none overflow-hidden rounded-card border border-borde bg-superficie p-0",
-              // En el celular, el comprobante va solo, con "volver" (antes quedaba abajo de todo).
-              !wide && open && !daily && "hidden",
-            )}
+        <div
+          className={cx(
+            "grid items-start gap-5",
+            open && !daily && "xl:grid-cols-[minmax(0,1fr)_420px]",
+          )}
+        >
+          <List
+            card
             aria-label="Cierres"
+            // En el celular, el comprobante va solo, con "volver" (antes quedaba abajo de todo).
+            className={cx(!wide && open && !daily && "hidden")}
           >
-            <li
-              aria-hidden
-              className="grid grid-cols-[1fr_auto_auto] gap-4 border-b border-borde bg-fondo px-4 py-2 text-xs font-semibold text-texto-suave"
-            >
-              <span>{daily ? "Día" : "Turno"}</span>
-              <span>Ventas</span>
-              <span className="min-w-20 text-right">Diferencia</span>
-            </li>
             {daily
               ? days.map((d) => (
-                  <li
+                  <Row
                     key={d.date}
-                    className="grid grid-cols-[1fr_auto_auto] items-center gap-4 border-b border-borde px-4 py-3 last:border-b-0"
-                  >
-                    <span>
-                      <span className="font-semibold">{formatDate(d.date)}</span>
-                      <span className="block text-[13px] text-texto-suave">{d.shifts} turnos</span>
-                    </span>
-                    <span className="tnum">{formatMoney(d.salesCents)}</span>
-                    <span
-                      className={cx(
-                        "tnum font-semibold",
-                        d.differenceCents < 0
-                          ? "text-peligro"
-                          : d.differenceCents > 0
-                            ? "text-exito"
-                            : "",
-                      )}
-                    >
-                      {signedMoney(d.differenceCents)}
-                    </span>
-                  </li>
+                    title={formatDate(d.date)}
+                    detail={d.shifts === 1 ? "1 turno" : `${d.shifts} turnos`}
+                    trailing={formatMoney(d.salesCents)}
+                    trailingDetail={<Difference cents={d.differenceCents} />}
+                  />
                 ))
               : rows.map((r) => (
-                  <li key={r.id}>
-                    <button
-                      type="button"
-                      onClick={() => setOpen(r.id)}
-                      className={cx(
-                        "grid w-full grid-cols-[1fr_auto_auto] items-center gap-4 border-b border-borde px-4 py-3 text-left",
-                        open === r.id && "bg-primario-suave/60",
-                      )}
-                    >
-                      <span>
-                        <span className="font-semibold">
-                          {formatDate(new Date(r.openedAt))} · {shiftName(new Date(r.openedAt))}
-                        </span>
-                        <span className="block text-[13px] text-texto-suave">
-                          {r.memberName} · {formatTime(new Date(r.openedAt))}
-                          {r.closedAt ? ` a ${formatTime(new Date(r.closedAt))}` : " · abierto"}
-                        </span>
-                      </span>
-                      <span className="tnum">{formatMoney(r.salesCents)}</span>
-                      <span
-                        className={cx(
-                          "tnum min-w-20 text-right font-semibold",
-                          (r.differenceCents ?? 0) < 0
-                            ? "text-peligro"
-                            : (r.differenceCents ?? 0) > 0
-                              ? "text-exito"
-                              : "",
-                        )}
-                      >
-                        {r.status === "open" ? "—" : signedMoney(r.differenceCents ?? 0)}
-                      </span>
-                    </button>
-                  </li>
+                  <Row
+                    key={r.id}
+                    onClick={() => setOpen(r.id)}
+                    selected={open === r.id}
+                    title={`${formatDate(new Date(r.openedAt))} · ${shiftName(new Date(r.openedAt))}`}
+                    detail={`${r.memberName} · ${formatTime(new Date(r.openedAt))}${
+                      r.closedAt ? ` a ${formatTime(new Date(r.closedAt))}` : ""
+                    }`}
+                    trailing={formatMoney(r.salesCents)}
+                    trailingDetail={
+                      r.status === "open" ? (
+                        <Chip tone="ok">Abierto</Chip>
+                      ) : (
+                        <Difference cents={r.differenceCents ?? 0} />
+                      )
+                    }
+                  />
                 ))}
-          </ul>
+          </List>
           {open && !daily && (
-            <aside
-              aria-label="Comprobante"
-              className="rounded-card border border-borde bg-superficie"
-            >
+            <aside aria-label="Comprobante" className="pui-card pui-card--flush xl:sticky xl:top-6">
               {!wide && (
                 <Button
                   variant="ghost"
                   className="m-2"
-                  icon={<ChevronLeft size={18} />}
+                  icon={<ChevronLeft aria-hidden />}
                   onClick={() => setOpen(null)}
                 >
                   Cierres
@@ -238,6 +224,6 @@ export function ClosingsPage() {
           )}
         </div>
       )}
-    </div>
+    </Page>
   );
 }

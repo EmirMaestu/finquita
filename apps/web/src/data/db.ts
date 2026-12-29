@@ -23,6 +23,7 @@ export class MostradorDB extends Dexie {
   shifts!: Table<LocalShift, string>;
   suppliers!: Table<Row, string>;
   promotions!: Table<Row, string>;
+  price_lists!: Table<Row, string>;
   queue!: Table<QueuedOp, number>;
   rejected!: Table<RejectedOp, string>;
   deltas!: Table<Delta, number>;
@@ -54,6 +55,8 @@ export class MostradorDB extends Dexie {
     this.version(2).stores({ cashMoves: "id, shiftId, opId" });
     // v3: fotos (remitos, comprobantes) que esperan conexión para subirse.
     this.version(3).stores({ files: "id" });
+    // v4: listas de precios de venta (Mayorista, etc.) para vender sin conexión.
+    this.version(4).stores({ price_lists: "id" });
   }
 
   async getMeta<T>(key: string): Promise<T | undefined> {
@@ -77,6 +80,7 @@ export const PULL_TABLES = [
   "shifts",
   "suppliers",
   "promotions",
+  "price_lists",
 ] as const;
 export type PullTable = (typeof PULL_TABLES)[number];
 

@@ -1,26 +1,59 @@
 import { Lock } from "lucide-react";
-import { type ButtonHTMLAttributes, type MouseEvent, type ReactNode, useRef } from "react";
+import {
+  type AnchorHTMLAttributes,
+  type ButtonHTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+  useRef,
+} from "react";
 import { cx } from "./cx";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
-type Size = "md" | "lg" | "xl";
+/**
+ * `primary` hay una sola por pantalla. `outline` la acompaña al lado (Cancelar, Volver);
+ * `secondary` va suelto, en filas y tarjetas; `ghost` es la que menos pesa.
+ */
+export type ButtonVariant =
+  | "primary"
+  | "outline"
+  | "secondary"
+  | "neutral"
+  | "ghost"
+  | "danger"
+  | "danger-soft";
+export type ButtonSize = "sm" | "md" | "lg" | "xl";
 
-const VARIANT: Record<Variant, string> = {
-  primary: "bg-primario text-sobre-primario hover:bg-primario-hover border-0",
-  secondary: "bg-superficie text-texto border border-borde hover:bg-neutro-suave",
-  ghost: "bg-transparent text-primario hover:bg-primario-suave border-0",
-  danger: "bg-peligro text-white hover:bg-peligro-hover border-0",
+const VARIANT: Record<ButtonVariant, string> = {
+  primary: "pui-btn--primary",
+  outline: "pui-btn--outline",
+  secondary: "pui-btn--secondary",
+  neutral: "pui-btn--neutral",
+  ghost: "pui-btn--ghost",
+  danger: "pui-btn--danger",
+  "danger-soft": "pui-btn--danger-soft",
+};
+const SIZE: Record<ButtonSize, string> = {
+  sm: "pui-btn--sm",
+  md: "",
+  lg: "pui-btn--lg",
+  xl: "pui-btn--xl",
 };
 
-const SIZE: Record<Size, string> = {
-  md: "h-12 px-4 text-sm lg:h-10",
-  lg: "h-12 px-5 text-base",
-  xl: "h-14 px-6 text-lg",
-};
+/** Las clases del botón, para lo que es un enlace y se ve como botón. */
+export function buttonClass({
+  variant = "primary",
+  size = "md",
+  className,
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  className?: string;
+} = {}): string {
+  return cx("pui-btn", VARIANT[variant], SIZE[size], className);
+}
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: Variant;
-  size?: Size;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   /** Acción que pide PIN: se muestra con candado, no se esconde. */
   locked?: boolean;
   icon?: ReactNode;
@@ -74,16 +107,11 @@ export function Button({
   return (
     <button
       type={type}
+      data-variant={variant}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       onClick={guarded}
-      className={cx(
-        "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg font-semibold whitespace-nowrap transition-colors duration-150",
-        "disabled:cursor-not-allowed disabled:border-deshabilitado disabled:bg-deshabilitado disabled:text-texto-apagado",
-        VARIANT[variant],
-        SIZE[size],
-        className,
-      )}
+      className={buttonClass({ variant, size, className })}
       {...rest}
     >
       {locked && <Lock size={16} aria-label="Pide PIN" />}
@@ -99,19 +127,53 @@ export function Button({
   );
 }
 
+/** Un enlace hacia afuera (WhatsApp, una planilla) que se ve como botón. */
+export function LinkButton({
+  variant,
+  size,
+  icon,
+  className,
+  children,
+  ...rest
+}: AnchorHTMLAttributes<HTMLAnchorElement> & {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  icon?: ReactNode;
+}) {
+  return (
+    <a className={buttonClass({ variant, size, className })} {...rest}>
+      {icon}
+      {children}
+    </a>
+  );
+}
+
+/** Botón redondo con solo un ícono: el nombre va en `label`. */
 export function IconButton({
   label,
   children,
   className,
+  tone = "plain",
+  size = "md",
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  label: string;
+  /** `soft` lleva fondo (volver, cerrar); `plain`, solo al pasar por arriba. */
+  tone?: "plain" | "soft" | "accent" | "danger";
+  size?: "sm" | "md" | "lg";
+}) {
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
       className={cx(
-        "inline-flex size-12 shrink-0 items-center justify-center rounded-lg text-texto hover:bg-neutro-suave lg:size-10",
+        "pui-iconbtn",
+        size === "sm" && "pui-iconbtn--sm",
+        size === "lg" && "pui-iconbtn--lg",
+        tone === "soft" && "pui-iconbtn--neutral",
+        tone === "accent" && "pui-iconbtn--accent",
+        tone === "danger" && "hover:bg-peligro-suave hover:text-peligro",
         className,
       )}
       {...rest}

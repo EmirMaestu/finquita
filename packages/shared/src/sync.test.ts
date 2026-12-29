@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { addDays, todayAR } from "./dates";
 import { newId } from "./ids";
 import {
   isClockSkewed,
@@ -95,6 +96,17 @@ const VALID: Record<OpType, () => unknown> = {
     reason: "Artículos de limpieza",
     category: "cleaning",
   }),
+  "cash.drawer_open": () => ({ id: id(), registerId: id(), shiftId: null }),
+  "sale.line_removed": () => ({
+    id: id(),
+    registerId: id(),
+    shiftId: id(),
+    productId: id(),
+    description: "Coca-Cola 2,25 L",
+    qty: 1,
+    totalCents: 460000,
+    reason: "no_money",
+  }),
   "cash.shift_close": () => ({
     shiftId: id(),
     countedCashCents: 12070000,
@@ -137,7 +149,8 @@ const VALID: Record<OpType, () => unknown> = {
         damagedQty: 0,
         unitCostCents: 235000,
         lotCode: "1004",
-        expiresOn: "2026-11-07",
+        // Relativa a hoy: una fecha fija termina vencida y la validación la rechaza.
+        expiresOn: addDays(todayAR(), 30),
       },
     ],
   }),
@@ -157,6 +170,11 @@ const INVALID: Record<OpType, [() => unknown, string]> = {
     "reason",
   ],
   "cash.shift_close": [() => ({ shiftId: id(), countedCashCents: 1.5 }), "countedCashCents"],
+  "cash.drawer_open": [() => ({ id: id() }), "registerId"],
+  "sale.line_removed": [
+    () => ({ ...(VALID["sale.line_removed"]() as object), reason: "porque sí" }),
+    "reason",
+  ],
   "stock.adjust": [() => ({ id: id(), productId: id(), reason: "waste" }), "qty"],
   "product.upsert": [() => ({ id: id(), changes: { priceCents: -100 } }), "priceCents"],
   "customer.upsert": [() => ({ id: "no-es-uuid", changes: {} }), "id"],

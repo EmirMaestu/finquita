@@ -13,6 +13,7 @@ import type { AppEnv } from "../app";
 import type { Db } from "../db/client";
 import { memberPermissions, members } from "../db/schema/index";
 import { ApiError, forbidden } from "../lib/errors";
+import { pinEnabled } from "../lib/features";
 import { actorOf } from "./actor";
 import { verifyMemberPin } from "./pin";
 
@@ -35,12 +36,18 @@ export type Authorization = {
 /**
  * Aplica la matriz para el actor del pedido. Si la acción pide PIN, lo busca en la
  * cabecera `x-authorize: <id de quien autoriza>:<PIN>`; si falta, responde `pin_required`
- * para que la app abra el teclado "Autorizá con tu PIN".
+ * para que la app abra el teclado "Autorizá con tu PIN". Con el PIN apagado, lo que pedía
+ * PIN llega como "notice" y el servicio deja el registro y el aviso.
  */
 export async function authorize(c: Context<AppEnv>, perm: Permission): Promise<Authorization> {
   const actor = actorOf(c);
   const db = c.get("db");
-  const grant = effectiveGrant(actor.member.role, perm, await loadOverrides(db, actor.member.id));
+  const grant = effectiveGrant(
+    actor.member.role,
+    perm,
+    await loadOverrides(db, actor.member.id),
+    await pinEnabled(db),
+  );
   if (grant === "deny") {
     throw forbidden(`No tenés permiso para esto. Lo puede hacer: ${whoCan(perm)}.`, {
       permission: perm,

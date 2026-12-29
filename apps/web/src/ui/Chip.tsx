@@ -1,5 +1,6 @@
 import {
   Check,
+  ChevronDown,
   CircleAlert,
   CircleHelp,
   Clock,
@@ -15,16 +16,16 @@ import {
 import type { ReactNode } from "react";
 import { cx } from "./cx";
 
-export type Tone = "ok" | "alerta" | "peligro" | "info" | "neutro" | "acento" | "primario";
+export type Tone = "ok" | "alerta" | "peligro" | "info" | "neutro" | "acento" | "marca";
 
 const TONE: Record<Tone, string> = {
-  ok: "bg-exito-suave text-exito",
-  alerta: "bg-alerta-suave text-alerta",
-  peligro: "bg-peligro-suave text-peligro",
-  info: "bg-info-suave text-info",
-  neutro: "bg-neutro-suave text-texto-suave",
-  acento: "bg-acento-suave text-texto",
-  primario: "bg-primario-suave text-primario",
+  ok: "pui-badge--ok",
+  alerta: "pui-badge--warn",
+  peligro: "pui-badge--danger",
+  info: "pui-badge--info",
+  neutro: "",
+  acento: "pui-badge--accent",
+  marca: "bg-marca-suave text-sobre-marca-suave",
 };
 
 /** Ícono de cada tono cuando el chip no trae uno propio (§ Accesibilidad: ícono y palabra). */
@@ -51,15 +52,8 @@ export function Chip({
 }) {
   const Shown = Icon ?? TONE_ICON[tone];
   return (
-    <span
-      className={cx(
-        "inline-flex w-max max-w-full items-center gap-1.5 rounded-full font-semibold whitespace-nowrap",
-        size === "sm" ? "h-6 pr-2 pl-1.5 text-xs" : "h-8 px-3 text-[13px]",
-        TONE[tone],
-        className,
-      )}
-    >
-      {Shown && <Shown size={size === "sm" ? 12 : 14} aria-hidden className="shrink-0" />}
+    <span className={cx("pui-badge", TONE[tone], size === "md" && "min-h-8 px-3", className)}>
+      {Shown && <Shown aria-hidden />}
       <span className="truncate">{children}</span>
     </span>
   );
@@ -79,7 +73,7 @@ export const CHIP_ICONS = {
   complete: Pencil,
 } satisfies Record<string, LucideIcon>;
 
-/** Chip de filtro (activo en tinta, como en el diseño). */
+/** Chip de filtro: píldora que se prende y se apaga. */
 export function FilterChip({
   active,
   onClick,
@@ -92,19 +86,47 @@ export function FilterChip({
   count?: number;
 }) {
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cx(
-        "inline-flex h-11 lg:h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-[13px] font-semibold",
-        active
-          ? "border-texto bg-texto text-fondo"
-          : "border-borde bg-superficie text-texto hover:bg-neutro-suave",
-      )}
-    >
+    <button type="button" aria-pressed={active} onClick={onClick} className="pui-chip">
       {children}
-      {count !== undefined && <span className={active ? "" : "text-texto-suave"}>· {count}</span>}
+      {count !== undefined && <span className="tabular-nums opacity-75">{count}</span>}
     </button>
+  );
+}
+
+/** Filtro con varias opciones que no entran como chips: se ve como uno y abre la lista del sistema. */
+export function ChipSelect<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  /** Lo que dice cuando no hay ninguna elegida ("Más filtros"). */
+  label: string;
+  value: T | null;
+  options: { id: T; label: string }[];
+  onChange: (id: T | null) => void;
+}) {
+  const on = options.find((o) => o.id === value);
+  return (
+    <span
+      data-state={on ? "on" : undefined}
+      className="pui-chip relative has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-marca"
+    >
+      <span aria-hidden>{on?.label ?? label}</span>
+      <ChevronDown aria-hidden />
+      <select
+        aria-label={label}
+        value={on?.id ?? ""}
+        onChange={(e) => onChange((e.target.value || null) as T | null)}
+        className="absolute inset-0 size-full cursor-pointer text-base opacity-0"
+      >
+        <option value="">{on ? "Quitar este filtro" : "Elegí un filtro"}</option>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </span>
   );
 }

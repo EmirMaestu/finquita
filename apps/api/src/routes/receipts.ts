@@ -8,6 +8,7 @@ import { loadOverrides, requirePermission } from "../auth/permissions";
 import {
   barcodes,
   categories,
+  invoiceScans,
   members,
   products,
   purchaseOrderLines,
@@ -18,10 +19,11 @@ import {
   supplierProducts,
   suppliers,
 } from "../db/schema/index";
+import { invoiceAiEnabled, type ScanResult } from "../domain/invoiceScan";
 import { completeReceiptCosts, confirmReceipt } from "../domain/receipts";
 import { runDomain } from "../domain/request";
 import { auditFrom } from "../lib/audit";
-import { notFound } from "../lib/errors";
+import { ApiError, notFound } from "../lib/errors";
 import { validate } from "../lib/validate";
 
 export const receiptRoutes = new Hono<AppEnv>();
@@ -272,5 +274,65 @@ receiptRoutes.post(
       after: r,
     });
     return c.json(r);
+  },
+);
+
+// ── Factura por foto ──────────────────────────────────────────────────────────
+
+/** Si "Cargar desde foto" está disponible (hay clave del modelo y cola de trabajos). */
+receiptRoutes.get("/receipt-scans/available", requireActor(), async (c) => {
+  return c.json({ available: invoiceAiEnabled() && c.get("jobs") !== null });
+});
+
+/** Se sube la foto (PUT /api/files/:id) y acá se pide leerla: el worker deja la propuesta. */
+receiptRoutes.post(
+  "/receipt-scans",
+  requireActor(),
+  requirePermission("count_receive"),
+  validate("json", z.object({ fileId: z.uuid() })),
+  async (c) => {
+    const jobs = c.get("jobs");
+    if (!invoiceAiEnabled() || !jobs)
+      throw new ApiError(503, "scan_unavailable", "Cargar desde foto no está disponible.");
+    const id = newId();
+    const db = c.get("db");
+    await db.insert(invoiceScans).values({
+      id,
+      fileId: c.req.valid("json").fileId,
+      memberId: actorOf(c).member.id,
+    });
+    await jobs.send("invoice-scan", { scanId: id });
+    return c.json({ id, status: "pending" }, 201);
+  },
+);
+
+receiptRoutes.get(
+  "/receipt-scans/:id",
+  requireActor(),
+  requirePermission("count_receive"),
+  async (c) => {
+    const [scan] = await c
+      .get("db")
+      .select()
+      .from(invoiceScans)
+      .where(eq(invoiceScans.id, c.req.param("id")));
+    if (!scan) throw notFound("No encontramos esa lectura.");
+    const result = scan.result as ScanResult | null;
+    // Quien no ve costos no los recibe.
+    const costs = (await seesCosts(c)) && result;
+    return c.json({
+      id: scan.id,
+      status: scan.status,
+      error: scan.error,
+      result: result
+        ? costs
+          ? result
+          : {
+              ...result,
+              totalCents: null,
+              lines: result.lines.map((l) => ({ ...l, unitCostCents: null })),
+            }
+        : null,
+    });
   },
 );

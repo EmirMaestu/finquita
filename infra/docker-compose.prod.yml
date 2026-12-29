@@ -16,6 +16,9 @@ x-app-env: &app-env
   VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
   VAPID_SUBJECT: ${VAPID_SUBJECT}
   OFF_USER_AGENT: ${OFF_USER_AGENT}
+  # Factura por foto (opcional): sin clave, el botón no aparece.
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  INVOICE_AI_MODEL: ${INVOICE_AI_MODEL:-}
   FILES_DIR: /data/files
   LOG_LEVEL: info
   TZ: America/Argentina/Buenos_Aires

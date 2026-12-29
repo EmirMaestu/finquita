@@ -5,11 +5,16 @@ export type LocalProduct = {
   id: string;
   name: string;
   categoryId: string | null;
-  kind: "product" | "service";
+  kind: "product" | "service" | "combo";
   internalCode: string | null;
   saleUnit: "unit" | "kg" | "100g";
   stockBaseId: string | null;
   stockBaseFactor: number | null;
+  /** Variante (sabor, color, talle) de otro producto. */
+  variantOfId?: string | null;
+  variantName?: string | null;
+  /** Combo: sus componentes. */
+  comboItems?: { productId: string; qty: number }[];
   priceCents: number;
   costCents?: number | null;
   marginBp?: number | null;
@@ -19,6 +24,8 @@ export type LocalProduct = {
   ageRestricted: boolean;
   tracksExpiry: boolean;
   quickButton: boolean;
+  /** Al agregarlo en Vender se tipea el importe. */
+  priceAtCheckout?: boolean;
   needsReview: boolean;
   priceReview: boolean;
   active: boolean;
@@ -37,6 +44,8 @@ export type LocalCustomer = {
   nickname: string | null;
   phone: string | null;
   creditLimitCents: number;
+  /** Lista de precios de venta (null: minorista). */
+  priceListId?: string | null;
   balanceCents: number;
   terms: string;
   termsDays: number;

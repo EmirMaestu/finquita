@@ -1,13 +1,17 @@
 import {
   ALERT_KINDS,
   ALL_PERMISSIONS,
+  BUSINESS_KINDS,
   DEFAULT_SETTINGS,
   effectiveGrant,
   newId,
   PERMISSIONS,
   type Permission,
+  PROVINCES,
+  pinByRole,
   plainText,
   type SettingsMap,
+  validScalePrefix,
   writeCsv,
 } from "@mostrador/shared";
 import { and, asc, eq, isNull, max } from "drizzle-orm";
@@ -15,6 +19,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app";
 import { requireActor } from "../auth/actor";
+import { MIN_PASSWORD, setMemberPassword, USERNAME_RE } from "../auth/password";
 import { requireFull } from "../auth/permissions";
 import { hashPin, pinInUse } from "../auth/pin";
 import {
@@ -31,6 +36,7 @@ import {
 } from "../db/schema/index";
 import { auditFrom, diff } from "../lib/audit";
 import { ApiError, conflict, notFound } from "../lib/errors";
+import { pinEnabled } from "../lib/features";
 import { validate, validationError } from "../lib/validate";
 
 export const settingsRoutes = new Hono<AppEnv>();
@@ -49,6 +55,10 @@ const methodPatch = z
 const SCHEMAS = {
   features: z
     .object({
+      pin: z.boolean(),
+      removeReason: z.boolean(),
+      priceLists: z.boolean(),
+      variants: z.boolean(),
       promotions: z.boolean(),
       lots: z.boolean(),
       counts: z.boolean(),
@@ -62,6 +72,13 @@ const SCHEMAS = {
       minMarginBp: z.number().int().min(0).max(50000),
       discountCapBp: z.number().int().min(0).max(10000),
       sellWithoutStock: z.enum(["warn", "pin"]),
+      recalcOnListChange: z.boolean(),
+      weighedRoundingCents: z.union([
+        z.literal(0),
+        z.literal(1000),
+        z.literal(5000),
+        z.literal(10000),
+      ]),
       reserveDays: z.number().int().min(0).max(30),
     })
     .partial(),
@@ -90,6 +107,56 @@ const SCHEMAS = {
       footer: z.string().max(200),
       autoPrint: z.boolean(),
       copies: z.number().int().min(1).max(3),
+      showCustomerBalance: z.boolean(),
+    })
+    .partial(),
+  catalog: z
+    .object({
+      enabled: z.boolean(),
+      slug: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(
+          /^([a-z0-9][a-z0-9-]{1,58}[a-z0-9])?$/,
+          "La dirección va en minúsculas, con números y guiones",
+        ),
+      categoryIds: z.array(z.uuid()).max(200),
+      whatsapp: z.string().max(30),
+      welcome: z.string().max(300),
+    })
+    .partial(),
+  scale: z
+    .object({
+      serial: z.boolean(),
+      baudRate: z.union([
+        z.literal(1200),
+        z.literal(2400),
+        z.literal(4800),
+        z.literal(9600),
+        z.literal(19200),
+        z.literal(38400),
+      ]),
+      command: z.string().max(10),
+      labels: z
+        .object({
+          enabled: z.boolean(),
+          prefixes: z
+            .array(
+              z
+                .string()
+                .refine(
+                  validScalePrefix,
+                  "Los prefijos van de 21 a 29 (el 20 es de los códigos internos)",
+                ),
+            )
+            .min(1)
+            .max(9),
+          pluDigits: z.union([z.literal(4), z.literal(5), z.literal(6)]),
+          value: z.enum(["weight", "price"]),
+          priceDecimals: z.union([z.literal(0), z.literal(2)]),
+        })
+        .partial(),
     })
     .partial(),
   alerts: z.partialRecord(
@@ -175,6 +242,8 @@ const businessBody = z
     name: z.string().min(1).max(80),
     address: z.string().max(120).nullable(),
     city: z.string().max(80).nullable(),
+    province: z.enum(PROVINCES).nullable(),
+    kind: z.enum(BUSINESS_KINDS.map((k) => k.id) as [string, ...string[]]).nullable(),
     cuit: z
       .string()
       .regex(/^\d{2}-?\d{8}-?\d$/, "El CUIT tiene 11 números: 20-12345678-9")
@@ -227,6 +296,7 @@ settingsRoutes.get("/members", requireActor(), owner, async (c) => {
       nickname: m.nickname,
       role: m.role,
       email: m.email,
+      username: m.username,
       phone: m.phone,
       active: m.active,
       hasPin: !!m.pinHash,
@@ -239,56 +309,113 @@ settingsRoutes.get("/members", requireActor(), owner, async (c) => {
 });
 
 const PIN_RE = /^\d{4,6}$/;
+const username = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(USERNAME_RE, "El usuario va en minúsculas, sin espacios, de 3 a 30 letras o números");
+const password = z
+  .string()
+  .min(MIN_PASSWORD, `La contraseña tiene que tener al menos ${MIN_PASSWORD} caracteres`)
+  .max(200);
 const memberFields = z.object({
   name: plainText(60),
   nickname: plainText(30, 0).nullable().optional(),
   role: roles,
   email: z.email().nullable().optional(),
+  /** Para entrar sin email (cajero y repositor). */
+  username: username.nullable().optional(),
   phone: z.string().max(30).nullable().optional(),
   pin: z.string().regex(PIN_RE, "El PIN tiene que tener de 4 a 6 números").optional(),
+  /** Con el PIN apagado, el dueño le pone la contraseña al cargarla. */
+  password: password.optional(),
 });
-const memberBody = memberFields.refine(
-  (m) => m.role === "owner" || m.role === "manager" || Boolean(m.pin),
-  { path: ["pin"], message: "Cajeros y repositores entran con PIN: poné uno de 4 a 6 números" },
-);
+
+async function usernameTaken(db: AppEnv["Variables"]["db"], name: string, except?: string) {
+  const [dup] = await db.select({ id: members.id }).from(members).where(eq(members.username, name));
+  return !!dup && dup.id !== except;
+}
 
 /** Invitar: el dueño carga a la persona; si es encargado (o dueño) con email, crea su cuenta desde el ingreso. */
-settingsRoutes.post("/members", requireActor(), owner, validate("json", memberBody), async (c) => {
-  const b = c.req.valid("json");
-  const db = c.get("db");
-  if ((b.role === "owner" || b.role === "manager") && !b.email)
-    throw new ApiError(
-      400,
-      "validation",
-      "El encargado entra con su email: cargalo para invitarlo.",
-    );
-  if (b.email) {
-    const [dup] = await db
-      .select({ id: members.id })
-      .from(members)
-      .where(eq(members.email, b.email.toLowerCase()));
-    if (dup) throw conflict("Ya hay alguien con ese email.");
-  }
-  if (b.pin && (await pinInUse(db, b.pin)))
-    throw new ApiError(400, "validation", "Ese PIN no se puede usar: elegí otro.");
-  const id = newId();
-  await db.insert(members).values({
-    id,
-    name: b.name,
-    nickname: b.nickname ?? null,
-    role: b.role,
-    email: b.email?.toLowerCase() ?? null,
-    phone: b.phone ?? null,
-    pinHash: b.pin ? await hashPin(b.pin) : null,
-  });
-  await auditFrom(c, db, {
-    action: "member.invited",
-    entityType: "member",
-    entityId: id,
-    after: { name: b.name, role: b.role, email: b.email ?? null },
-  });
-  return c.json({ id }, 201);
-});
+settingsRoutes.post(
+  "/members",
+  requireActor(),
+  owner,
+  validate("json", memberFields),
+  async (c) => {
+    const b = c.req.valid("json");
+    const db = c.get("db");
+    if ((b.role === "owner" || b.role === "manager") && !b.email)
+      throw new ApiError(
+        400,
+        "validation",
+        "El encargado entra con su email: cargalo para invitarlo.",
+      );
+    if (b.email) {
+      const [dup] = await db
+        .select({ id: members.id })
+        .from(members)
+        .where(eq(members.email, b.email.toLowerCase()));
+      if (dup) throw conflict("Ya hay alguien con ese email.");
+    }
+    if (b.pin && (await pinInUse(db, b.pin)))
+      throw new ApiError(400, "validation", "Ese PIN no se puede usar: elegí otro.");
+    if (b.username && (await usernameTaken(db, b.username)))
+      throw conflict("Ya hay alguien con ese usuario.");
+    // Nadie queda cargado sin forma de entrar: PIN si está prendido; si no, usuario y contraseña.
+    if ((b.role === "cashier" || b.role === "stocker") && !b.pin) {
+      if (await pinEnabled(db))
+        throw new ApiError(
+          400,
+          "validation",
+          "Cajeros y repositores entran con PIN: poné uno de 4 a 6 números.",
+        );
+      if (!b.password)
+        throw new ApiError(400, "validation", "Poné un usuario y una contraseña para que entre.");
+    }
+    if (b.password && !b.email && !b.username)
+      throw new ApiError(400, "validation", "Poné un usuario para que entre con su contraseña.");
+    const id = newId();
+    await db.insert(members).values({
+      id,
+      name: b.name,
+      nickname: b.nickname ?? null,
+      role: b.role,
+      email: b.email?.toLowerCase() ?? null,
+      username: b.username ?? null,
+      phone: b.phone ?? null,
+      pinHash: b.pin ? await hashPin(b.pin) : null,
+    });
+    if (b.password) {
+      const [m] = await db.select().from(members).where(eq(members.id, id));
+      if (m) await setMemberPassword(db, m, b.password);
+    }
+    await auditFrom(c, db, {
+      action: "member.invited",
+      entityType: "member",
+      entityId: id,
+      after: { name: b.name, role: b.role, email: b.email ?? null, username: b.username ?? null },
+    });
+    return c.json({ id }, 201);
+  },
+);
+
+/** El dueño le pone o le cambia la contraseña a una persona (crea su cuenta si no tenía). */
+settingsRoutes.put(
+  "/members/:id/password",
+  requireActor(),
+  owner,
+  validate("json", z.object({ password })),
+  async (c) => {
+    const id = c.req.param("id");
+    const db = c.get("db");
+    const [m] = await db.select().from(members).where(eq(members.id, id));
+    if (!m) throw notFound("No encontramos a esa persona.");
+    await setMemberPassword(db, m, c.req.valid("json").password);
+    await auditFrom(c, db, { action: "member.password_set", entityType: "member", entityId: id });
+    return c.json({ ok: true });
+  },
+);
 
 settingsRoutes.patch(
   "/members/:id",
@@ -296,7 +423,10 @@ settingsRoutes.patch(
   owner,
   validate(
     "json",
-    memberFields.omit({ pin: true }).partial().extend({ active: z.boolean().optional() }),
+    memberFields
+      .omit({ pin: true, password: true })
+      .partial()
+      .extend({ active: z.boolean().optional() }),
   ),
   async (c) => {
     const id = c.req.param("id");
@@ -304,6 +434,16 @@ settingsRoutes.patch(
     const b = c.req.valid("json");
     const [before] = await db.select().from(members).where(eq(members.id, id));
     if (!before) throw notFound("No encontramos a esa persona.");
+    if (b.username && (await usernameTaken(db, b.username, id)))
+      throw conflict("Ya hay alguien con ese usuario.");
+    // El usuario de quien ya tiene cuenta sin email es su forma de entrar: se cambia con ella.
+    if (
+      b.username !== undefined &&
+      before.authUserId &&
+      !before.email &&
+      b.username !== before.username
+    )
+      throw conflict("Para cambiarle el usuario, cargala de nuevo con el usuario nuevo.");
     // Siempre queda un dueño activo.
     if (before.role === "owner" && (b.active === false || (b.role && b.role !== "owner"))) {
       const owners = await db
@@ -326,8 +466,20 @@ settingsRoutes.patch(
       entityType: "member",
       entityId: id,
       ...diff(
-        { name: before.name, role: before.role, active: before.active, email: before.email },
-        { name: after?.name, role: after?.role, active: after?.active, email: after?.email },
+        {
+          name: before.name,
+          role: before.role,
+          active: before.active,
+          email: before.email,
+          username: before.username,
+        },
+        {
+          name: after?.name,
+          role: after?.role,
+          active: after?.active,
+          email: after?.email,
+          username: after?.username,
+        },
       ),
     });
     return c.json({ ok: true });
@@ -360,8 +512,14 @@ settingsRoutes.put(
       Permission,
       "allow" | "deny" | "pin" | null,
     ][]) {
+      // Lo que pide PIN por el rol también se puede quitar a una persona (spec-cambios C1).
       const optional = PERMISSIONS[perm].optional ?? [];
-      if (value && !optional.includes(m.role) && value !== effectiveGrant(m.role, perm, {})) {
+      if (
+        value &&
+        !optional.includes(m.role) &&
+        !pinByRole(m.role, perm) &&
+        value !== effectiveGrant(m.role, perm, {})
+      ) {
         throw new ApiError(
           400,
           "not_optional",

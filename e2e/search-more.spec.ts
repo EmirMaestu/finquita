@@ -1,5 +1,5 @@
 import { devices, expect, test } from "@playwright/test";
-import { ensureShiftOpen, loginOwner, loginWithPin } from "./helpers";
+import { ensureShiftOpen, loginAs, loginOwner } from "./helpers";
 
 test("búsqueda global: Ctrl+K encuentra productos, clientes y acciones", async ({ page }) => {
   await loginOwner(page);
@@ -31,7 +31,7 @@ test.describe("en el iPhone", () => {
   test.use({ ...iphone, viewport: { width: 393, height: 852 } });
 
   test("Vender: 'Más' ofrece cliente, descuento, historial y espera", async ({ page }) => {
-    await loginWithPin(page, "Tomás", "4567");
+    await loginAs(page, "tomas");
     await page.goto("/vender");
     await ensureShiftOpen(page);
     await expect(page.getByRole("button", { name: /Huevos maple/ })).toBeVisible({

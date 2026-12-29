@@ -4,11 +4,13 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app";
 import { actorOf, requireActor } from "../auth/actor";
+import { loginEmailOf } from "../auth/password";
 import { loadOverrides } from "../auth/permissions";
 import { hashPin, PIN_RE, verifyMemberPin } from "../auth/pin";
 import { businesses, devices, members, pinSessions } from "../db/schema/index";
 import { auditFrom } from "../lib/audit";
-import { ApiError, forbidden, notFound } from "../lib/errors";
+import { ApiError, forbidden, notFound, unauthorized } from "../lib/errors";
+import { pinEnabled } from "../lib/features";
 import { hashToken, newToken } from "../lib/tokens";
 import { validate } from "../lib/validate";
 
@@ -16,10 +18,56 @@ const PIN_SESSION_MS = 12 * 60 * 60_000;
 
 export const authRoutes = new Hono<AppEnv>();
 
+/** Cómo se entra en esta instalación (antes de tener sesión). */
+authRoutes.get("/login/options", async (c) => {
+  return c.json({ pin: await pinEnabled(c.get("db")) });
+});
+
+const login = z.object({
+  /** Usuario o email. */
+  identifier: z.string().trim().min(1).max(120).optional(),
+  /** Cambio de usuario en la Mac: se elige la persona. */
+  memberId: z.uuid().optional(),
+  password: z.string().min(1).max(200),
+});
+
+/**
+ * Entrar con usuario (o email) y contraseña: resuelve la cuenta de la persona y abre la
+ * sesión de Better Auth (cookie). Es el ingreso de todos con el PIN apagado.
+ */
+authRoutes.post("/login", validate("json", login), async (c) => {
+  const db = c.get("db");
+  const { identifier, memberId, password } = c.req.valid("json");
+  const id = identifier?.toLowerCase();
+  const [m] = memberId
+    ? await db.select().from(members).where(eq(members.id, memberId))
+    : id
+      ? await db
+          .select()
+          .from(members)
+          .where(id.includes("@") ? eq(members.email, id) : eq(members.username, id))
+      : [];
+  const wrong = () => unauthorized("El usuario o la contraseña no son correctos.");
+  if (m && !m.active) throw forbidden("Esta persona está desactivada. Hablá con el dueño.");
+  const email = m ? await loginEmailOf(db, m) : id?.includes("@") ? id : null;
+  if (!email) {
+    if (m) throw unauthorized("Todavía no tenés contraseña. Pedile al dueño que te la ponga.");
+    throw wrong();
+  }
+  const res = await c.get("auth").api.signInEmail({
+    body: { email, password },
+    headers: c.req.raw.headers,
+    asResponse: true,
+  });
+  if (!res.ok) throw wrong();
+  return res;
+});
+
 /** Quién soy. */
 authRoutes.get("/me", requireActor(), async (c) => {
   const { member, device, via } = actorOf(c);
   const overrides = await loadOverrides(c.get("db"), member.id);
+  const pin = await pinEnabled(c.get("db"));
   const [business] = await c
     .get("db")
     .select({ name: businesses.name, address: businesses.address, city: businesses.city })
@@ -33,15 +81,28 @@ authRoutes.get("/me", requireActor(), async (c) => {
     },
     // Instalación nueva: falta cargar el negocio (primer uso).
     setupNeeded: !business,
-    member: { id: member.id, name: member.name, role: member.role, email: member.email },
-    permissions: effectiveGrants(member.role, overrides),
+    member: {
+      id: member.id,
+      name: member.name,
+      role: member.role,
+      email: member.email,
+      username: member.username,
+    },
+    permissions: effectiveGrants(member.role, overrides, pin),
     device: device ? { id: device.id, name: device.name, registerId: device.registerId } : null,
     via,
+    // "PIN en el mostrador": al prenderlo, a quien no tiene PIN se le pide que lo defina.
+    pinEnabled: pin,
+    needsPin: pin && !member.pinHash,
   });
 });
 
+const pinOff = () =>
+  new ApiError(403, "pin_off", "El PIN está apagado: entrá con tu usuario y contraseña.");
+
 /** Personas que pueden entrar con PIN en este dispositivo (cambio rápido de usuario). */
 authRoutes.get("/pin/members", async (c) => {
+  if (!(await pinEnabled(c.get("db")))) throw pinOff();
   const device = c.get("device");
   if (!device)
     throw forbidden("Este dispositivo no está habilitado. Pedile al dueño que lo habilite.");
@@ -57,6 +118,7 @@ const pinLogin = z.object({ memberId: z.uuid(), pin: z.string() });
 
 /** Entrar con PIN en un dispositivo habilitado. */
 authRoutes.post("/pin/login", validate("json", pinLogin), async (c) => {
+  if (!(await pinEnabled(c.get("db")))) throw pinOff();
   const device = c.get("device");
   if (!device)
     throw forbidden("Este dispositivo no está habilitado. Pedile al dueño que lo habilite.");

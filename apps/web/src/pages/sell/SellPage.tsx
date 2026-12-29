@@ -1,6 +1,7 @@
 import {
   addMisc,
   addProduct,
+  applyPriceList,
   applyPromotions,
   bumpQty,
   type CartLine,
@@ -9,17 +10,31 @@ import {
   discountFor,
   formatMoney,
   formatQty,
+  lineAmount,
+  listPrice,
   METHOD_LABEL,
   moneyInput,
   OpValidationError,
   overDiscountCap,
   parseMoney,
+  parseScaleLabel,
   plural,
+  RETAIL_LIST_NAME,
   removeLine,
+  roundQty,
+  type SalePriceList,
   todayAR,
   updateLine,
 } from "@mostrador/shared";
-import { Pause, ShieldAlert, User } from "lucide-react";
+import {
+  Check,
+  CloudDownload,
+  CloudOff,
+  Pause,
+  ScanBarcode,
+  ShieldAlert,
+  User,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
@@ -27,12 +42,14 @@ import { useLockScreen } from "../../app/lock";
 import { useCan, useGrant, useMe } from "../../app/session";
 import { useViewport } from "../../app/useViewport";
 import { requestPin } from "../../auth/pinAuth";
+import { drawerOpenLocal, lineRemovedLocal } from "../../cash/local";
 import { OtherShiftNotice } from "../../cash/OtherShiftNotice";
 import { useRegister } from "../../cash/useRegister";
 import { localStock } from "../../data/catalog";
 import { localBalance } from "../../data/customers";
 import { localDb } from "../../data/db";
 import { useLive } from "../../data/live";
+import { useLocalPriceLists } from "../../data/priceLists";
 import { useLocalPromotions } from "../../data/promotions";
 import { useSettings } from "../../data/settings";
 import type { LocalProduct } from "../../data/types";
@@ -45,13 +62,18 @@ import { heldSales, sale, useHeldSales, useSale } from "../../sell/store";
 import { printTicket, shareTicket, ticketFromSale } from "../../sell/ticket";
 import { syncEngine } from "../../sync";
 import { useSyncStatus } from "../../sync/status";
+import { Avatar, IconBubble } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
+import { GroupLabel } from "../../ui/Card";
 import { cx } from "../../ui/cx";
 import { TextField } from "../../ui/Field";
 import { Key } from "../../ui/Key";
+import { List, Row } from "../../ui/List";
 import { Menu } from "../../ui/Menu";
+import { Notice, NoticeAction } from "../../ui/Notice";
 import { NumPad } from "../../ui/NumPad";
 import { Sheet } from "../../ui/Sheet";
+import { EmptyState, OfflineBanner, Skeleton } from "../../ui/States";
 import { toast } from "../../ui/toast";
 import { MovementSheet } from "../cash/MovementSheet";
 import { OpenShift } from "../cash/OpenShift";
@@ -61,6 +83,13 @@ import { QuickButtons } from "./QuickButtons";
 import { SaleDone } from "./SaleDone";
 import { type LineWarning, SaleList, SaleTable } from "./SaleLines";
 import { SearchBox } from "./SearchBox";
+import {
+  PriceAtCheckoutDialog,
+  PriceCheckDialog,
+  RemoveReasonDialog,
+  TutorialBanner,
+  VariantPickerDialog,
+} from "./SellExtras";
 import {
   HeldSalesSheet,
   MiscDialog,
@@ -81,6 +110,11 @@ type Dialog =
   | { kind: "qty"; lineId: string }
   | { kind: "cash" }
   | { kind: "customer"; back?: "pay" }
+  | { kind: "price-check" }
+  | { kind: "list" }
+  | { kind: "variant"; product: LocalProduct; variants: { product: LocalProduct; stock: number }[] }
+  | { kind: "remove"; lineId: string }
+  | { kind: "price"; product: LocalProduct; qty?: number }
   | null;
 
 type Done = {
@@ -97,6 +131,9 @@ type Done = {
  * Tocar una línea: cantidad (con el teclado), descuento a ese producto, precio (con permiso) y
  * nota (§ Vender, "Tocar una línea abre cantidad, descuento por ítem, precio y nota").
  */
+/** Dos Enter seguidos cobran; uno solo abre la línea elegida cuando pasa este tiempo. */
+const DOUBLE_ENTER_MS = 450;
+
 /** Hora de la última tecla de un carácter: un Enter pegado a ella es el final de un escaneo. */
 let lastCharAt = 0;
 
@@ -144,20 +181,33 @@ function QtyDialog({
       note: note.trim() || null,
     });
   return (
-    <Sheet open onClose={onClose} title={line.description}>
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-4" data-keypad>
-          <output aria-label="Cantidad" className="tnum text-center text-[40px] font-semibold">
-            {typed || formatQty(line.qty, line.unit)}
-          </output>
-          {line.unit === "unit" && (
+    <Sheet
+      open
+      onClose={onClose}
+      title={line.description}
+      focusBox={line.unit === "unit"}
+      error={error}
+      footer={
+        <Button size="lg" disabled={Boolean(error)} onClick={apply} className="flex-1">
+          {n === 0 ? "Quitar de la venta" : "Listo"}
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-5">
+        {line.unit === "unit" && (
+          <div className="flex flex-col gap-3" data-keypad>
+            <output
+              aria-label="Cantidad"
+              className="tnum text-center text-5xl leading-none font-semibold tracking-tight"
+            >
+              {typed || formatQty(line.qty, line.unit)}
+            </output>
             <NumPad
-              big
               onKey={(k) => setTyped((t) => (k === "back" ? t.slice(0, -1) : (t + k).slice(0, 3)))}
             />
-          )}
-        </div>
-        <div className="grid grid-cols-2 gap-3">
+          </div>
+        )}
+        <div className="grid grid-cols-2 items-end gap-4">
           <TextField
             label="Descuento a este producto ($)"
             inputMode="decimal"
@@ -180,14 +230,6 @@ function QtyDialog({
           onChange={(e) => setNote(e.target.value)}
           placeholder="Ej.: sin cortar"
         />
-        {error && (
-          <div role="alert" className="text-[13px] font-semibold text-peligro">
-            {error}
-          </div>
-        )}
-        <Button size="xl" disabled={Boolean(error)} onClick={apply}>
-          {n === 0 ? "Quitar de la venta" : "Listo"}
-        </Button>
       </div>
     </Sheet>
   );
@@ -226,7 +268,7 @@ function DiscountDialog({
   return (
     <Sheet open onClose={onClose} title="Descuento">
       <form
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-5"
         onSubmit={(e) => {
           e.preventDefault();
           if (valid) onApply(cents);
@@ -237,7 +279,7 @@ function DiscountDialog({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="10% o 500"
-          hint={`${formatMoney(Math.max(0, cents))} · tope sin PIN ${capBp / 100} %`}
+          hint={`${formatMoney(Math.max(0, cents))} · tope ${capBp / 100} %`}
           error={error}
         />
         <Button type="submit" size="lg" disabled={!valid}>
@@ -272,11 +314,20 @@ export function SellPage() {
   const [adultNotice, setAdultNotice] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState(false);
+  const [priceCode, setPriceCode] = useState<{ value: string; at: number } | null>(null);
+  const lastEmptyEnter = useRef(0);
+  const openLine = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(openLine.current), []);
   const search = useRef<HTMLInputElement>(null);
   const totals = cartTotals(cart);
   const creditGrant = useGrant("credit_over_limit");
   // Promociones (si están prendidas): se aplican solas y se ven como línea propia.
   const promos = useLocalPromotions(settings.features.promotions);
+  // Listas de precios de venta (si están prendidas): la venta toma la del cliente.
+  const lists = useLocalPriceLists(settings.features.priceLists);
+  const listsRef = useRef<SalePriceList[]>([]);
+  listsRef.current = lists;
+  const currentList = lists.find((l) => l.id === cart.priceListId) ?? null;
   const lineKey = cart.lines
     .filter((l) => l.kind !== "promo")
     .map((l) => `${l.id}:${l.qty}:${l.unitPriceCents}`)
@@ -321,17 +372,50 @@ export function SellPage() {
 
   const focusSearch = useCallback(() => search.current?.focus(), []);
 
+  // En la Mac, el buscador arranca con el foco (en el iPhone abriría el teclado).
+  const shiftOpen = Boolean(reg.shift);
+  useEffect(() => {
+    if (desktop && shiftOpen) search.current?.focus();
+  }, [desktop, shiftOpen]);
+
   /** Suma un producto a la venta (con el multiplicador "3 *" si lo hay). */
   const addToSale = useCallback(
-    async (p: LocalProduct, qty?: number) => {
+    async (p: LocalProduct, qty?: number, priceCents?: number) => {
+      // Producto con variantes: primero se elige cuál (cada una tiene su stock).
+      if (settings.features.variants && !p.variantOfId) {
+        const vs = await localDb()
+          .products.filter((x) => x.variantOfId === p.id && x.active !== false)
+          .toArray();
+        if (vs.length) {
+          const variants = await Promise.all(
+            vs
+              .sort((a, b) => (a.variantName ?? "").localeCompare(b.variantName ?? ""))
+              .map(async (v) => ({ product: v, stock: await localStock(v) })),
+          );
+          setDialog({ kind: "variant", product: p, variants });
+          return;
+        }
+      }
       if (p.saleUnit !== "unit" && qty === undefined) {
         // El teclado de peso se abre con la cámara cerrada: si no, queda tapado por el visor.
         scanRouter.closeCamera();
         setDialog({ kind: "weight", product: p });
         return;
       }
+      // "Precio al cobrar": primero se tipea el importe.
+      if (p.priceAtCheckout && p.saleUnit === "unit" && priceCents === undefined) {
+        setDialog({ kind: "price", product: p, qty });
+        return;
+      }
       const q = qty ?? sale.get().multiplier ?? 1;
-      const r = addProduct(sale.get().cart, p, q);
+      const list = listsRef.current.find((l) => l.id === sale.get().cart.priceListId);
+      const r = addProduct(sale.get().cart, p, q, {
+        weighedRoundingCents: settings.pricing.weighedRoundingCents,
+        priceCents,
+        list: list
+          ? { name: list.name, priceCents: listPrice(p, list, settings.pricing.roundingCents) }
+          : null,
+      });
       sale.setCart(r.cart, r.lineId);
       sale.set({ multiplier: null });
       setQuery("");
@@ -354,11 +438,14 @@ export function SellPage() {
               tone: "error",
               ms: 3000,
             });
+          // El signo menos de verdad, como en el resto de la app.
+          const qty = (n: number) =>
+            formatQty(n, p.saleUnit === "unit" ? "unit" : "kg").replace("-", "−");
           setWarnings((w) => [
             ...w.filter((x) => x.lineId !== r.lineId),
             {
               lineId: r.lineId,
-              text: `Sin stock suficiente según el sistema: hay ${formatQty(stock, p.saleUnit === "unit" ? "unit" : "kg")} y llevás ${formatQty(q, p.saleUnit === "unit" ? "unit" : "kg")}. ¿Vender igual? Queda en ${formatQty(Math.round((stock - q) * 1000) / 1000, p.saleUnit === "unit" ? "unit" : "kg")} y se avisa.`,
+              text: `Sin stock suficiente según el sistema: hay ${qty(stock)} y llevás ${qty(q)}. ¿Vender igual? Queda en ${qty(Math.round((stock - q) * 1000) / 1000)} y se avisa.`,
             },
           ]);
         }
@@ -375,7 +462,51 @@ export function SellPage() {
       // Con la cámara abierta el buscador queda tapado: enfocarlo solo desplaza la página.
       if (!scanRouter.isCameraOpen()) focusSearch();
     },
-    [focusSearch],
+    [
+      focusSearch,
+      settings.pricing.weighedRoundingCents,
+      settings.pricing.roundingCents,
+      settings.features.variants,
+    ],
+  );
+
+  /** La venta pasa a otra lista: con el ajuste prendido, las líneas cargadas se recalculan. */
+  const switchList = useCallback(
+    async (listId: string | null) => {
+      const current = sale.get().cart;
+      if ((current.priceListId ?? null) === listId) return;
+      const list = listsRef.current.find((l) => l.id === listId) ?? null;
+      const ids = current.lines.map((l) => l.productId).filter((x): x is string => !!x);
+      const prods = new Map(
+        (await localDb().products.bulkGet(ids))
+          .filter((x): x is LocalProduct => !!x)
+          .map((x) => [x.id, x]),
+      );
+      sale.setCart(
+        applyPriceList(
+          sale.get().cart,
+          list,
+          (id) => prods.get(id),
+          settings.pricing.roundingCents,
+          settings.pricing.recalcOnListChange,
+        ),
+        sale.get().selected,
+      );
+    },
+    [settings.pricing.roundingCents, settings.pricing.recalcOnListChange],
+  );
+
+  /** Quitar un ítem: con el interruptor prendido, se elige el motivo. */
+  const removeItem = useCallback(
+    (lineId: string) => {
+      if (settings.features.removeReason) {
+        setDialog({ kind: "remove", lineId });
+        return;
+      }
+      sale.setCart(removeLine(sale.get().cart, lineId), null);
+      setWarnings((w) => w.filter((x) => x.lineId !== lineId));
+    },
+    [settings.features.removeReason],
   );
   // Dentro del visor se ve lo que va: "3 ítems · $ 18.550".
   useEffect(() => {
@@ -391,6 +522,12 @@ export function SellPage() {
   dialogRef.current = dialog;
   const onCode = useCallback(
     async (code: string, from?: ScanSource) => {
+      // Consultar precio toma el escaneo sin tocar la venta.
+      if (dialogRef.current?.kind === "price-check") {
+        beep("ok");
+        setPriceCode({ value: code, at: Date.now() });
+        return;
+      }
       // Con el cobro u otra ventana abierta, un escaneo no hace nada.
       if (dialogRef.current) {
         beep("error");
@@ -410,6 +547,22 @@ export function SellPage() {
         beep("ok");
         await addToSale(p);
         return;
+      }
+      // Etiqueta de balanza con peso o importe (prefijo configurado, 21 a 29).
+      const labels = settings.scale?.labels;
+      const label = labels?.enabled ? parseScaleLabel(code, labels) : null;
+      if (label) {
+        const byPlu = await localDb().products.where("internalCode").equals(label.plu).first();
+        if (byPlu && byPlu.active !== false) {
+          beep("ok");
+          if (label.kind === "weight") await addToSale(byPlu, label.kg);
+          else {
+            // Por importe: el peso sale del precio por kilo y se cobra lo que dice la etiqueta.
+            const kg = roundQty(label.priceCents / (byPlu.priceCents || 1));
+            await addToSale(byPlu, kg, kg > 0 ? Math.round(label.priceCents / kg) : undefined);
+          }
+          return;
+        }
       }
       const { findByCode } = await import("../../data/catalog");
       const found = await findByCode(code);
@@ -433,7 +586,7 @@ export function SellPage() {
       scanRouter.closeCamera();
       setDialog({ kind: "unknown", code });
     },
-    [addToSale, version],
+    [addToSale, version, settings.scale],
   );
 
   // La venta toma los escaneos (pistola y cámara).
@@ -511,6 +664,12 @@ export function SellPage() {
         });
         if (output !== "none") {
           const t = ticketFromSale(s, me.business, settings.tickets.footer, customer?.name);
+          // "Deuda en el ticket": el saldo total del cliente después de la compra fiada.
+          const fiadoNow = payments
+            .filter((p) => p.method === "account")
+            .reduce((a, p) => a + p.amountCents, 0);
+          if (settings.tickets.showCustomerBalance && fiadoNow && customer)
+            t.customerBalanceCents = customer.balance + fiadoNow;
           if (output === "print")
             void printTicket(t, settings.tickets.width, settings.tickets.copies);
           else void shareTicket(t, settings.tickets.width);
@@ -535,7 +694,12 @@ export function SellPage() {
   const applyDiscount = useCallback(
     async (cents: number) => {
       const sub = cartTotals(sale.get().cart).subtotalCents;
-      if (overDiscountCap(sub, cents, settings.pricing.discountCapBp) && discountGrant === "pin") {
+      const over = overDiscountCap(sub, cents, settings.pricing.discountCapBp);
+      if (over && discountGrant === "deny") {
+        toast({ text: "Ese descuento pasa el tope: pedile a un encargado", tone: "error" });
+        return;
+      }
+      if (over && discountGrant === "pin") {
         const a = await requestPin(
           "discount_over_cap",
           `Descuento de ${formatMoney(cents)}, sobre el tope del ${settings.pricing.discountCapBp / 100} %. Pedido por ${me?.member.name}.`,
@@ -549,15 +713,22 @@ export function SellPage() {
   );
 
   const openDrawer = useCallback(async () => {
+    if (!me || !reg.registerId) return;
+    if (drawerGrant === "deny") {
+      toast({ text: "Pedile a un encargado que abra el cajón", tone: "error" });
+      return;
+    }
+    let a: Awaited<ReturnType<typeof requestPin>> = null;
     if (drawerGrant === "pin") {
-      const a = await requestPin(
+      a = await requestPin(
         "open_drawer",
-        `Abrir el cajón sin venta · pedido por ${me?.member.name}.`,
+        `Abrir el cajón sin venta · pedido por ${me.member.name}.`,
       );
       if (!a) return;
     }
+    await drawerOpenLocal(me.member.id, reg.registerId, reg.shift?.id ?? null, a);
     toast({ text: "Sin impresora conectada: abrí el cajón a mano.", tone: "info" });
-  }, [drawerGrant, me]);
+  }, [drawerGrant, me, reg.registerId, reg.shift]);
 
   // Atajos del mostrador. La app captura las teclas F aunque el navegador tenga las suyas.
   const locked = useLockScreen();
@@ -574,12 +745,28 @@ export function SellPage() {
         e.stopPropagation();
       };
       if (/^F\d{1,2}$/.test(k)) stop();
+      // Doble Enter con el buscador vacío cobra (como F12). El Enter con que termina un
+      // escaneo no cuenta: la pistola ya lo tomó (defaultPrevented).
+      if (k === "Enter" && !searching && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+        const now = Date.now();
+        if (e.defaultPrevented) lastEmptyEnter.current = 0;
+        else if (now - lastEmptyEnter.current < DOUBLE_ENTER_MS) {
+          lastEmptyEnter.current = 0;
+          clearTimeout(openLine.current);
+          stop();
+          return openPay();
+        } else lastEmptyEnter.current = now;
+      } else if (k !== "Enter") {
+        lastEmptyEnter.current = 0;
+        clearTimeout(openLine.current);
+      }
       if (k === "F1") return setDialog({ kind: "help" });
       if (k === "F2") return focusSearch();
       if (k === "F3") return setDialog({ kind: "misc" });
       if (k === "F4") return s.cart.lines.length && setDialog({ kind: "discount" });
       if (k === "F5") return setDialog({ kind: "customer" });
       if (k === "F6") return setDialog({ kind: "held" });
+      if (k === "F7") return setDialog({ kind: "price-check" });
       if (k === "F9") return reg.shift && setDialog({ kind: "cash" });
       if (k === "F10") return void openDrawer();
       if (k === "F8") return navigate("/caja");
@@ -660,7 +847,13 @@ export function SellPage() {
       if (k === "Enter" && s.selected && !query.trim() && e.timeStamp - lastCharAt > 150) {
         stop();
         const sel = s.selected;
-        return setDialog({ kind: "qty", lineId: sel });
+        // Se espera un instante: el segundo Enter seguido no abre la línea, cobra.
+        clearTimeout(openLine.current);
+        openLine.current = window.setTimeout(() => {
+          if (!dialogRef.current && sale.get().selected === sel)
+            setDialog({ kind: "qty", lineId: sel });
+        }, DOUBLE_ENTER_MS);
+        return;
       }
       if (k === "ArrowDown" || k === "ArrowUp") {
         stop();
@@ -682,7 +875,7 @@ export function SellPage() {
       }
       if (k === "Delete" && s.selected) {
         stop();
-        return sale.setCart(removeLine(s.cart, s.selected), null);
+        return removeItem(s.selected);
       }
     };
     window.addEventListener("keydown", h, true);
@@ -700,6 +893,7 @@ export function SellPage() {
     openDrawer,
     navigate,
     locked,
+    removeItem,
     reg.shift,
   ]);
 
@@ -794,10 +988,16 @@ export function SellPage() {
           onClose={() => setDialog(dialog.back ? { kind: "pay", tab: "account" } : null)}
           onClear={() => {
             sale.setCart({ ...sale.get().cart, customerId: null });
+            if (lists.length) void switchList(null);
             setDialog(dialog.back ? { kind: "pay", tab: "account" } : null);
           }}
           onPick={(c) => {
             sale.setCart({ ...sale.get().cart, customerId: c.id });
+            // Al asignar el cliente, la venta pasa a su lista.
+            if (lists.length)
+              void switchList(
+                lists.some((l) => l.id === c.priceListId) ? (c.priceListId ?? null) : null,
+              );
             // Desde el cobro (F5 adentro de Fiado) se vuelve al cobro con el cliente puesto.
             setDialog(dialog.back ? { kind: "pay", tab: "account" } : null);
             if (c.overdueCents) toast({ text: `${c.name} tiene deuda vencida`, tone: "error" });
@@ -805,9 +1005,99 @@ export function SellPage() {
           }}
         />
       )}
+      {dialog?.kind === "variant" && (
+        <VariantPickerDialog
+          product={dialog.product}
+          variants={dialog.variants}
+          onClose={() => setDialog(null)}
+          onPick={(v) => {
+            setDialog(null);
+            void addToSale(v);
+          }}
+        />
+      )}
+      {dialog?.kind === "list" && (
+        <Sheet open onClose={() => setDialog(null)} title="Lista de precios">
+          <div className="flex flex-col gap-4">
+            <p className="pui-text text-texto-suave">
+              {settings.pricing.recalcOnListChange
+                ? "Lo ya cargado toma el precio de la lista nueva."
+                : "Lo ya cargado queda con su precio; lo que agregues va con la lista nueva."}
+            </p>
+            <List card label="Listas de precios">
+              {[{ id: null, name: RETAIL_LIST_NAME }, ...lists].map((l) => {
+                const on = (cart.priceListId ?? null) === l.id;
+                return (
+                  <Row
+                    key={l.id ?? "retail"}
+                    title={l.name}
+                    selected={on}
+                    trailing={on ? <Check size={20} aria-label="Elegida" /> : undefined}
+                    onClick={() => {
+                      void switchList(l.id);
+                      setDialog(null);
+                      focusSearch();
+                    }}
+                  />
+                );
+              })}
+            </List>
+          </div>
+        </Sheet>
+      )}
+      {dialog?.kind === "price-check" && (
+        <PriceCheckDialog
+          code={priceCode}
+          version={version}
+          onClose={() => {
+            setDialog(null);
+            setPriceCode(null);
+            focusSearch();
+          }}
+        />
+      )}
+      {dialog?.kind === "price" && (
+        <PriceAtCheckoutDialog
+          product={dialog.product}
+          onClose={() => setDialog(null)}
+          onAdd={(cents) => {
+            setDialog(null);
+            void addToSale(dialog.product, dialog.qty, cents);
+          }}
+        />
+      )}
+      {dialog?.kind === "remove" &&
+        (() => {
+          const line = cart.lines.find((l) => l.id === dialog.lineId);
+          if (!line) return null;
+          return (
+            <RemoveReasonDialog
+              description={line.description}
+              onClose={() => {
+                setDialog(null);
+                focusSearch();
+              }}
+              onPick={(reason) => {
+                if (me && reg.registerId)
+                  void lineRemovedLocal(me.member.id, reg.registerId, reg.shift?.id ?? null, {
+                    productId: line.productId,
+                    description: line.description,
+                    qty: line.qty,
+                    totalCents: lineAmount(line),
+                    reason,
+                  });
+                sale.setCart(removeLine(sale.get().cart, line.id), null);
+                setWarnings((w) => w.filter((x) => x.lineId !== line.id));
+                setDialog(null);
+                focusSearch();
+              }}
+            />
+          );
+        })()}
       {dialog?.kind === "weight" && (
         <WeightDialog
           product={dialog.product}
+          scale={settings.scale?.serial ? settings.scale : null}
           onClose={() => setDialog(null)}
           onAdd={(kg) => {
             setDialog(null);
@@ -882,8 +1172,9 @@ export function SellPage() {
 
   if (!reg.ready) {
     return (
-      <div className="p-6" role="status" aria-label="Cargando la caja">
-        <div className="h-12 animate-pulse rounded-lg bg-neutro-suave" />
+      <div className="flex flex-col gap-4 p-6" role="status" aria-label="Cargando la caja">
+        <Skeleton className="h-13 rounded-full" />
+        <Skeleton className="h-40 rounded-card" />
       </div>
     );
   }
@@ -895,16 +1186,20 @@ export function SellPage() {
         {reg.registerId ? (
           <OpenShift registerId={reg.registerId} registerName={reg.registerName} />
         ) : (
-          <div className="flex flex-col items-center gap-3 text-center text-texto-suave">
-            <span>
-              {online
-                ? "Bajando la configuración de las cajas…"
-                : "Sin internet y todavía no bajó la configuración de las cajas: conectate una vez para poder vender."}
-            </span>
-            <Button variant="secondary" onClick={() => void syncEngine().kick()}>
-              Reintentar
-            </Button>
-          </div>
+          <EmptyState
+            icon={online ? <CloudDownload /> : <CloudOff />}
+            title={online ? "Bajando la configuración de las cajas…" : "Sin internet"}
+            body={
+              online
+                ? undefined
+                : "Todavía no bajó la configuración de las cajas: conectate una vez para poder vender."
+            }
+            action={
+              <Button variant="secondary" onClick={() => void syncEngine().kick()}>
+                Reintentar
+              </Button>
+            }
+          />
         )}
       </div>
     );
@@ -913,103 +1208,157 @@ export function SellPage() {
   const notices = (
     <>
       <OtherShiftNotice />
+      <TutorialBanner version={version} hasLines={cart.lines.length > 0} sold={!!done} />
       {adultNotice && (
-        <div className="flex items-center gap-2.5 rounded-lg bg-alerta-suave px-3.5 py-2.5 text-[13px] font-medium text-alerta">
-          <ShieldAlert size={16} aria-hidden />
-          <span className="flex-1">{adultNotice}</span>
-          <button
-            type="button"
-            className="inline-flex h-11 items-center rounded-lg px-3 font-semibold lg:h-9"
-            onClick={() => setAdultNotice(null)}
-          >
-            Entendido
-          </button>
-        </div>
+        <Notice
+          tone="warn"
+          icon={ShieldAlert}
+          action={<NoticeAction onClick={() => setAdultNotice(null)}>Entendido</NoticeAction>}
+        >
+          {adultNotice}
+        </Notice>
       )}
       {!online && (
-        <div
-          role="status"
-          className="rounded-lg bg-alerta-suave px-3.5 py-2.5 text-[13px] font-medium text-alerta"
-        >
+        <OfflineBanner>
           Sin internet: podés seguir vendiendo. Las ventas se guardan acá y se sincronizan solas al
           volver{pendingSales ? ` (${pendingSales} por sincronizar)` : ""}.
-        </div>
+        </OfflineBanner>
       )}
     </>
   );
+  const empty = (
+    <EmptyState
+      small
+      icon={<ScanBarcode />}
+      title="Escaneá el primer producto"
+      body={
+        desktop
+          ? "O buscalo por nombre. Lo que no tiene código está acá abajo."
+          : "Con la cámara o por nombre. Lo que no tiene código está acá abajo."
+      }
+    />
+  );
+  const customerText = customer && (
+    <>
+      Saldo {formatMoney(customer.balance)} · límite {formatMoney(customer.creditLimitCents)}
+      {customer.overdueCents ? (
+        <span className="font-semibold text-peligro">
+          {" "}
+          · vencido {formatMoney(customer.overdueCents)}
+        </span>
+      ) : null}
+    </>
+  );
+  const savings = [
+    { label: "Subtotal", cents: totals.subtotalCents, sign: "" },
+    { label: "Promociones", cents: promoTotal, sign: "−" },
+    { label: "Descuento", cents: totals.discountCents, sign: "−" },
+  ].filter((x) => x.cents > 0);
 
   if (!desktop) {
     return (
-      <div className="flex min-h-full flex-col pb-24">
-        <div className="flex gap-2 border-b border-borde bg-superficie px-4 py-3">
-          <SearchBox
-            ref={search}
-            value={query}
-            onChange={setQuery}
-            results={results}
-            active={active}
-            onPick={(p) => void addToSale(p)}
-            multiplier={multiplier}
-            onCamera={() => scanRouter.openCamera()}
-          />
-        </div>
-        <div className="flex flex-col gap-2 px-4 pt-2 empty:hidden">{notices}</div>
-        <SaleList
-          lines={cart.lines}
-          warnings={warnings}
-          onQty={(id, dir) => sale.setCart(bumpQty(cart, id, dir))}
-          onEditQty={(id) => setDialog({ kind: "qty", lineId: id })}
-          onRemove={(id) => sale.setCart(removeLine(cart, id), null)}
-          onDismissWarning={(id) => setWarnings((w) => w.filter((x) => x.lineId !== id))}
+      // En el celular la página mide su contenido: se resta la barra de arriba (56) y la de abajo
+      // para que Cobrar quede siempre al alcance del pulgar.
+      <div className="mx-auto flex min-h-[calc(100dvh-56px-16px-var(--pui-tab-h)-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-3xl flex-col gap-4 px-4 pt-3 pb-0 sm:px-6 md:min-h-full md:pb-4">
+        <SearchBox
+          ref={search}
+          value={query}
+          onChange={setQuery}
+          results={results}
+          active={active}
+          onPick={(p) => void addToSale(p)}
+          multiplier={multiplier}
+          onCamera={() => scanRouter.openCamera()}
         />
-        <div className="px-4 pt-3.5 pb-1.5 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-          Sin código
-        </div>
-        <QuickButtons row products={quick} onPick={(p) => void addToSale(p)} />
-        <div className="flex gap-2 px-4 pt-3">
+        <div className="flex flex-col gap-2 empty:hidden">{notices}</div>
+        {customer && (
+          <List card label="Cliente de la venta">
+            <Row
+              leading={<Avatar name={customer.name} />}
+              title={customer.name}
+              detail={customerText}
+              chevron
+              onClick={() => setDialog({ kind: "customer" })}
+            />
+          </List>
+        )}
+        {cart.lines.length ? (
+          <SaleList
+            lines={cart.lines}
+            warnings={warnings}
+            onQty={(id, dir) => sale.setCart(bumpQty(cart, id, dir))}
+            onEditQty={(id) => setDialog({ kind: "qty", lineId: id })}
+            onRemove={removeItem}
+            onDismissWarning={(id) => setWarnings((w) => w.filter((x) => x.lineId !== id))}
+          />
+        ) : (
+          empty
+        )}
+        {quick.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <GroupLabel>Sin código</GroupLabel>
+            <QuickButtons row products={quick} onPick={(p) => void addToSale(p)} />
+          </div>
+        )}
+        <div className="flex gap-2">
           <Button
-            variant="secondary"
-            size="lg"
+            variant="outline"
             className="flex-1"
             onClick={() => setDialog({ kind: "held" })}
-            icon={<Pause size={18} />}
+            icon={<Pause aria-hidden />}
           >
             Espera{held.length ? ` · ${held.length}` : ""}
           </Button>
-          <Button
-            variant="secondary"
-            size="lg"
-            className="flex-1"
-            onClick={() => setDialog({ kind: "misc" })}
-          >
+          <Button variant="outline" className="flex-1" onClick={() => setDialog({ kind: "misc" })}>
             Varios
           </Button>
           <Menu
             label="Más"
-            className="flex-1 [&>button]:h-12 [&>button]:w-full [&>button]:justify-center [&>button]:text-base"
+            up
+            className="flex-1 [&>button]:w-full"
             items={[
+              { label: "Consultar precio", onSelect: () => setDialog({ kind: "price-check" }) },
               { label: "Asignar cliente o fiado", onSelect: () => setDialog({ kind: "customer" }) },
               {
+                label: `Lista de precios: ${currentList?.name ?? RETAIL_LIST_NAME}`,
+                hidden: !lists.length,
+                onSelect: () => setDialog({ kind: "list" }),
+              },
+              {
                 label: "Descuento",
-                onSelect: () => cart.lines.length && setDialog({ kind: "discount" }),
+                hidden: !cart.lines.length,
+                onSelect: () => setDialog({ kind: "discount" }),
               },
               { label: "Historial de ventas", onSelect: () => navigate("/vender/historial") },
               { label: "Ventas en espera", onSelect: () => setDialog({ kind: "held" }) },
             ]}
           />
         </div>
-        <div className="fixed inset-x-0 bottom-[76px] z-20 border-t border-borde bg-superficie px-4 py-3">
-          <button
-            type="button"
+        <div className="sticky bottom-[calc(var(--pui-tab-h)+env(safe-area-inset-bottom)+12px)] z-10 mt-auto flex flex-col gap-2 md:bottom-4">
+          {savings.length > 1 && (
+            <div className="flex flex-wrap justify-end gap-x-4 rounded-ui bg-superficie px-3 text-sm text-texto-suave">
+              {savings.map((x) => (
+                <span key={x.label}>
+                  {x.label}{" "}
+                  <span className="tnum font-semibold text-texto">
+                    {x.sign}
+                    {formatMoney(x.cents)}
+                  </span>
+                </span>
+              ))}
+            </div>
+          )}
+          <Button
+            size="xl"
             onClick={openPay}
             disabled={!cart.lines.length}
-            className="flex h-[60px] w-full items-center justify-between rounded-lg bg-primario px-5 text-lg font-semibold text-sobre-primario disabled:bg-deshabilitado disabled:text-texto-apagado"
+            className="w-full justify-between shadow-flota disabled:shadow-none"
           >
-            <span className="text-[15px] font-medium">
+            <span className="font-medium">
               {plural(totals.itemCount, "ítem", "ítems")} · {formatMoney(totals.totalCents)}
             </span>
             <span>Cobrar</span>
-          </button>
+          </Button>
         </div>
         {dialogs}
       </div>
@@ -1017,9 +1366,9 @@ export function SellPage() {
   }
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-[65fr_35fr]">
-      <div className="flex min-h-0 flex-col border-r border-borde">
-        <div className="flex items-center gap-2.5 px-5 pt-4 pb-3">
+    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_26rem]">
+      <div className="flex min-h-0 flex-col">
+        <div className="relative z-20 flex items-center gap-3 px-6 pt-5 pb-4">
           <SearchBox
             ref={search}
             value={query}
@@ -1029,139 +1378,124 @@ export function SellPage() {
             onPick={(p) => void addToSale(p)}
             multiplier={multiplier}
           />
-          <Button variant="secondary" size="lg" onClick={() => setDialog({ kind: "misc" })}>
-            Varios · F3
+          <Button variant="outline" size="lg" onClick={() => setDialog({ kind: "misc" })}>
+            Varios <Key>F3</Key>
           </Button>
         </div>
-        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-5">
-          <SaleTable
-            lines={cart.lines}
-            selected={selected}
-            // Tocar la línea ya elegida la abre (como Enter).
-            onSelect={(id) =>
-              sale.get().selected === id
-                ? setDialog({ kind: "qty", lineId: id })
-                : sale.set({ selected: id })
-            }
-            warnings={warnings}
-            onDismissWarning={(id) => setWarnings((w) => w.filter((x) => x.lineId !== id))}
-            onQty={(id, dir) => sale.setCart(bumpQty(cart, id, dir))}
-            onRemove={(id) => {
-              sale.setCart(removeLine(cart, id), null);
-              setWarnings((w) => w.filter((x) => x.lineId !== id));
-            }}
-          />
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-4">
+          {cart.lines.length ? (
+            <SaleTable
+              lines={cart.lines}
+              selected={selected}
+              // Tocar la línea ya elegida la abre (como Enter).
+              onSelect={(id) =>
+                sale.get().selected === id
+                  ? setDialog({ kind: "qty", lineId: id })
+                  : sale.set({ selected: id })
+              }
+              warnings={warnings}
+              onDismissWarning={(id) => setWarnings((w) => w.filter((x) => x.lineId !== id))}
+              onQty={(id, dir) => sale.setCart(bumpQty(cart, id, dir))}
+              onRemove={removeItem}
+            />
+          ) : (
+            empty
+          )}
           {notices}
           {quick.length > 0 && (
-            <>
-              <div className="pt-1 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-                Sin código · pesables y sueltos
-              </div>
+            <div className="flex flex-col gap-2">
+              <GroupLabel>Sin código · pesables y sueltos</GroupLabel>
               <QuickButtons products={quick} onPick={(p) => void addToSale(p)} />
-            </>
+            </div>
           )}
         </div>
-        <div className="flex-1" />
-        <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-borde bg-superficie px-5 py-2.5 text-[13px]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-borde px-6 py-3 text-xs text-texto-suave">
           {SHORTCUTS_BAR.map(([k, v]) => (
-            <span key={k} className="inline-flex h-6 items-center gap-1.5">
-              <kbd className="min-w-7 rounded border border-borde bg-fondo px-1.5 py-0.5 text-center text-[11px] font-semibold">
-                {k}
-              </kbd>
-              <span className="text-texto-suave">{v}</span>
+            <span key={k} className="inline-flex items-center gap-1.5">
+              <kbd className="pui-kbd">{k}</kbd>
+              {v}
             </span>
           ))}
-          <span className="flex-1" />
-          <span className="text-texto-suave">F1 todos los atajos</span>
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={() => setDialog({ kind: "help" })}
+            className="pui-link ml-auto text-xs"
+          >
+            Atajos (F1)
+          </button>
         </div>
       </div>
-      <aside aria-label="Total" className="flex flex-col gap-3.5 bg-superficie p-5">
-        <div className="flex justify-between text-[13px] text-texto-suave">
+      <aside
+        aria-label="Total"
+        className="m-3 ml-0 flex min-h-0 flex-col gap-4 overflow-y-auto rounded-panel bg-fondo-suave p-5 min-[1440px]:p-7"
+      >
+        <div className="flex justify-between gap-3 text-texto-suave">
           <span>Venta en curso</span>
           <span>{plural(totals.itemCount, "ítem", "ítems")}</span>
         </div>
-        {/* Subtotal, promociones y descuento solo cuando hay algo que restar. */}
-        {(promoTotal > 0 || totals.discountCents > 0) && (
-          <div className="flex flex-col gap-1.5 text-sm">
-            <div className="flex justify-between">
-              <span className="text-texto-suave">Subtotal</span>
-              <span className="tnum">{formatMoney(totals.subtotalCents)}</span>
-            </div>
-            {promoTotal > 0 && (
-              <div className="flex justify-between">
-                <span className="text-texto-suave">Promociones</span>
-                <span className="tnum text-exito">−{formatMoney(promoTotal)}</span>
-              </div>
-            )}
-            {totals.discountCents > 0 && (
-              <div className="flex justify-between">
-                <span className="text-texto-suave">Descuento</span>
-                <span className="tnum text-exito">−{formatMoney(totals.discountCents)}</span>
-              </div>
-            )}
-          </div>
-        )}
-        <div className="flex flex-col gap-0.5 border-t border-borde pt-3">
-          <span className="text-[13px] text-texto-suave">Total</span>
-          <output
-            className="tnum text-[64px] leading-none font-semibold tracking-[-.02em]"
-            aria-label="Total"
-          >
-            {formatMoney(totals.totalCents)}
-          </output>
-        </div>
-        <button
-          type="button"
-          onClick={() => setDialog({ kind: "customer" })}
-          className={cx(
-            "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm font-medium",
-            customer
-              ? customer.overdueCents
-                ? "border-peligro bg-peligro-suave text-peligro"
-                : "border-borde text-texto"
-              : "border-dashed border-borde text-texto-suave",
-          )}
+        <output
+          className="tnum block text-5xl leading-none font-semibold tracking-tight min-[1440px]:text-6xl"
+          aria-label="Total"
         >
-          <User size={20} aria-hidden />
-          <span className="flex-1">
-            {customer ? (
-              <>
-                <span className="font-semibold">{customer.name}</span>
-                <span className="block text-xs">
-                  Saldo {formatMoney(customer.balance)} · límite{" "}
-                  {formatMoney(customer.creditLimitCents)}
-                  {customer.overdueCents ? ` · vencido ${formatMoney(customer.overdueCents)}` : ""}
-                </span>
-              </>
-            ) : (
-              "Asignar cliente o fiado"
-            )}
-          </span>
-          <kbd className="rounded border border-borde px-1.5 py-0.5 text-[11px] font-semibold">
-            F5
-          </kbd>
-        </button>
+          {formatMoney(totals.totalCents)}
+        </output>
+        {/* Subtotal, promociones y descuento solo cuando hay algo que restar. */}
+        {savings.length > 1 && (
+          <dl className="m-0 flex flex-col gap-1.5">
+            {savings.map((x) => (
+              <div key={x.label} className="flex justify-between gap-3">
+                <dt className="text-texto-suave">{x.label}</dt>
+                <dd className={cx("tnum m-0", x.sign && "font-semibold text-exito")}>
+                  {x.sign}
+                  {formatMoney(x.cents)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <List card label="Cliente y lista" className="bg-superficie">
+          <Row
+            leading={
+              customer ? <Avatar name={customer.name} /> : <IconBubble icon={User} tone="neutro" />
+            }
+            title={customer ? customer.name : "Asignar cliente o fiado"}
+            detail={customerText || undefined}
+            trailing={<Key>F5</Key>}
+            onClick={() => setDialog({ kind: "customer" })}
+          />
+          {lists.length > 0 && (
+            <Row
+              title="Lista de precios"
+              trailing={currentList?.name ?? RETAIL_LIST_NAME}
+              chevron
+              onClick={() => setDialog({ kind: "list" })}
+            />
+          )}
+        </List>
         <div className="flex-1" />
-        <Button onClick={openPay} disabled={!cart.lines.length} className="h-[72px] text-[22px]">
-          Cobrar <kbd className="rounded bg-white/20 px-1.5 py-0.5 text-xs">F12</kbd>
+        <Button size="xl" onClick={openPay} disabled={!cart.lines.length} className="shrink-0">
+          Cobrar <Key>F12</Key>
         </Button>
         {/* Modo simple: Cobrar domina; espera a mano y lo demás en Más (las teclas F siguen). */}
         <div className="flex gap-2">
-          <Button
-            variant="secondary"
-            className="h-11 flex-1 text-[13px]"
-            onClick={() => setDialog({ kind: "held" })}
-          >
-            Espera · F6{held.length ? ` (${held.length})` : ""}
+          <Button variant="outline" className="flex-1" onClick={() => setDialog({ kind: "held" })}>
+            Espera{held.length ? ` · ${held.length}` : ""} <Key>F6</Key>
           </Button>
           <Menu
             label="Más"
             up
-            className="flex-1 [&>button]:h-11 [&>button]:w-full [&>button]:justify-center"
+            align="right"
+            className="flex-1 [&>button]:w-full"
             items={[
               {
                 label: "Descuento · F4",
-                onSelect: () => cart.lines.length && setDialog({ kind: "discount" }),
+                hidden: !cart.lines.length,
+                onSelect: () => setDialog({ kind: "discount" }),
+              },
+              {
+                label: "Consultar precio · F7",
+                onSelect: () => setDialog({ kind: "price-check" }),
               },
               {
                 label:

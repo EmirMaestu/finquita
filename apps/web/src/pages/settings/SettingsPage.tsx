@@ -3,39 +3,80 @@ import {
   ALERT_LABEL,
   ALL_PERMISSIONS,
   type AlertKindCode,
+  BUSINESS_KINDS,
+  catalogSlug,
   formatDate,
+  formatKg,
   formatTime,
   METHOD_LABEL,
+  MIN_PASSWORD,
   PERMISSIONS,
   type Permission,
+  PROVINCES,
   parseDecimal,
   parseDenominations,
   parseMoney,
+  pinByRole,
   type Role,
   type SettingsMap,
+  USERNAME_RE,
 } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, FileText, Search } from "lucide-react";
+import {
+  History as ActivityIcon,
+  Bell,
+  ChevronDown,
+  CreditCard,
+  Database,
+  Download,
+  ExternalLink,
+  type LucideIcon,
+  MessageCircle,
+  Monitor,
+  MonitorSmartphone,
+  Plus,
+  Printer,
+  QrCode,
+  ReceiptText,
+  Smartphone,
+  Store,
+  Tag,
+  ToggleRight,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
-import { useCan } from "../../app/session";
+import { useCan, useMe, usePinEnabled } from "../../app/session";
 import { ApiError, api, credentials, downloadFile } from "../../data/api";
 import { guessDevice } from "../../lib/device";
 import { scanRouter } from "../../scan/GlobalScan";
+import { connectScale, readScale, scaleSupported } from "../../scan/scale";
 import { syncEngine } from "../../sync";
-import { Button } from "../../ui/Button";
+import { Avatar, IconBubble } from "../../ui/Avatar";
+import { Button, LinkButton } from "../../ui/Button";
+import { Card, GroupLabel } from "../../ui/Card";
 import { Checkbox } from "../../ui/Checkbox";
 import { Chip } from "../../ui/Chip";
+import { askConfirm } from "../../ui/confirm";
 import { cx } from "../../ui/cx";
 import { SelectField, TextField, Toggle } from "../../ui/Field";
-import { ErrorState, SkeletonList } from "../../ui/States";
+import { List, Row } from "../../ui/List";
+import { Notice } from "../../ui/Notice";
+import { Page, PageHeader } from "../../ui/Page";
+import { PasswordInput } from "../../ui/PasswordInput";
+import { SearchField } from "../../ui/SearchField";
+import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
 import { useWide } from "../../ui/useMedia";
+import { actionLabel, ENTITIES, subjectOf } from "./activity";
+import { ImportCard, ResetCard } from "./DataImport";
+import { PriceListsCard } from "./PriceListsCard";
 
 const SECTIONS = [
   ["negocio", "Negocio", "Nombre, dirección, CUIT, condición fiscal y horario"],
-  ["usuarios", "Usuarios", "Invitar, rol, PIN, qué puede hacer cada uno y desactivar"],
+  ["usuarios", "Usuarios", "Invitar, rol, contraseña, PIN, qué puede hacer cada uno y desactivar"],
   [
     "cajas",
     "Cajas",
@@ -46,13 +87,14 @@ const SECTIONS = [
   [
     "dispositivos",
     "Dispositivos",
-    "Habilitar este equipo, prueba de la pistola y planilla de códigos",
+    "Habilitar este equipo, balanza, prueba de la pistola y planilla de códigos",
   ],
   [
     "tickets",
     "Tickets",
     "Impresora, ancho del papel, encabezado, pie, impresión automática y copias",
   ],
+  ["catalogo", "Catálogo", "Tu página pública, con pedidos por WhatsApp"],
   ["avisos", "Avisos", "Qué aviso le llega a cada rol, en la app y como notificación del celular"],
   ["datos", "Datos", "Importar, exportar y copias de seguridad"],
   ["actividad", "Actividad", "Quién cambió qué y cuándo"],
@@ -65,6 +107,22 @@ const SECTIONS = [
   ["whatsapp", "WhatsApp", "Próximamente el bot; hoy, pedidos por WhatsApp desde Compras"],
   ["facturacion", "Facturación electrónica", "Próximamente"],
 ] as const;
+const ICON: Record<SectionId, LucideIcon> = {
+  negocio: Store,
+  usuarios: Users,
+  cajas: Wallet,
+  medios: CreditCard,
+  precios: Tag,
+  dispositivos: MonitorSmartphone,
+  tickets: Printer,
+  avisos: Bell,
+  catalogo: Store,
+  datos: Database,
+  actividad: ActivityIcon,
+  funciones: ToggleRight,
+  whatsapp: MessageCircle,
+  facturacion: ReceiptText,
+};
 type SectionId = (typeof SECTIONS)[number][0];
 
 const ROLE_LABEL: Record<Role, string> = {
@@ -82,14 +140,16 @@ const pctBp = (s: string): number | null => {
 };
 const badPct = () => toast({ text: "Poné un porcentaje, por ejemplo 10 o 1,5.", tone: "error" });
 /** Recargos y comisiones van de −50 % a 50 %: más que eso es un error de tipeo. */
-const pctInRange = (bp: number | null, min: number) =>
-  bp !== null && bp >= min && bp <= 5000
-    ? true
-    : (toast({
-        text: `Tiene que ser un porcentaje entre ${min < 0 ? "−50" : "0"} y 50, por ejemplo 10.`,
-        tone: "error",
-      }),
-      false);
+const pctInRange = (bp: number | null, min: number) => {
+  if (bp !== null && bp >= min && bp <= 5000) return true;
+  toast({
+    text: `Tiene que ser un porcentaje entre ${min < 0 ? "−50" : "0"} y 50, por ejemplo 10.`,
+    tone: "error",
+  });
+  return false;
+};
+const failed = (fallback: string) => (e: unknown) =>
+  toast({ text: e instanceof ApiError ? e.message : fallback, tone: "error" });
 
 function useSettingsServer(enabled = true) {
   return useQuery({
@@ -108,6 +168,11 @@ function useSave<K extends keyof SettingsMap>(key: K) {
     onSuccess: async () => {
       toast({ text: "Guardado" });
       await qc.invalidateQueries({ queryKey: ["settings-server"] });
+      // El PIN cambia lo que puede hacer cada uno y cómo se entra.
+      if (key === "features") {
+        await qc.invalidateQueries({ queryKey: ["me"] });
+        await qc.invalidateQueries({ queryKey: ["login-options"] });
+      }
       // Que la copia local (lo que usan Vender y la Caja) se entere enseguida.
       void syncEngine().kick();
     },
@@ -116,24 +181,23 @@ function useSave<K extends keyof SettingsMap>(key: K) {
   });
 }
 
-function Card({
+/** Un grupo de ajustes, con su botón de guardar al pie si no se guarda solo. */
+function Block({
   title,
+  detail,
   children,
   footer,
 }: {
   title?: string;
-  children: React.ReactNode;
+  detail?: string;
+  children?: React.ReactNode;
   footer?: React.ReactNode;
 }) {
   return (
-    <section
-      aria-label={title}
-      className="flex flex-col gap-3 rounded-card border border-borde bg-superficie p-4"
-    >
-      {title && <h3 className="m-0 text-base font-semibold">{title}</h3>}
+    <Card title={title} detail={detail}>
       {children}
-      {footer && <div className="flex flex-wrap gap-2 pt-1">{footer}</div>}
-    </section>
+      {footer && <div className="flex flex-wrap gap-2">{footer}</div>}
+    </Card>
   );
 }
 
@@ -141,6 +205,8 @@ function Card({
 
 type Business = {
   name: string;
+  kind?: string | null;
+  province?: string | null;
   address: string | null;
   city: string | null;
   cuit: string | null;
@@ -165,13 +231,36 @@ function BusinessSection() {
     onError: (e) =>
       toast({ text: e instanceof ApiError ? e.message : "No se pudo guardar.", tone: "error" }),
   });
+  if (q.isError) return <ErrorState onRetry={() => q.refetch()} />;
   if (!f) return <SkeletonList rows={4} />;
   const set = (k: keyof Business) => (e: { target: { value: string } }) =>
     setF((x) => (x ? { ...x, [k]: e.target.value || null } : x));
   return (
-    <Card footer={<Button onClick={() => save.mutate()}>Guardar</Button>}>
+    <Block
+      footer={
+        <Button disabled={!f.name?.trim()} busy={save.isPending} onClick={() => save.mutate()}>
+          Guardar cambios
+        </Button>
+      }
+    >
       <TextField label="Nombre" value={f.name} onChange={set("name")} />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-2">
+        <SelectField label="Rubro" value={f.kind ?? ""} onChange={set("kind")}>
+          <option value="">Sin cargar</option>
+          {BUSINESS_KINDS.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.label}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField label="Provincia" value={f.province ?? ""} onChange={set("province")}>
+          <option value="">Sin cargar</option>
+          {PROVINCES.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </SelectField>
         <TextField label="Dirección" value={f.address ?? ""} onChange={set("address")} />
         <TextField label="Localidad" value={f.city ?? ""} onChange={set("city")} />
         <TextField
@@ -196,7 +285,7 @@ function BusinessSection() {
         onChange={set("hours")}
         placeholder="Lunes a sábado de 8 a 13 y de 17 a 22"
       />
-    </Card>
+    </Block>
   );
 }
 
@@ -207,6 +296,7 @@ type Member = {
   name: string;
   role: Role;
   email: string | null;
+  username: string | null;
   phone: string | null;
   active: boolean;
   hasPin: boolean;
@@ -214,43 +304,78 @@ type Member = {
   overrides: Partial<Record<Permission, "allow" | "deny" | "pin">>;
 };
 
+const EMPTY_MEMBER = {
+  name: "",
+  role: "cashier" as Role,
+  email: "",
+  username: "",
+  password: "",
+  phone: "",
+  pin: "",
+};
+
+/** Lo que el rol hace por defecto, en palabras. */
+function baseLabel(role: Role, p: Permission, pinOn: boolean): string {
+  const base = PERMISSIONS[p].grants[role];
+  if (base === "allow") return "sí";
+  if (base === "pin") return pinOn ? "con PIN" : "sí, con aviso al dueño";
+  return "no";
+}
+
 function UsersSection() {
   const qc = useQueryClient();
+  const pinOn = usePinEnabled();
   const q = useQuery({ queryKey: ["members"], queryFn: () => api<Member[]>("/api/members") });
-  const [f, setF] = useState({ name: "", role: "cashier" as Role, email: "", phone: "", pin: "" });
+  const [f, setF] = useState(EMPTY_MEMBER);
   const [open, setOpen] = useState<string | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ["members"] });
-  const needsPin = f.role === "cashier" || f.role === "stocker";
-  const pinError = needsPin
-    ? f.pin.length === 0
+  const counter = f.role === "cashier" || f.role === "stocker";
+  // Cómo va a entrar cada uno: PIN (si está prendido), usuario y contraseña, o email.
+  const byUser = counter && !pinOn;
+  const pinError =
+    pinOn && counter && !f.pin
       ? "Cajeros y repositores entran con PIN: poné uno de 4 a 6 números."
-      : f.pin.length < 4
+      : pinOn && f.pin && f.pin.length < 4
         ? "El PIN tiene que tener de 4 a 6 números."
-        : null
-    : f.pin && f.pin.length < 4
-      ? "El PIN tiene que tener de 4 a 6 números."
+        : null;
+  const userError =
+    byUser && f.username && !USERNAME_RE.test(f.username)
+      ? "De 3 a 30 letras o números, sin espacios."
       : null;
+  const passwordError =
+    f.password && f.password.length < MIN_PASSWORD ? `Al menos ${MIN_PASSWORD} caracteres.` : null;
+  const canInvite =
+    Boolean(f.name.trim()) &&
+    !pinError &&
+    !userError &&
+    !passwordError &&
+    (byUser ? Boolean(f.username && f.password) : counter || Boolean(f.email.trim()));
   const invite = useMutation({
     mutationFn: () =>
       api("/api/members", {
         body: {
           name: f.name.trim(),
           role: f.role,
-          email: f.email || null,
+          email: (!counter && f.email.trim()) || null,
+          username: (byUser && f.username) || null,
           phone: f.phone || null,
-          ...(f.pin ? { pin: f.pin } : {}),
+          ...(f.password && !(counter && pinOn) ? { password: f.password } : {}),
+          ...(f.pin && pinOn ? { pin: f.pin } : {}),
         },
       }),
     onSuccess: async () => {
       toast({
-        text:
-          f.email && (f.role === "manager" || f.role === "owner")
+        text: f.password
+          ? `Listo: ya puede entrar con su ${byUser ? "usuario" : "email"} y contraseña`
+          : f.email && (f.role === "manager" || f.role === "owner")
             ? "Listo: que cree su cuenta con ese email desde el ingreso"
-            : credentials.get().deviceToken
-              ? "Listo: ya puede entrar con su PIN en este dispositivo"
-              : "Listo. Para que entre con su PIN, habilitá la Mac del mostrador en Ajustes › Dispositivos.",
+            : !pinOn
+              ? "Listo: ponele una contraseña para que pueda entrar"
+              : credentials.get().deviceToken
+                ? "Listo: ya puede entrar con su PIN en este dispositivo"
+                : "Listo. Para que entre con su PIN, habilitá la Mac del mostrador en Ajustes › Dispositivos.",
       });
-      setF({ name: "", role: "cashier", email: "", phone: "", pin: "" });
+      setF(EMPTY_MEMBER);
       await refresh();
     },
     onError: (e) =>
@@ -280,33 +405,65 @@ function UsersSection() {
     onError: (e) =>
       toast({ text: e instanceof ApiError ? e.message : "No se pudo cambiar.", tone: "error" }),
   });
+  const password = useMutation({
+    mutationFn: (a: { id: string; password: string }) =>
+      api(`/api/members/${a.id}/password`, { method: "PUT", body: { password: a.password } }),
+    onSuccess: async () => {
+      toast({ text: "Contraseña guardada" });
+      await refresh();
+    },
+    onError: (e) =>
+      toast({ text: e instanceof ApiError ? e.message : "No se pudo guardar.", tone: "error" }),
+  });
+  const fine = (role: Role) =>
+    ALL_PERMISSIONS.filter((p) => PERMISSIONS[p].optional?.includes(role) || pinByRole(role, p));
   return (
     <div className="flex flex-col gap-4">
-      <Card title="Equipo">
+      <Block title="Equipo">
         {q.isPending ? (
           <SkeletonList rows={4} />
+        ) : q.isError ? (
+          <ErrorState onRetry={() => q.refetch()} />
         ) : (
-          <ul className="m-0 list-none p-0">
-            {(q.data ?? []).map((m) => (
-              <li key={m.id} className="border-t border-borde py-2 first:border-t-0">
+          <ul className="pui-list pui-list--divided -mx-3" aria-label="Equipo">
+            {q.data.map((m) => (
+              <li key={m.id}>
                 <button
                   type="button"
-                  className="flex w-full items-center gap-3 text-left"
+                  aria-expanded={open === m.id}
+                  className="pui-row"
                   onClick={() => setOpen(open === m.id ? null : m.id)}
                 >
-                  <span className={cx("flex-1", !m.active && "text-texto-apagado line-through")}>
-                    <span className="font-semibold">{m.name}</span>
-                    <span className="block text-xs text-texto-suave">
-                      {[m.email, m.phone].filter(Boolean).join(" · ") || "Sin email ni teléfono"}
+                  <span className="pui-row__lead">
+                    <Avatar name={m.name} />
+                  </span>
+                  <span className={cx("pui-row__body", !m.active && "text-texto-suave")}>
+                    <span className="pui-row__title">{m.name}</span>
+                    <span className="pui-row__sub block truncate">
+                      {[m.username && `Usuario: ${m.username}`, m.email, m.phone]
+                        .filter(Boolean)
+                        .join(" · ") || "Sin usuario ni email"}
                     </span>
                   </span>
-                  <Chip>{ROLE_LABEL[m.role]}</Chip>
-                  {!m.hasPin && <Chip tone="alerta">Sin PIN</Chip>}
-                  <ChevronRight size={16} className="text-texto-suave" aria-hidden />
+                  <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">
+                    {!m.active && <Chip tone="neutro">Desactivado</Chip>}
+                    {m.active && pinOn && !m.hasPin && <Chip tone="alerta">Sin PIN</Chip>}
+                    {m.active && !pinOn && !m.hasAccount && (
+                      <Chip tone="alerta">Sin contraseña</Chip>
+                    )}
+                    <Chip tone="marca">{ROLE_LABEL[m.role]}</Chip>
+                  </span>
+                  <ChevronDown
+                    aria-hidden
+                    className={cx(
+                      "pui-row__chev transition-transform",
+                      open === m.id && "rotate-180",
+                    )}
+                  />
                 </button>
                 {open === m.id && (
-                  <div className="mt-3 flex flex-col gap-3 rounded-lg bg-fondo p-3">
-                    <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="mx-3 mb-4 flex flex-col gap-4 rounded-card bg-fondo-suave p-4">
+                    <div className="grid items-start gap-4 sm:grid-cols-2">
                       <SelectField
                         label="Rol"
                         value={m.role}
@@ -318,44 +475,56 @@ function UsersSection() {
                           </option>
                         ))}
                       </SelectField>
-                      <PinField onSave={(p) => pin.mutate({ id: m.id, pin: p })} />
+                      <PasswordField
+                        has={m.hasAccount}
+                        onSave={(p) => password.mutate({ id: m.id, password: p })}
+                      />
+                      {pinOn && <PinField onSave={(p) => pin.mutate({ id: m.id, pin: p })} />}
                     </div>
-                    <div className="text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-                      Permisos finos
-                    </div>
-                    {ALL_PERMISSIONS.filter((p) => PERMISSIONS[p].optional?.includes(m.role)).map(
-                      (p) => {
+                    <div className="flex flex-col">
+                      <GroupLabel as="h3">Qué más puede hacer</GroupLabel>
+                      {fine(m.role).map((p) => {
                         const base = PERMISSIONS[p].grants[m.role];
                         const value = m.overrides[p] ?? base;
+                        // Lo que pide PIN (o va con aviso) se puede quitar: "Pedile a un encargado".
+                        const byPin = base === "pin";
+                        const usual = byPin || base === "allow";
                         return (
                           <Toggle
                             key={p}
                             label={PERMISSIONS[p].label}
-                            hint={`Por el rol: ${base === "allow" ? "sí" : base === "pin" ? "con PIN" : "no"}`}
-                            checked={value === "allow"}
+                            hint={`Por el rol: ${baseLabel(m.role, p, pinOn)}`}
+                            checked={byPin ? value !== "deny" : value === "allow"}
                             onChange={(v) =>
                               perms.mutate({
                                 id: m.id,
-                                body: {
-                                  [p]: v === (base === "allow") ? null : v ? "allow" : "deny",
-                                },
+                                body: { [p]: v === usual ? null : v ? "allow" : "deny" },
                               })
                             }
                           />
                         );
-                      },
-                    )}
-                    {!ALL_PERMISSIONS.some((p) => PERMISSIONS[p].optional?.includes(m.role)) && (
-                      <div className="text-sm text-texto-suave">
-                        Este rol no tiene permisos opcionales.
-                      </div>
-                    )}
+                      })}
+                      {!fine(m.role).length && (
+                        <p className="text-texto-suave">Este rol no tiene permisos opcionales.</p>
+                      )}
+                    </div>
                     <Button
-                      variant={m.active ? "danger" : "secondary"}
+                      variant={m.active ? "danger-soft" : "outline"}
+                      size="sm"
                       className="self-start"
-                      onClick={() => patch.mutate({ id: m.id, body: { active: !m.active } })}
+                      onClick={async () => {
+                        const ok =
+                          !m.active ||
+                          (await askConfirm({
+                            title: `¿Desactivar a ${m.name}?`,
+                            body: "No va a poder entrar. Lo que hizo queda guardado y lo podés volver a activar.",
+                            confirm: "Desactivar",
+                            danger: true,
+                          }));
+                        if (ok) patch.mutate({ id: m.id, body: { active: !m.active } });
+                      }}
                     >
-                      {m.active ? "Desactivar" : "Volver a activar"}
+                      {m.active ? "Desactivar usuario" : "Volver a activar"}
                     </Button>
                   </div>
                 )}
@@ -363,12 +532,12 @@ function UsersSection() {
             ))}
           </ul>
         )}
-      </Card>
-      <Card
+      </Block>
+      <Block
         title="Invitar"
         footer={
           <Button
-            disabled={!f.name.trim() || Boolean(pinError)}
+            disabled={!canInvite}
             busy={invite.isPending}
             busyLabel="Invitando…"
             onClick={() => invite.mutate()}
@@ -377,7 +546,7 @@ function UsersSection() {
           </Button>
         }
       >
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid items-start gap-4 sm:grid-cols-2">
           <TextField
             label="Nombre"
             value={f.name}
@@ -394,29 +563,85 @@ function UsersSection() {
               </option>
             ))}
           </SelectField>
-          <TextField
-            label="Email"
-            type="email"
-            value={f.email}
-            onChange={(e) => setF({ ...f, email: e.target.value })}
-            hint="El encargado entra con su email: crea su cuenta desde el ingreso."
-          />
+          {byUser && (
+            <TextField
+              label="Usuario"
+              autoCapitalize="none"
+              autoComplete="off"
+              value={f.username}
+              onChange={(e) => setF({ ...f, username: e.target.value.toLowerCase().trim() })}
+              hint="Con esto entra, sin email. Por ejemplo: lucia."
+              error={userError}
+            />
+          )}
+          {!counter && (
+            <TextField
+              label="Email"
+              type="email"
+              value={f.email}
+              onChange={(e) => setF({ ...f, email: e.target.value })}
+              hint="Entra con su email."
+            />
+          )}
+          {!(counter && pinOn) && (
+            <TextField
+              label="Contraseña"
+              type="password"
+              autoComplete="new-password"
+              value={f.password}
+              onChange={(e) => setF({ ...f, password: e.target.value })}
+              hint={
+                byUser
+                  ? `Al menos ${MIN_PASSWORD} caracteres. La persona la puede cambiar después.`
+                  : "Si la dejás vacía, la crea la persona al entrar con ese email."
+              }
+              error={passwordError}
+            />
+          )}
+          {pinOn && (
+            <TextField
+              label="PIN"
+              inputMode="numeric"
+              value={f.pin}
+              onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })}
+              hint="De 4 a 6 números, para entrar en la Mac del mostrador."
+              error={f.pin || counter ? pinError : undefined}
+            />
+          )}
           <TextField
             label="Teléfono"
             inputMode="tel"
             value={f.phone}
             onChange={(e) => setF({ ...f, phone: e.target.value })}
           />
-          <TextField
-            label="PIN"
-            inputMode="numeric"
-            value={f.pin}
-            onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })}
-            hint="De 4 a 6 números, para entrar en la Mac del mostrador."
-            error={f.pin || needsPin ? pinError : undefined}
-          />
         </div>
-      </Card>
+      </Block>
+    </div>
+  );
+}
+
+function PasswordField({ has, onSave }: { has: boolean; onSave: (password: string) => void }) {
+  const [v, setV] = useState("");
+  return (
+    <div className="flex items-end gap-2">
+      <PasswordInput
+        label={has ? "Contraseña nueva" : "Contraseña"}
+        autoComplete="new-password"
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        className="flex-1"
+      />
+      <Button
+        variant="outline"
+        size="lg"
+        disabled={v.length < MIN_PASSWORD}
+        onClick={() => {
+          onSave(v);
+          setV("");
+        }}
+      >
+        {has ? "Cambiar" : "Poner"}
+      </Button>
     </div>
   );
 }
@@ -433,7 +658,8 @@ function PinField({ onSave }: { onSave: (pin: string) => void }) {
         className="flex-1"
       />
       <Button
-        variant="secondary"
+        variant="outline"
+        size="lg"
         disabled={v.length < 4}
         onClick={() => {
           onSave(v);
@@ -469,17 +695,21 @@ function RegistersSection({ s }: { s: SettingsMap }) {
       toast({ text: "Guardado" });
       await qc.invalidateQueries({ queryKey: ["registers"] });
     },
+    onError: failed("No se pudo guardar."),
   });
   const add = useMutation({
     mutationFn: () =>
       api("/api/registers", { body: { name: `Caja ${(q.data?.length ?? 0) + 1}` } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["registers"] }),
+    onError: failed("No se pudo agregar la caja."),
   });
   return (
     <div className="flex flex-col gap-4">
+      {q.isPending && <SkeletonList rows={2} />}
+      {q.isError && <ErrorState onRetry={() => q.refetch()} />}
       {(q.data ?? []).map((r) => (
-        <Card key={r.id} title={r.name}>
-          <div className="grid gap-3 sm:grid-cols-3">
+        <Block key={r.id} title={r.name}>
+          <div className="grid items-start gap-4 sm:grid-cols-3">
             <TextField
               label="Nombre"
               defaultValue={r.name}
@@ -523,18 +753,28 @@ function RegistersSection({ s }: { s: SettingsMap }) {
               hint="Más que esto, pide comentario y avisa al dueño."
             />
           </div>
-        </Card>
+        </Block>
       ))}
       {s.features.multiRegister ? (
-        <Button variant="secondary" className="self-start" onClick={() => add.mutate()}>
+        <Button
+          variant="secondary"
+          className="self-start"
+          icon={<Plus aria-hidden />}
+          busy={add.isPending}
+          onClick={() => add.mutate()}
+        >
           Agregar puesto de cobro
         </Button>
       ) : (
-        <p className="m-0 text-sm text-texto-suave">
-          Para tener más de una caja, prendé "Varias cajas" en Funciones.
+        <p className="text-texto-suave">
+          Para tener más de una caja, prendé “Varias cajas” en{" "}
+          <Link to="/ajustes/funciones" className="pui-link">
+            Funciones
+          </Link>
+          .
         </p>
       )}
-      <Card
+      <Block
         title="Arqueo"
         footer={
           <Button
@@ -563,7 +803,7 @@ function RegistersSection({ s }: { s: SettingsMap }) {
           value={denoms}
           onChange={(e) => setDenoms(e.target.value)}
         />
-      </Card>
+      </Block>
     </div>
   );
 }
@@ -583,47 +823,48 @@ function PaymentsSection({ s }: { s: SettingsMap }) {
         const cfg = s.payments.methods[m];
         const label = m === "account" ? "Fiado" : METHOD_LABEL[m];
         return (
-          <Card key={m} title={label}>
+          <Block key={m} title={label}>
             <Toggle
               label={`Aceptar ${label.toLowerCase()}`}
               checked={cfg.enabled}
               onChange={(v) => save.mutate({ methods: { [m]: { enabled: v } } })}
             />
-            <div className="grid grid-cols-2 gap-3">
-              <TextField
-                label={`Recargo ${label} (%)`}
-                inputMode="decimal"
-                defaultValue={pctText(cfg.surchargeBp)}
-                onBlur={(e) =>
-                  pctBp(e.target.value) === null
-                    ? badPct()
-                    : pctInRange(pctBp(e.target.value), -5000) &&
-                      pctBp(e.target.value) !== cfg.surchargeBp &&
-                      save.mutate({ methods: { [m]: { surchargeBp: pctBp(e.target.value) } } })
-                }
-                hint="Negativo para descuento."
-              />
-              <TextField
-                label={`Comisión ${label} (%)`}
-                inputMode="decimal"
-                defaultValue={pctText(cfg.feeBp)}
-                onBlur={(e) =>
-                  pctBp(e.target.value) === null
-                    ? badPct()
-                    : pctInRange(pctBp(e.target.value), 0) &&
-                      pctBp(e.target.value) !== cfg.feeBp &&
-                      save.mutate({ methods: { [m]: { feeBp: pctBp(e.target.value) } } })
-                }
-                hint="Para rentabilidad y resultado."
-              />
-            </div>
-          </Card>
+            {/* Apagado, su recargo y su comisión no se usan: no ocupan lugar. */}
+            {cfg.enabled && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField
+                  label={`Recargo ${label} (%)`}
+                  inputMode="decimal"
+                  defaultValue={pctText(cfg.surchargeBp)}
+                  onBlur={(e) => {
+                    const bp = pctBp(e.target.value);
+                    if (bp === null) return badPct();
+                    if (pctInRange(bp, -5000) && bp !== cfg.surchargeBp)
+                      save.mutate({ methods: { [m]: { surchargeBp: bp } } });
+                  }}
+                  hint="Se suma al cobrar. Negativo es un descuento."
+                />
+                <TextField
+                  label={`Comisión ${label} (%)`}
+                  inputMode="decimal"
+                  defaultValue={pctText(cfg.feeBp)}
+                  onBlur={(e) => {
+                    const bp = pctBp(e.target.value);
+                    if (bp === null) return badPct();
+                    if (pctInRange(bp, 0) && bp !== cfg.feeBp)
+                      save.mutate({ methods: { [m]: { feeBp: bp } } });
+                  }}
+                  hint="Lo que te descuentan a vos. Se usa en los reportes."
+                />
+              </div>
+            )}
+          </Block>
         );
       })}
       {/* Todo se guarda solo, como los interruptores: no hay un botón para unos y no para
           otros (ronda 3). */}
-      <Card title="Transferencia y QR">
-        <div className="grid gap-3 sm:grid-cols-2">
+      <Block title="Transferencia y QR" detail="Se guarda solo al salir de cada campo.">
+        <div className="grid items-start gap-4 sm:grid-cols-2">
           <TextField
             label="Alias"
             value={alias}
@@ -642,16 +883,20 @@ function PaymentsSection({ s }: { s: SettingsMap }) {
             hint="22 números."
           />
         </div>
-        <p className="m-0 text-xs text-texto-suave">Se guarda solo al salir de cada campo.</p>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-4">
           {s.payments.qrImage ? (
             <img
               src={s.payments.qrImage}
               alt="QR del local"
-              className="size-20 rounded-lg border border-borde"
+              className="size-24 rounded-ui border border-borde bg-white object-contain p-1"
             />
           ) : (
-            <span className="text-sm text-texto-suave">Sin imagen del QR</span>
+            <span
+              aria-hidden
+              className="grid size-24 place-items-center rounded-ui border border-dashed border-borde-fuerte text-texto-suave"
+            >
+              <QrCode />
+            </span>
           )}
           <input
             ref={fileRef}
@@ -667,11 +912,16 @@ function PaymentsSection({ s }: { s: SettingsMap }) {
               r.readAsDataURL(f);
             }}
           />
-          <Button variant="secondary" onClick={() => fileRef.current?.click()}>
-            Subir imagen del QR
-          </Button>
+          <div className="flex min-w-0 flex-1 basis-52 flex-col items-start gap-2">
+            <span className="text-sm text-texto-suave">
+              El QR se muestra en pantalla al cobrar con transferencia.
+            </span>
+            <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
+              {s.payments.qrImage ? "Cambiar imagen del QR" : "Subir imagen del QR"}
+            </Button>
+          </div>
         </div>
-      </Card>
+      </Block>
     </div>
   );
 }
@@ -688,56 +938,89 @@ function PricingSection({ s }: { s: SettingsMap }) {
         ? badPct()
         : pctBp(e.target.value) !== p[k] && save.mutate({ [k]: pctBp(e.target.value) });
   return (
-    <Card>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <SelectField
-          label="Redondeo del precio"
-          value={String(p.roundingCents)}
-          onChange={(e) => save.mutate({ roundingCents: Number(e.target.value) })}
-        >
-          <option value="100">A $ 1</option>
-          <option value="1000">A $ 10</option>
-          <option value="5000">A $ 50</option>
-          <option value="10000">A $ 100</option>
-        </SelectField>
-        <TextField
-          label="Ganancia por defecto (%)"
-          inputMode="decimal"
-          defaultValue={pctText(p.defaultMarginBp)}
-          onBlur={blurPct("defaultMarginBp")}
-          hint="Cada categoría puede tener la suya."
-        />
-        <TextField
-          label="Ganancia mínima de alerta (%)"
-          inputMode="decimal"
-          defaultValue={pctText(p.minMarginBp)}
-          onBlur={blurPct("minMarginBp")}
-        />
-        <TextField
-          label="Tope de descuento sin PIN (%)"
-          inputMode="decimal"
-          defaultValue={pctText(p.discountCapBp)}
-          onBlur={blurPct("discountCapBp")}
-        />
-        <SelectField
-          label="Vender sin stock"
-          value={p.sellWithoutStock}
-          onChange={(e) => save.mutate({ sellWithoutStock: e.target.value })}
-        >
-          <option value="warn">Con aviso</option>
-          <option value="pin">Con PIN</option>
-        </SelectField>
-        <TextField
-          label="Días de reserva del pedido sugerido"
-          inputMode="numeric"
-          defaultValue={String(p.reserveDays)}
-          onBlur={(e) =>
-            Number(e.target.value) !== p.reserveDays &&
-            save.mutate({ reserveDays: Number(e.target.value) || 0 })
-          }
-        />
-      </div>
-    </Card>
+    <div className="flex flex-col gap-4">
+      <Block>
+        <div className="grid items-start gap-4 sm:grid-cols-2">
+          <SelectField
+            label="Redondeo del precio"
+            value={String(p.roundingCents)}
+            onChange={(e) => save.mutate({ roundingCents: Number(e.target.value) })}
+          >
+            <option value="100">A $ 1</option>
+            <option value="1000">A $ 10</option>
+            <option value="5000">A $ 50</option>
+            <option value="10000">A $ 100</option>
+          </SelectField>
+          <TextField
+            label="Ganancia por defecto (%)"
+            inputMode="decimal"
+            defaultValue={pctText(p.defaultMarginBp)}
+            onBlur={blurPct("defaultMarginBp")}
+            hint="Cada categoría puede tener la suya."
+          />
+          <TextField
+            label="Ganancia mínima de alerta (%)"
+            inputMode="decimal"
+            defaultValue={pctText(p.minMarginBp)}
+            onBlur={blurPct("minMarginBp")}
+          />
+          <TextField
+            label="Tope de descuento (%)"
+            inputMode="decimal"
+            defaultValue={pctText(p.discountCapBp)}
+            onBlur={blurPct("discountCapBp")}
+            hint={
+              s.features.pin
+                ? "Por encima, el cajero pide el PIN de un encargado."
+                : "Por encima, se hace igual y le llega un aviso al dueño."
+            }
+          />
+          <SelectField
+            label="Vender sin stock"
+            value={p.sellWithoutStock}
+            onChange={(e) => save.mutate({ sellWithoutStock: e.target.value })}
+          >
+            <option value="warn">Con aviso</option>
+            {(s.features.pin || p.sellWithoutStock === "pin") && (
+              <option value="pin">Con PIN</option>
+            )}
+          </SelectField>
+          <SelectField
+            label="Redondeo de pesables"
+            value={String(p.weighedRoundingCents)}
+            onChange={(e) => save.mutate({ weighedRoundingCents: Number(e.target.value) })}
+            hint="El subtotal de cada pesable en Vender: $ 3.375 a $ 50 da $ 3.400."
+          >
+            <option value="0">Sin redondeo</option>
+            <option value="1000">A $ 10</option>
+            <option value="5000">A $ 50</option>
+            <option value="10000">A $ 100</option>
+          </SelectField>
+          <TextField
+            label="Días de reserva del pedido sugerido"
+            inputMode="numeric"
+            defaultValue={String(p.reserveDays)}
+            onBlur={(e) =>
+              Number(e.target.value) !== p.reserveDays &&
+              save.mutate({ reserveDays: Number(e.target.value) || 0 })
+            }
+          />
+        </div>
+      </Block>
+      {s.features.priceLists && (
+        <>
+          <Block>
+            <Toggle
+              label="Recalcular al cambiar de lista"
+              hint="En Vender, al cambiar de lista (o al elegir un cliente con lista), lo ya cargado toma el precio nuevo."
+              checked={p.recalcOnListChange}
+              onChange={(v) => save.mutate({ recalcOnListChange: v })}
+            />
+          </Block>
+          <PriceListsCard />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -755,6 +1038,7 @@ type Device = {
 /** Habilitar este navegador (la Mac del mostrador o un celular): desde ahí se entra con PIN. */
 function ThisDevice() {
   const qc = useQueryClient();
+  const pinOn = usePinEnabled();
   const regs = useQuery({
     queryKey: ["registers"],
     queryFn: () => api<Register[]>("/api/registers"),
@@ -779,7 +1063,11 @@ function ThisDevice() {
     onSuccess: async (r) => {
       credentials.setDevice(r.token);
       setHas(true);
-      toast({ text: "Listo: en este dispositivo se entra con PIN" });
+      toast({
+        text: pinOn
+          ? "Listo: en este dispositivo se entra con PIN"
+          : "Listo: este dispositivo quedó habilitado",
+      });
       await qc.invalidateQueries({ queryKey: ["devices"] });
       await qc.invalidateQueries({ queryKey: ["me"] });
     },
@@ -788,28 +1076,30 @@ function ThisDevice() {
   });
   if (has) {
     return (
-      <Card title="Este dispositivo">
-        <p className="m-0 text-sm">
-          Está habilitado: el equipo entra con su PIN y la sesión se bloquea sola a los 5 minutos
-          sin uso.
-        </p>
-      </Card>
+      <Block title="Este dispositivo">
+        <Notice tone="ok">
+          {pinOn
+            ? "Está habilitado: el equipo entra con su PIN y la sesión se bloquea sola a los 5 minutos sin uso."
+            : "Está habilitado: la sesión se bloquea sola a los 5 minutos sin uso y se vuelve con la contraseña."}
+        </Notice>
+      </Block>
     );
   }
   return (
-    <Card
+    <Block
       title="Este dispositivo"
       footer={
-        <Button disabled={!name.trim() || enable.isPending} onClick={() => enable.mutate()}>
+        <Button disabled={!name.trim()} busy={enable.isPending} onClick={() => enable.mutate()}>
           Habilitar este dispositivo
         </Button>
       }
     >
-      <p className="m-0 text-sm text-texto-suave">
-        Habilitalo para que el equipo entre con PIN (sin tu contraseña). Lo podés revocar cuando
-        quieras.
+      <p className="text-texto-suave">
+        {pinOn
+          ? "Habilitalo para que el equipo entre con PIN (sin tu contraseña). Lo podés revocar cuando quieras."
+          : "Con el PIN apagado no hace falta: todos entran con usuario y contraseña. Habilitado, la sesión se bloquea sola a los 5 minutos sin uso."}
       </p>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid items-start gap-4 sm:grid-cols-3">
         <TextField
           label="Nombre del dispositivo"
           value={name}
@@ -840,17 +1130,162 @@ function ThisDevice() {
           ))}
         </SelectField>
       </div>
-    </Card>
+    </Block>
   );
 }
 
-function DevicesSection() {
+/** Balanza por puerto serie (Web Serial) y etiquetas de balanza con peso o importe. */
+function ScaleCards({ s }: { s: SettingsMap }) {
+  const save = useSave("scale");
+  const sc = s.scale;
+  const [weight, setWeight] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast({ text: (e as Error).message, tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const [prefixes, setPrefixes] = useState(sc.labels.prefixes.join(", "));
+  return (
+    <>
+      <Card
+        title="Balanza"
+        detail="Con una balanza conectada por USB o serie (Chrome en la Mac), el teclado de peso suma «Leer balanza» (F8). Si no hay balanza, todo sigue igual."
+      >
+        <Toggle
+          label="Hay balanza conectada"
+          checked={sc.serial}
+          onChange={(v) => save.mutate({ serial: v })}
+        />
+        {sc.serial && (
+          <>
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              <SelectField
+                label="Velocidad (baudios)"
+                value={String(sc.baudRate)}
+                onChange={(e) => save.mutate({ baudRate: Number(e.target.value) })}
+              >
+                {[1200, 2400, 4800, 9600, 19200, 38400].map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </SelectField>
+              <TextField
+                label="Comando para pedir el peso"
+                defaultValue={sc.command}
+                onBlur={(e) =>
+                  e.target.value !== sc.command && save.mutate({ command: e.target.value })
+                }
+                hint="Vacío si la balanza manda el peso sola (por ejemplo: P o W)."
+              />
+            </div>
+            {!scaleSupported() && (
+              <Notice tone="warn">
+                Este navegador no puede usar la balanza: abrí Mostrador en Chrome en la Mac.
+              </Notice>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                disabled={busy || !scaleSupported()}
+                onClick={() => void run(() => connectScale(sc.baudRate))}
+              >
+                Conectar balanza
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={busy || !scaleSupported()}
+                onClick={() => void run(async () => setWeight(formatKg(await readScale(sc))))}
+              >
+                Probar
+              </Button>
+              {weight && (
+                <output aria-label="Peso de prueba" className="tnum text-xl font-semibold">
+                  {weight}
+                </output>
+              )}
+            </div>
+          </>
+        )}
+      </Card>
+      <Card
+        title="Etiquetas de balanza"
+        detail="Para una balanza que imprime etiquetas con el peso o el importe en el código: prefijo + PLU + valor + verificador. Los códigos internos de la planilla empiezan con 20: usá otro prefijo (21 a 29)."
+      >
+        <Toggle
+          label="Leer etiquetas de balanza"
+          checked={sc.labels.enabled}
+          onChange={(v) => save.mutate({ labels: { enabled: v } })}
+        />
+        {sc.labels.enabled && (
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <TextField
+              label="Prefijos"
+              value={prefixes}
+              onChange={(e) => setPrefixes(e.target.value)}
+              onBlur={() =>
+                save.mutate({
+                  labels: {
+                    prefixes: prefixes
+                      .split(/[,\s]+/)
+                      .map((x) => x.trim())
+                      .filter(Boolean),
+                  },
+                })
+              }
+              hint="Por ejemplo: 21 o 21, 22."
+            />
+            <SelectField
+              label="Dígitos del PLU"
+              value={String(sc.labels.pluDigits)}
+              onChange={(e) => save.mutate({ labels: { pluDigits: Number(e.target.value) } })}
+            >
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+            </SelectField>
+            <SelectField
+              label="Qué trae la etiqueta"
+              value={sc.labels.value}
+              onChange={(e) => save.mutate({ labels: { value: e.target.value } })}
+            >
+              <option value="weight">El peso (en gramos)</option>
+              <option value="price">El importe</option>
+            </SelectField>
+            {sc.labels.value === "price" && (
+              <SelectField
+                label="Importe"
+                value={String(sc.labels.priceDecimals)}
+                onChange={(e) => save.mutate({ labels: { priceDecimals: Number(e.target.value) } })}
+              >
+                <option value="0">En pesos ($ 3375)</option>
+                <option value="2">Con centavos ($ 33,75)</option>
+              </SelectField>
+            )}
+          </div>
+        )}
+      </Card>
+    </>
+  );
+}
+
+function DevicesSection({ s }: { s: SettingsMap }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["devices"], queryFn: () => api<Device[]>("/api/devices") });
   const revoke = useMutation({
     mutationFn: (id: string) => api(`/api/devices/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["devices"] }),
+    onSuccess: async () => {
+      toast({ text: "Dispositivo revocado" });
+      await qc.invalidateQueries({ queryKey: ["devices"] });
+    },
+    onError: failed("No se pudo revocar."),
   });
   const [last, setLast] = useState<string | null>(null);
   // Mientras se prueba la pistola, el escaneo se muestra acá y no abre la ficha rápida.
@@ -858,45 +1293,71 @@ function DevicesSection() {
   return (
     <div className="flex flex-col gap-4">
       <ThisDevice />
-      <Card title="Prueba de la pistola">
-        <p className="m-0 text-sm">
-          Escaneá cualquier código con la pistola: tiene que aparecer acá abajo, entero.
-        </p>
+      <ScaleCards s={s} />
+      <Block title="Prueba de la pistola">
+        <p>Escaneá cualquier código con la pistola: tiene que aparecer acá abajo, entero.</p>
         <output
           aria-label="Último código leído"
-          className="tnum rounded-lg bg-fondo px-4 py-3 text-xl font-semibold"
+          className={cx(
+            "flex min-h-16 items-center justify-center rounded-card px-4 text-center text-xl font-semibold tabular-nums",
+            last ? "bg-exito-suave text-exito" : "bg-neutro text-texto-suave",
+          )}
         >
           {last ?? "Esperando un código…"}
         </output>
-      </Card>
-      <Card title="Dispositivos habilitados">
-        {(q.data ?? []).map((d) => (
-          <div
-            key={d.id}
-            className="flex items-center gap-3 border-t border-borde py-2 text-sm first:border-t-0"
-          >
-            <span className={cx("flex-1", d.revokedAt && "text-texto-apagado line-through")}>
-              {d.name}
-              <span className="block text-xs text-texto-suave">
-                {d.lastSeenAt
-                  ? `Visto ${formatDate(new Date(d.lastSeenAt))} ${formatTime(new Date(d.lastSeenAt))}`
-                  : "Sin uso todavía"}
-              </span>
-            </span>
-            {!d.revokedAt && (
-              <Button variant="ghost" onClick={() => revoke.mutate(d.id)}>
-                Revocar
-              </Button>
-            )}
-          </div>
-        ))}
-        {q.isError && (
-          <div className="text-sm text-texto-suave">
+      </Block>
+      <Block title="Dispositivos habilitados">
+        {q.isPending ? (
+          <SkeletonList rows={2} />
+        ) : q.isError ? (
+          <p className="text-texto-suave">
             Para ver los dispositivos, entrá con tu cuenta de dueño.
-          </div>
+          </p>
+        ) : !q.data.length ? (
+          <p className="text-texto-suave">Todavía no hay ninguno.</p>
+        ) : (
+          <List divided label="Dispositivos" className="-mx-3">
+            {q.data.map((d) => (
+              <Row
+                key={d.id}
+                leading={
+                  <IconBubble
+                    icon={d.kind === "iphone" ? Smartphone : Monitor}
+                    tone={d.revokedAt ? "neutro" : "marca"}
+                  />
+                }
+                title={d.name}
+                detail={
+                  d.lastSeenAt
+                    ? `Visto el ${formatDate(new Date(d.lastSeenAt))} a las ${formatTime(new Date(d.lastSeenAt))}`
+                    : "Sin uso todavía"
+                }
+                trailing={d.revokedAt ? <Chip tone="neutro">Revocado</Chip> : undefined}
+                actions={
+                  !d.revokedAt && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={async () => {
+                        const ok = await askConfirm({
+                          title: `¿Revocar ${d.name}?`,
+                          body: "Ahí no se va a poder entrar más con PIN hasta que lo habilites de nuevo.",
+                          confirm: "Revocar",
+                          danger: true,
+                        });
+                        if (ok) revoke.mutate(d.id);
+                      }}
+                    >
+                      Revocar
+                    </Button>
+                  )
+                }
+              />
+            ))}
+          </List>
         )}
-      </Card>
-      <Card
+      </Block>
+      <Block
         title="Etiquetas y códigos"
         footer={
           <>
@@ -909,11 +1370,11 @@ function DevicesSection() {
           </>
         }
       >
-        <p className="m-0 text-sm text-texto-suave">
+        <p className="text-texto-suave">
           La balanza conectada llega más adelante: hoy los pesables se venden con su botón y el
           teclado de peso.
         </p>
-      </Card>
+      </Block>
     </div>
   );
 }
@@ -924,13 +1385,13 @@ function TicketsSection({ s }: { s: SettingsMap }) {
   const [header, setHeader] = useState(t.header);
   const [footer, setFooter] = useState(t.footer);
   return (
-    <Card footer={<Button onClick={() => save.mutate({ header, footer })}>Guardar textos</Button>}>
+    <Block footer={<Button onClick={() => save.mutate({ header, footer })}>Guardar textos</Button>}>
       <Toggle
         label="Hay impresora de tickets"
         checked={t.printer}
         onChange={(v) => save.mutate({ printer: v })}
       />
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid items-start gap-4 sm:grid-cols-3">
         <SelectField
           label="Ancho del papel"
           value={String(t.width)}
@@ -957,14 +1418,20 @@ function TicketsSection({ s }: { s: SettingsMap }) {
         checked={t.autoPrint}
         onChange={(v) => save.mutate({ autoPrint: v })}
       />
+      <Toggle
+        label="Deuda en el ticket"
+        hint="El ticket de una venta fiada muestra el saldo total del cliente."
+        checked={t.showCustomerBalance}
+        onChange={(v) => save.mutate({ showCustomerBalance: v })}
+      />
       <TextField label="Encabezado" value={header} onChange={(e) => setHeader(e.target.value)} />
       <TextField
         label="Pie"
         value={footer}
         onChange={(e) => setFooter(e.target.value)}
-        placeholder="¡Gracias por tu compra!"
+        placeholder="Gracias por tu compra"
       />
-    </Card>
+    </Block>
   );
 }
 
@@ -979,83 +1446,114 @@ function AlertsSection({ s }: { s: SettingsMap }) {
     save.mutate({ [k]: { ...row, [ch]: next } });
   };
   const wide = useWide();
-  // En el celular, un bloque por aviso con una fila por rol y casillas de 44 px (la tabla de
-  // ocho columnas no entraba).
+  const [kind, setKind] = useState<AlertKindCode | null>(null);
+  const summary = (k: AlertKindCode) => {
+    const who = roles.filter((r) => s.alerts[k].app.includes(r) || s.alerts[k].push.includes(r));
+    return who.length ? who.map((r) => ROLE_LABEL[r]).join(", ") : "A nadie";
+  };
+  // En el celular, una fila por aviso que se abre con sus roles (la tabla de ocho columnas no
+  // entraba, y con todo abierto eran once pantallas).
   if (!wide)
     return (
-      <section aria-label="Matriz de avisos" className="flex flex-col gap-3">
-        {ALERT_KINDS.map((k) => (
-          <div key={k} className="rounded-card border border-borde bg-superficie px-4 py-3">
-            <div className="mb-1 font-semibold">{ALERT_LABEL[k]}</div>
-            {roles.map((r) => (
-              <div key={r} className="flex items-center gap-3 border-t border-borde py-1">
-                <span className="flex-1 text-sm">{ROLE_LABEL[r]}</span>
-                <Checkbox
-                  showLabel
-                  label="App"
-                  checked={s.alerts[k].app.includes(r)}
-                  onChange={(v) => toggle(k, "app", r, v)}
+      <section aria-label="Matriz de avisos" className="flex flex-col gap-4">
+        <ul className="pui-list pui-list--card" aria-label="Avisos">
+          {ALERT_KINDS.map((k) => (
+            <li key={k}>
+              <button
+                type="button"
+                aria-expanded={kind === k}
+                className="pui-row"
+                onClick={() => setKind(kind === k ? null : k)}
+              >
+                <span className="pui-row__body">
+                  <span className="pui-row__title">{ALERT_LABEL[k]}</span>
+                  <span className="pui-row__sub">{summary(k)}</span>
+                </span>
+                <ChevronDown
+                  aria-hidden
+                  className={cx("pui-row__chev transition-transform", kind === k && "rotate-180")}
                 />
-                <Checkbox
-                  showLabel
-                  label="Notificación"
-                  checked={s.alerts[k].push.includes(r)}
-                  onChange={(v) => toggle(k, "push", r, v)}
-                />
-              </div>
-            ))}
-          </div>
-        ))}
-        <p className="m-0 text-xs text-texto-suave">
-          WhatsApp como canal se suma más adelante, con el bot.
+              </button>
+              {kind === k && (
+                <div className="mx-3 mb-3 rounded-ui bg-fondo-suave px-3 py-1">
+                  {roles.map((r) => (
+                    <div
+                      key={r}
+                      className="flex items-center gap-4 border-t border-borde first:border-t-0"
+                    >
+                      <span className="flex-1 font-medium">{ROLE_LABEL[r]}</span>
+                      <Checkbox
+                        showLabel
+                        label="App"
+                        checked={s.alerts[k].app.includes(r)}
+                        onChange={(v) => toggle(k, "app", r, v)}
+                      />
+                      <Checkbox
+                        showLabel
+                        label="Celular"
+                        checked={s.alerts[k].push.includes(r)}
+                        onChange={(v) => toggle(k, "push", r, v)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <p className="text-sm text-texto-suave">
+          “Celular” es la notificación aunque la app esté cerrada. WhatsApp como canal se suma más
+          adelante, con el bot.
         </p>
       </section>
     );
   return (
-    <section
-      aria-label="Matriz de avisos"
-      className="overflow-x-auto rounded-card border border-borde bg-superficie"
-    >
-      <table className="w-full min-w-[640px] border-collapse text-sm">
-        <thead>
-          <tr className="text-left text-xs text-texto-suave">
-            <th className="px-4 py-2">Aviso</th>
-            {roles.map((r) => (
-              <th key={r} className="px-2 py-2 text-center">
-                {ROLE_LABEL[r]}
-                <span className="block font-normal">app · notificación</span>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {ALERT_KINDS.map((k) => (
-            <tr key={k} className="border-t border-borde">
-              <td className="px-4 py-2">{ALERT_LABEL[k]}</td>
+    <section aria-label="Matriz de avisos" className="flex flex-col gap-4">
+      <div className="pui-table-wrap">
+        <table className="pui-table min-w-[640px]">
+          <thead>
+            <tr>
+              <th rowSpan={2}>Aviso</th>
               {roles.map((r) => (
-                <td key={r} className="px-2 text-center whitespace-nowrap">
-                  <input
-                    type="checkbox"
-                    aria-label={`${ALERT_LABEL[k]}: ${ROLE_LABEL[r]} en la app`}
-                    checked={s.alerts[k].app.includes(r)}
-                    onChange={(e) => toggle(k, "app", r, e.target.checked)}
-                    className="size-4"
-                  />{" "}
-                  <input
-                    type="checkbox"
-                    aria-label={`${ALERT_LABEL[k]}: ${ROLE_LABEL[r]} por notificación`}
-                    checked={s.alerts[k].push.includes(r)}
-                    onChange={(e) => toggle(k, "push", r, e.target.checked)}
-                    className="size-4"
-                  />
-                </td>
+                <th key={r} colSpan={2} className="border-b-0 pb-0 text-center">
+                  {ROLE_LABEL[r]}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="m-0 px-4 py-3 text-xs text-texto-suave">
-        WhatsApp como canal se suma más adelante, con el bot.
+            <tr>
+              {roles.flatMap((r) => [
+                <th key={`${r}-app`} className="px-1 pt-1 text-center text-xs font-normal">
+                  App
+                </th>,
+                <th key={`${r}-push`} className="px-1 pt-1 text-center text-xs font-normal">
+                  Celular
+                </th>,
+              ])}
+            </tr>
+          </thead>
+          <tbody>
+            {ALERT_KINDS.map((k) => (
+              <tr key={k} className="hover:bg-paso">
+                <td className="font-medium">{ALERT_LABEL[k]}</td>
+                {roles.flatMap((r) =>
+                  (["app", "push"] as const).map((ch) => (
+                    <td key={`${r}-${ch}`} className="px-1 text-center">
+                      <Checkbox
+                        label={`${ALERT_LABEL[k]}: ${ROLE_LABEL[r]} ${ch === "app" ? "en la app" : "por notificación"}`}
+                        checked={s.alerts[k][ch].includes(r)}
+                        onChange={(v) => toggle(k, ch, r, v)}
+                      />
+                    </td>
+                  )),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-sm text-texto-suave">
+        “Celular” es la notificación aunque la app esté cerrada. WhatsApp como canal se suma más
+        adelante, con el bot.
       </p>
     </section>
   );
@@ -1066,19 +1564,19 @@ function AlertsSection({ s }: { s: SettingsMap }) {
 function InvoicingSection({ s }: { s: SettingsMap }) {
   const save = useSave("invoicing");
   return (
-    <Card title="Factura electrónica · próximamente">
-      <p className="m-0 text-sm">
+    <Block title="Factura electrónica · próximamente">
+      <p>
         Desde el cobro vas a poder emitir factura A, B o C con CAE de ARCA, sin salir de Mostrador.
       </p>
-      <div className="text-sm">
+      <div>
         <div className="font-semibold">Lo que vas a necesitar</div>
-        <ul className="m-0 mt-1 pl-5 text-texto-suave">
+        <ul className="m-0 mt-1 list-disc pl-5 text-texto-suave marker:text-marca">
           <li>Tu CUIT y la condición fiscal (ya los podés cargar en Negocio).</li>
           <li>El certificado digital de ARCA para facturar por web service.</li>
           <li>Un punto de venta habilitado para web service.</li>
         </ul>
       </div>
-      <p className="m-0 text-xs text-texto-suave">
+      <p className="text-sm text-texto-suave">
         El IVA de cada producto ya se carga hoy, así no hay que migrar nada.
       </p>
       {s.invoicing.notifyWhenReady ? (
@@ -1088,14 +1586,14 @@ function InvoicingSection({ s }: { s: SettingsMap }) {
           Avisame cuando esté
         </Button>
       )}
-    </Card>
+    </Block>
   );
 }
 
 function WhatsappSection() {
   const navigate = useNavigate();
   return (
-    <Card
+    <Block
       title="Más adelante"
       footer={
         <Button variant="secondary" onClick={() => navigate("/compras/proveedores")}>
@@ -1103,69 +1601,62 @@ function WhatsappSection() {
         </Button>
       }
     >
-      <p className="m-0 text-sm">
-        El bot que manda los pedidos y responde consultas llega más adelante.
-      </p>
-      <p className="m-0 text-sm text-texto-suave">
+      <p>El bot que manda los pedidos y responde consultas llega más adelante.</p>
+      <p className="text-texto-suave">
         Hoy, el WhatsApp de cada proveedor se carga en su ficha y el pedido sale con un botón que
         abre el chat con el pedido escrito.
       </p>
-    </Card>
+    </Block>
   );
 }
 
+const download = (path: string, name: string) =>
+  downloadFile(path, name).catch(() =>
+    toast({ text: "No se pudo descargar. Probá de nuevo.", tone: "error" }),
+  );
+
 function DataSection() {
-  const navigate = useNavigate();
+  const me = useMe();
   return (
     <div className="flex flex-col gap-4">
-      <Card
-        title="Importar"
-        footer={
-          <Button variant="secondary" onClick={() => navigate("/productos/importar")}>
-            Importar productos desde Excel
-          </Button>
-        }
-      >
-        <p className="m-0 text-sm text-texto-suave">
-          Las listas de precios de proveedores se importan desde Compras.
-        </p>
-      </Card>
-      <Card
+      <ImportCard />
+      <Block
         title="Exportar"
         footer={
           <>
             <Button
               variant="secondary"
-              icon={<FileText size={18} />}
-              onClick={() => void downloadFile("/api/export/products.csv", "productos.csv")}
+              icon={<Download aria-hidden />}
+              onClick={() => download("/api/export/products.csv", "productos.csv")}
             >
               Productos
             </Button>
             <Button
               variant="secondary"
-              icon={<FileText size={18} />}
-              onClick={() => void downloadFile("/api/export/customers.csv", "clientes.csv")}
+              icon={<Download aria-hidden />}
+              onClick={() => download("/api/export/customers.csv", "clientes.csv")}
             >
               Clientes
             </Button>
             <Button
               variant="secondary"
-              icon={<FileText size={18} />}
-              onClick={() => void downloadFile("/api/export/suppliers.csv", "proveedores.csv")}
+              icon={<Download aria-hidden />}
+              onClick={() => download("/api/export/suppliers.csv", "proveedores.csv")}
             >
               Proveedores
             </Button>
           </>
         }
       >
-        <p className="m-0 text-sm text-texto-suave">En CSV, que se abre con Excel.</p>
-      </Card>
-      <Card title="Copia de seguridad">
-        <p className="m-0 text-sm text-texto-suave">
+        <p className="text-texto-suave">En CSV, que se abre con Excel.</p>
+      </Block>
+      <Block title="Copia de seguridad">
+        <p className="text-texto-suave">
           Todas las noches el servidor guarda una copia cifrada de los datos y las fotos fuera del
           local (7 diarias, 4 semanales y 12 mensuales). Una vez por mes se prueba restaurar.
         </p>
-      </Card>
+      </Block>
+      {me?.member.role === "owner" && <ResetCard businessName={me.business.name} />}
     </div>
   );
 }
@@ -1198,21 +1689,12 @@ function ActivitySection() {
           label="Tipo"
           value={type}
           onChange={(e) => setType(e.target.value)}
-          className="w-48"
+          className="min-w-44 flex-1 sm:max-w-64"
         >
           <option value="">Todo</option>
-          {[
-            "product",
-            "settings",
-            "member",
-            "sale",
-            "shift",
-            "supplier",
-            "customer_ledger",
-            "purchase_order",
-          ].map((t) => (
-            <option key={t} value={t}>
-              {t}
+          {ENTITIES.map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
             </option>
           ))}
         </SelectField>
@@ -1221,35 +1703,127 @@ function ActivitySection() {
           type="date"
           value={from}
           onChange={(e) => setFrom(e.target.value)}
-          className="w-44"
+          className="min-w-36 flex-1 sm:max-w-48"
         />
       </div>
       {q.isPending ? (
         <SkeletonList rows={6} />
       ) : q.isError ? (
         <ErrorState onRetry={() => q.refetch()} />
+      ) : !q.data.length ? (
+        <EmptyState
+          icon={<ActivityIcon />}
+          title={type || from ? "Nada con esos filtros" : "Todavía no hay actividad"}
+          body="Acá queda quién cambió precios, permisos, ajustes y datos del negocio."
+        />
       ) : (
-        <ul
-          className="m-0 list-none overflow-hidden rounded-card border border-borde bg-superficie p-0 text-sm"
-          aria-label="Actividad"
-        >
-          {q.data.map((a) => (
-            <li
-              key={a.id}
-              className="flex flex-wrap gap-x-3 border-b border-borde px-4 py-2 last:border-b-0"
-            >
-              <span className="tnum w-28 text-texto-suave">
-                {formatDate(new Date(a.createdAt)).slice(0, 5)} {formatTime(new Date(a.createdAt))}
-              </span>
-              <span className="flex-1 font-medium">{a.action}</span>
-              <span className="text-texto-suave">
-                {a.memberName ?? "—"}
-                {a.deviceName ? ` · ${a.deviceName}` : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <List card label="Actividad">
+          {q.data.map((a) => {
+            const what = subjectOf(a.before, a.after);
+            return (
+              <Row
+                key={a.id}
+                leading={
+                  a.memberName ? <Avatar name={a.memberName} /> : <IconBubble icon={ActivityIcon} />
+                }
+                title={
+                  <span className="font-medium">
+                    {actionLabel(a.action, a.entityType)}
+                    {what && <span className="text-texto-suave"> · {what}</span>}
+                  </span>
+                }
+                detail={[a.memberName ?? "El sistema", a.deviceName].filter(Boolean).join(" · ")}
+                trailing={
+                  <span className="text-sm font-normal text-texto-suave">
+                    {formatDate(new Date(a.createdAt)).slice(0, 5)}{" "}
+                    {formatTime(new Date(a.createdAt))}
+                  </span>
+                }
+              />
+            );
+          })}
+        </List>
       )}
+    </div>
+  );
+}
+
+/** Catálogo online: qué categorías se muestran, el WhatsApp y el texto de bienvenida. */
+function CatalogSection({ s }: { s: SettingsMap }) {
+  const save = useSave("catalog");
+  const me = useMe();
+  const c = s.catalog;
+  const cats = useQuery({
+    queryKey: ["categories"],
+    queryFn: () => api<{ id: string; name: string; parentId: string | null }[]>("/api/categories"),
+  });
+  const slug = c.slug || catalogSlug(me?.business.name ?? "");
+  const url = `${window.location.origin}/c/${slug}`;
+  const chosen = new Set(c.categoryIds);
+  return (
+    <div className="flex flex-col gap-4">
+      <Card label="Catálogo">
+        <p className="pui-text text-texto-suave">
+          Una página pública con tus productos, el precio y si hay o no (sin cantidades). El cliente
+          arma el pedido y te lo manda por WhatsApp. No hay pago online.
+        </p>
+        <Toggle
+          label="Publicar el catálogo"
+          checked={c.enabled}
+          onChange={(v) => save.mutate({ enabled: v })}
+        />
+        <TextField
+          label="Dirección"
+          defaultValue={c.slug}
+          placeholder={catalogSlug(me?.business.name ?? "")}
+          onBlur={(e) => e.target.value !== c.slug && save.mutate({ slug: e.target.value })}
+          hint={url}
+        />
+        <TextField
+          label="WhatsApp del local"
+          inputMode="tel"
+          defaultValue={c.whatsapp}
+          placeholder="261 456-7890"
+          onBlur={(e) => e.target.value !== c.whatsapp && save.mutate({ whatsapp: e.target.value })}
+          hint="Ahí llegan los pedidos."
+        />
+        <TextField
+          label="Texto de bienvenida"
+          defaultValue={c.welcome}
+          placeholder="Hacé tu pedido y pasá a buscarlo"
+          onBlur={(e) => e.target.value !== c.welcome && save.mutate({ welcome: e.target.value })}
+        />
+        {c.enabled && (
+          <LinkButton
+            href={`/c/${slug}`}
+            target="_blank"
+            rel="noreferrer"
+            variant="secondary"
+            icon={<ExternalLink />}
+            className="self-start"
+          >
+            Ver el catálogo
+          </LinkButton>
+        )}
+      </Card>
+      <Card title="Categorías que se muestran" detail="Sin marcar ninguna, se muestran todas.">
+        {(cats.data ?? [])
+          .filter((x) => !x.parentId)
+          .map((x) => (
+            <Toggle
+              key={x.id}
+              label={x.name}
+              checked={chosen.has(x.id)}
+              onChange={(v) =>
+                save.mutate({
+                  categoryIds: v
+                    ? [...c.categoryIds, x.id]
+                    : c.categoryIds.filter((id) => id !== x.id),
+                })
+              }
+            />
+          ))}
+      </Card>
     </div>
   );
 }
@@ -1258,10 +1832,38 @@ function FeaturesSection({ s }: { s: SettingsMap }) {
   const save = useSave("features");
   const f = s.features;
   return (
-    <Card>
-      <p className="m-0 text-sm text-texto-suave">
+    <Block>
+      <p className="text-texto-suave">
         Mostrador arranca en modo simple. Prendé estas funciones cuando las necesites.
       </p>
+      <Toggle
+        label="PIN en el mostrador"
+        hint={
+          f.pin
+            ? "El equipo entra con PIN en los dispositivos habilitados y el cajero pide el PIN de un encargado para anular, devolver, retirar o fiar de más."
+            : "Apagado: todos entran con usuario y contraseña, y lo que pedía PIN se hace igual: queda en Actividad y le llega un aviso al dueño."
+        }
+        checked={f.pin}
+        onChange={(v) => save.mutate({ pin: v })}
+      />
+      <Toggle
+        label="Listas de precios"
+        hint="Además de la minorista, listas como Mayorista con precio propio o un % sobre la minorista. Cada cliente puede tener la suya. Se arman en Precios y stock."
+        checked={f.priceLists}
+        onChange={(v) => save.mutate({ priceLists: v })}
+      />
+      <Toggle
+        label="Variantes"
+        hint="Sabor, color o talle: cada variante con su stock y su código, al precio del producto. Al vender, se elige cuál."
+        checked={f.variants}
+        onChange={(v) => save.mutate({ variants: v })}
+      />
+      <Toggle
+        label="Motivo al quitar un ítem"
+        hint="Al quitar una línea de la venta se elige por qué: se arrepintió, error de escaneo, sin plata u otro. Queda en Actividad y en el reporte de caja."
+        checked={f.removeReason}
+        onChange={(v) => save.mutate({ removeReason: v })}
+      />
       <Toggle
         label="Promociones"
         hint="2×1, 3×2, segunda unidad, combos, % por categoría o por día."
@@ -1286,7 +1888,7 @@ function FeaturesSection({ s }: { s: SettingsMap }) {
         checked={f.multiRegister}
         onChange={(v) => save.mutate({ multiRegister: v })}
       />
-    </Card>
+    </Block>
   );
 }
 
@@ -1303,7 +1905,7 @@ function Section({ id, s }: { id: SectionId; s: SettingsMap }) {
     case "precios":
       return <PricingSection s={s} />;
     case "dispositivos":
-      return <DevicesSection />;
+      return <DevicesSection s={s} />;
     case "tickets":
       return <TicketsSection s={s} />;
     case "whatsapp":
@@ -1318,6 +1920,8 @@ function Section({ id, s }: { id: SectionId; s: SettingsMap }) {
       return <ActivitySection />;
     case "funciones":
       return <FeaturesSection s={s} />;
+    case "catalogo":
+      return <CatalogSection s={s} />;
   }
 }
 
@@ -1325,7 +1929,6 @@ function Section({ id, s }: { id: SectionId; s: SettingsMap }) {
 export function SettingsPage() {
   const can = useCan("settings");
   const wide = useWide();
-  const navigate = useNavigate();
   const { section } = useParams();
   const [term, setTerm] = useState("");
   const q = useSettingsServer(can);
@@ -1338,77 +1941,81 @@ export function SettingsPage() {
     | (typeof SECTIONS)[number]
     | null;
   const nav = (
-    <nav aria-label="Secciones de ajustes" className="flex flex-col gap-1">
-      <label className="mb-2 flex h-12 items-center gap-2 rounded-lg border border-borde bg-superficie px-3 lg:h-10">
-        <Search size={16} className="text-texto-suave" aria-hidden />
-        <input
-          aria-label="Buscar en ajustes"
-          value={term}
-          onChange={(e) => setTerm(e.target.value)}
-          placeholder="Buscar un ajuste"
-          className="w-full bg-transparent outline-none"
-        />
-      </label>
-      {list.map(([id, title, desc]) => (
-        <button
-          key={id}
-          type="button"
-          onClick={() => navigate(`/ajustes/${id}`)}
-          className={cx(
-            "flex items-center gap-2 rounded-lg px-3 py-2 text-left",
-            current?.[0] === id && wide
-              ? "bg-primario-suave text-primario"
-              : "hover:bg-neutro-suave",
-            !wide && "border-b border-borde py-3",
-          )}
-        >
-          <span className="flex-1">
-            <span className="block text-sm font-semibold">{title}</span>
-            {!wide && <span className="block text-xs text-texto-suave">{desc}</span>}
-          </span>
-          {!wide && <ChevronRight size={16} className="text-texto-suave" aria-hidden />}
-        </button>
-      ))}
+    <nav aria-label="Secciones de ajustes" className="flex flex-col gap-4">
+      <SearchField
+        label="Buscar en ajustes"
+        placeholder="Buscar un ajuste"
+        value={term}
+        onChange={setTerm}
+      />
+      {!list.length ? (
+        <p className="px-3 text-texto-suave">No hay ajustes con “{term.trim()}”.</p>
+      ) : wide ? (
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+          {list.map(([id, title]) => {
+            const Icon = ICON[id];
+            return (
+              <li key={id}>
+                <Link
+                  to={`/ajustes/${id}`}
+                  aria-current={current?.[0] === id ? "page" : undefined}
+                  className="pui-navitem"
+                >
+                  <Icon aria-hidden />
+                  <span>{title}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <List divided label="Ajustes" className="-mx-3">
+          {list.map(([id, title, desc]) => (
+            <Row
+              key={id}
+              to={`/ajustes/${id}`}
+              leading={<IconBubble icon={ICON[id]} />}
+              title={title}
+              detail={desc}
+              chevron
+            />
+          ))}
+        </List>
+      )}
     </nav>
   );
-  const body = current && (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div>
-        <h2 className="m-0 text-xl font-semibold">{current[1]}</h2>
-        <div className="text-sm text-texto-suave">{current[2]}</div>
-      </div>
-      {q.isPending ? (
-        <SkeletonList rows={5} />
-      ) : q.isError ? (
-        <ErrorState message="Los ajustes se cambian con conexión." onRetry={() => q.refetch()} />
-      ) : (
-        <Section key={current[0]} id={current[0]} s={q.data} />
-      )}
-    </div>
-  );
+  const body =
+    current &&
+    (q.isPending ? (
+      <SkeletonList rows={5} />
+    ) : q.isError ? (
+      <ErrorState message="Los ajustes se cambian con conexión." onRetry={() => q.refetch()} />
+    ) : (
+      <Section key={current[0]} id={current[0]} s={q.data} />
+    ));
   return (
-    <div className="flex flex-col gap-4 p-4 lg:p-6">
-      <h1 className="m-0 hidden text-[22px] font-semibold lg:block">Ajustes</h1>
-      {wide ? (
-        <div className="grid grid-cols-[240px_minmax(0,1fr)] gap-6">
-          {nav}
-          {body}
-        </div>
-      ) : current ? (
-        <>
-          <Button
-            variant="ghost"
-            className="self-start"
-            icon={<ChevronLeft size={18} />}
-            onClick={() => navigate("/ajustes")}
-          >
-            Ajustes
-          </Button>
-          {body}
-        </>
+    <Page>
+      {!wide && current ? (
+        <PageHeader title={current[1]} back={{ label: "Volver a Ajustes", to: "/ajustes" }} />
       ) : (
-        nav
+        <PageHeader root title="Ajustes" />
       )}
-    </div>
+      {wide ? (
+        <div className="grid grid-cols-[15rem_minmax(0,1fr)] items-start gap-8">
+          <div className="sticky top-6">{nav}</div>
+          <div className="flex max-w-3xl min-w-0 flex-col gap-5">
+            {current && (
+              <div>
+                <h2 className="pui-title">{current[1]}</h2>
+                <p className="text-texto-suave">{current[2]}</p>
+              </div>
+            )}
+            {body}
+          </div>
+        </div>
+      ) : (
+        (body ?? nav)
+      )}
+    </Page>
   );
 }

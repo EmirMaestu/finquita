@@ -1,7 +1,17 @@
 import { type AlertMatrix, DEFAULT_ALERTS } from "./alerts";
+import { type CatalogSettings, DEFAULT_CATALOG } from "./catalog";
+import { DEFAULT_SCALE, type ScaleSettings } from "./scale";
 /** Ajustes con sus valores por defecto (modo simple). */
 
 export type Features = {
+  /** "PIN en el mostrador": apagado, todos entran con contraseña y lo que pedía PIN va con aviso. */
+  pin: boolean;
+  /** Al quitar un ítem de la venta se elige un motivo (queda en Actividad y en el reporte de caja). */
+  removeReason: boolean;
+  /** Listas de precios de venta (Mayorista, etc.) además de la minorista. */
+  priceLists: boolean;
+  /** Variantes de producto (sabor, color, talle) con stock y código propios. */
+  variants: boolean;
   promotions: boolean;
   lots: boolean;
   counts: boolean;
@@ -9,6 +19,10 @@ export type Features = {
 };
 
 export const DEFAULT_FEATURES: Features = {
+  pin: false,
+  removeReason: false,
+  priceLists: false,
+  variants: false,
   promotions: false,
   lots: false,
   counts: false,
@@ -25,6 +39,10 @@ export type PricingSettings = {
   discountCapBp: number;
   sellWithoutStock: "warn" | "pin";
   reserveDays: number;
+  /** Redondeo del subtotal de cada pesable: 0 (apagado), 1000, 5000 o 10000. */
+  weighedRoundingCents: number;
+  /** Al cambiar la lista de precios en Vender, las líneas ya cargadas toman el precio nuevo. */
+  recalcOnListChange: boolean;
 };
 
 export const DEFAULT_PRICING: PricingSettings = {
@@ -34,6 +52,8 @@ export const DEFAULT_PRICING: PricingSettings = {
   discountCapBp: 1000,
   sellWithoutStock: "warn",
   reserveDays: 2,
+  weighedRoundingCents: 0,
+  recalcOnListChange: true,
 };
 
 export type PaymentMethodSettings = {
@@ -77,6 +97,8 @@ export type TicketSettings = {
   footer: string;
   autoPrint: boolean;
   copies: number;
+  /** El ticket de una venta fiada muestra el saldo total del cliente. */
+  showCustomerBalance: boolean;
 };
 
 export const DEFAULT_TICKETS: TicketSettings = {
@@ -86,6 +108,7 @@ export const DEFAULT_TICKETS: TicketSettings = {
   footer: "¡Gracias por tu compra!",
   autoPrint: false,
   copies: 1,
+  showCustomerBalance: false,
 };
 
 /** Ajustes > Cajas: conteo ciego y billetes y monedas que se cuentan (en pesos). */
@@ -107,6 +130,10 @@ export type SettingsMap = {
   pricing: PricingSettings;
   payments: PaymentsSettings;
   tickets: TicketSettings;
+  /** Ajustes > Dispositivos: balanza por puerto serie y etiquetas con peso o importe. */
+  scale: ScaleSettings;
+  /** Ajustes > Catálogo: página pública con pedido por WhatsApp (apagado). */
+  catalog: CatalogSettings;
 };
 
 export const DEFAULT_SETTINGS: SettingsMap = {
@@ -117,9 +144,20 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   pricing: DEFAULT_PRICING,
   payments: DEFAULT_PAYMENTS,
   tickets: DEFAULT_TICKETS,
+  scale: DEFAULT_SCALE,
+  catalog: DEFAULT_CATALOG,
 };
 
 /** Recargo de un medio sobre un monto: crédito +10 % sobre $ 8.550 → $ 855. */
+/** Motivos al quitar un ítem de la venta (Ajustes > Funciones). */
+export const REMOVE_REASONS = {
+  regret: "Se arrepintió",
+  scan_error: "Error de escaneo",
+  no_money: "Sin plata",
+  other: "Otro",
+} as const;
+export type RemoveReason = keyof typeof REMOVE_REASONS;
+
 export function surchargeFor(amountCents: number, bp: number): number {
   return Math.round((amountCents * bp) / 10000);
 }

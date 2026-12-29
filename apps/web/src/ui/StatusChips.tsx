@@ -14,20 +14,14 @@ export function ConnectionChip({ connection }: { connection: ShellState["connect
   if (connection.online && connection.pending === 0 && !connection.justSynced) return null;
   const Icon = !connection.online ? WifiOff : connection.pending > 0 ? CloudUpload : Wifi;
   const tone = !connection.online
-    ? "bg-alerta-suave text-alerta"
+    ? "pui-badge--warn"
     : connection.pending > 0
-      ? "bg-info-suave text-info"
-      : "bg-exito-suave text-exito";
+      ? "pui-badge--info"
+      : "pui-badge--ok";
   const label = connectionLabel(connection);
   return (
-    <output
-      aria-label={label}
-      className={cx(
-        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold",
-        tone,
-      )}
-    >
-      <Icon size={14} aria-hidden />
+    <output aria-label={label} className={cx("pui-badge min-h-8 px-3", tone)}>
+      <Icon aria-hidden />
       {label}
     </output>
   );
@@ -48,16 +42,7 @@ export function RegisterChip({
 }) {
   const open = register?.open ?? false;
   return (
-    <span
-      className={cx(
-        "inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-borde font-medium",
-        short ? "h-[30px] px-2.5 text-xs" : "h-8 px-3 text-[13px]",
-      )}
-    >
-      <span
-        aria-hidden
-        className={cx("size-2 rounded-full", open ? "bg-exito" : "bg-texto-apagado")}
-      />
+    <span className={cx("pui-badge pui-badge--dot min-h-8 px-3", open && "pui-badge--ok")}>
       {registerLabel(register, short)}
     </span>
   );

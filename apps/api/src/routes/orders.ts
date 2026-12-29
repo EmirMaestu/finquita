@@ -16,7 +16,6 @@ import {
 } from "@mostrador/shared";
 import { asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { rgb } from "pdf-lib";
 import { z } from "zod";
 import type { AppEnv } from "../app";
 import { actorOf, requireActor } from "../auth/actor";
@@ -36,7 +35,7 @@ import type { DbOrTx } from "../domain/types";
 import { auditFrom } from "../lib/audit";
 import { getBusiness } from "../lib/business";
 import { ApiError, conflict, notFound } from "../lib/errors";
-import { A4, fit, mm, newPdf } from "../lib/pdf";
+import { A4, brandBand, fit, GRAY, mm, newPdf } from "../lib/pdf";
 import { validate } from "../lib/validate";
 
 export const orderRoutes = new Hono<AppEnv>();
@@ -450,10 +449,11 @@ export async function orderPdf(
   const { doc, font, bold } = await newPdf();
   doc.setTitle(`Pedido ${orderNumber(o.order.number)} · ${o.supplier.name}`);
   let page = doc.addPage([A4.w, A4.h]);
+  brandBand(page);
   const left = mm(18);
   const right = A4.w - mm(18);
   let y = A4.h - mm(20);
-  const gray = rgb(0.42, 0.39, 0.35);
+  const gray = GRAY;
   page.drawText(fit(business?.name ?? "Mostrador", bold, 16, 300), {
     x: left,
     y,
@@ -499,7 +499,7 @@ export async function orderPdf(
   }
   y -= 8;
   const cols = costs
-    ? { code: left, desc: left + 70, qty: right - 200, cost: right - 90, sub: right }
+    ? { code: left, desc: left + 70, qty: right - 158, cost: right - 76, sub: right }
     : { code: left, desc: left + 70, qty: right, cost: 0, sub: 0 };
   const header = () => {
     page.drawText("Código", { x: cols.code, y, size: 9, font: bold, color: gray });
@@ -536,14 +536,17 @@ export async function orderPdf(
   for (const l of o.lines) {
     if (y < mm(30)) {
       page = doc.addPage([A4.w, A4.h]);
+      brandBand(page);
       y = A4.h - mm(20);
       header();
     }
     page.drawText(fit(l.supplierCode ?? "", font, 9, 64), { x: cols.code, y, size: 9, font });
-    page.drawText(
-      fit(l.description, font, 10, (costs ? cols.qty - 90 : cols.qty - 110) - cols.desc),
-      { x: cols.desc, y, size: 10, font },
-    );
+    page.drawText(fit(l.description, font, 10, cols.qty - 124 - cols.desc), {
+      x: cols.desc,
+      y,
+      size: 10,
+      font,
+    });
     const q = fit(
       orderQty({
         description: l.description,

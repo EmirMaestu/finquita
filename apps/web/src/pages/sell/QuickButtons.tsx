@@ -2,7 +2,7 @@ import { formatMoney } from "@mostrador/shared";
 import type { LocalProduct } from "../../data/types";
 import { cx } from "../../ui/cx";
 
-/** Botones con foto de lo que no tiene código: pan, fiambres, quesos, verdura, huevos sueltos. */
+/** Lo que no tiene código, a un toque: pan, fiambres, quesos, verdura, huevos sueltos. */
 export function QuickButtons({
   products,
   onPick,
@@ -16,7 +16,9 @@ export function QuickButtons({
   return (
     <div
       className={cx(
-        row ? "flex gap-2 overflow-x-auto px-4" : "grid grid-cols-6 gap-2 2xl:grid-cols-8",
+        row
+          ? "-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:-mx-6 sm:px-6"
+          : "grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2",
       )}
     >
       {products.map((p) => (
@@ -25,17 +27,18 @@ export function QuickButtons({
           type="button"
           onClick={() => onPick(p)}
           className={cx(
-            "flex flex-col overflow-hidden rounded-card border border-borde bg-superficie text-left hover:border-primario",
-            row && "w-26 shrink-0",
+            "flex min-h-18 items-center gap-3 rounded-ui border-0 bg-neutro p-3 text-left text-texto transition-colors hover:bg-neutro-fuerte",
+            row && "w-40 shrink-0",
           )}
         >
-          <span
-            aria-hidden
-            className="h-12 bg-[repeating-linear-gradient(135deg,var(--neutro-suave)_0_6px,var(--borde)_6px_12px)]"
-          />
-          <span className="flex flex-col gap-0.5 px-2.5 py-2">
-            <span className="truncate text-[13px] leading-tight font-semibold">{p.name}</span>
-            <span className="text-xs text-texto-suave">
+          {p.photoUrl && (
+            <img src={p.photoUrl} alt="" className="size-11 shrink-0 rounded-ui object-cover" />
+          )}
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch">
+            <span className="line-clamp-2 flex-1 text-sm leading-tight font-semibold">
+              {p.name}
+            </span>
+            <span className="tnum text-sm text-texto-medio">
               {formatMoney(p.priceCents)}
               {p.saleUnit === "kg" ? " / kg" : ""}
             </span>

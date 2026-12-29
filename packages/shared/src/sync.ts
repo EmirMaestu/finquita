@@ -123,6 +123,19 @@ export const saleVoid = z.object({
   shiftId: uuid.nullable().optional(),
 });
 
+/** Ítem quitado de la venta en curso, con su motivo (Ajustes > Funciones). No mueve stock ni caja. */
+export const lineRemoved = z.object({
+  id: uuid,
+  registerId: uuid,
+  shiftId: uuid.nullable().optional(),
+  productId: uuid.nullable(),
+  description: z.string().min(1).max(200),
+  qty,
+  totalCents: cents,
+  reason: z.enum(["regret", "scan_error", "no_money", "other"]),
+  note: z.string().max(200).nullable().optional(),
+});
+
 export const saleReturn = z.object({
   id: uuid,
   saleId: uuid,
@@ -170,6 +183,13 @@ export const cashMovement = z.object({
   invoiceId: uuid.nullable().optional(),
   /** Foto del comprobante del gasto (opcional). */
   photoId: uuid.nullable().optional(),
+});
+
+/** Abrir el cajón sin venta: queda en Actividad (y, con el PIN apagado, avisa al dueño). */
+export const drawerOpen = z.object({
+  id: uuid,
+  registerId: uuid,
+  shiftId: uuid.nullable().optional(),
 });
 
 export const shiftClose = z
@@ -223,7 +243,7 @@ export const productFields = z
   .object({
     name: plainText(120),
     categoryId: uuid.nullable(),
-    kind: z.enum(["product", "service"]),
+    kind: z.enum(["product", "service", "combo"]),
     internalCode: z.string().max(20).nullable(),
     saleUnit: z.enum(["unit", "kg", "100g"]),
     priceCents: cents.nonnegative(),
@@ -236,6 +256,8 @@ export const productFields = z
     ageRestricted: z.boolean(),
     tracksExpiry: z.boolean(),
     quickButton: z.boolean(),
+    /** Al agregarlo en Vender pide el importe (como F3 Varios, pero con el producto). */
+    priceAtCheckout: z.boolean(),
     active: z.boolean(),
     needsReview: z.boolean(),
     purchaseUnitName: z.string().max(30).nullable(),
@@ -243,6 +265,9 @@ export const productFields = z
     /** Presentación vinculada: comparte el stock de otro producto. */
     stockBaseId: uuid.nullable(),
     stockBaseFactor: qty.refine((v) => v > 0, "Tiene que ser mayor a cero").nullable(),
+    /** Variante de otro producto (sabor, color, talle): su stock y su código, el mismo precio. */
+    variantOfId: uuid.nullable(),
+    variantName: z.string().trim().min(1).max(40).nullable(),
     /** Servicios (recargas): comisión en puntos básicos. */
     commissionBp: z.number().int().min(0).max(10000).nullable(),
     /** Envase retornable que se cobra aparte. */
@@ -264,6 +289,16 @@ export const productUpsert = z
       .optional(),
     /** Stock inicial del alta rápida. */
     initialStock: qty.refine((v) => v >= 0, "No puede ser negativo").optional(),
+    /** Combo: sus componentes (reemplazan a los que tenía). */
+    comboItems: z
+      .array(
+        z.object({
+          productId: uuid,
+          qty: qty.refine((v) => v > 0, "La cantidad tiene que ser positiva"),
+        }),
+      )
+      .max(30)
+      .optional(),
   })
   .superRefine((p, ctx) => {
     // Lo que se vende por unidad no tiene medias unidades.
@@ -304,6 +339,8 @@ export const customerUpsert = z.object({
       creditLimitCents: cents.nonnegative(),
       terms: z.enum(["weekly", "biweekly", "30d", "month_end"]),
       notes: z.string().max(500).nullable(),
+      /** Lista de precios de venta (null: minorista). */
+      priceListId: uuid.nullable(),
       active: z.boolean(),
     })
     .partial(),
@@ -382,9 +419,11 @@ export const OP_PAYLOADS = {
   "sale.create": saleCreate,
   "sale.void": saleVoid,
   "sale.return": saleReturn,
+  "sale.line_removed": lineRemoved,
   "cash.shift_open": shiftOpen,
   "cash.movement": cashMovement,
   "cash.shift_close": shiftClose,
+  "cash.drawer_open": drawerOpen,
   "stock.adjust": stockAdjust,
   "product.upsert": productUpsert,
   "customer.upsert": customerUpsert,

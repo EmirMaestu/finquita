@@ -1,16 +1,21 @@
-import { formatDate, formatMoney, formatQty, ORDER_STATUS } from "@mostrador/shared";
+import { formatDate, formatMoney, formatQty, ORDER_STATUS, plural } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, MessageCircle, Star } from "lucide-react";
+import { Pencil, Plus, Star } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
 import { useCan } from "../../app/session";
 import { ApiError, api } from "../../data/api";
-import { Button } from "../../ui/Button";
+import { Avatar } from "../../ui/Avatar";
+import { Button, IconButton } from "../../ui/Button";
 import { Chip, FilterChip } from "../../ui/Chip";
-import { cx } from "../../ui/cx";
+import { DetailPanel, SplitView } from "../../ui/DetailPanel";
 import { SelectField, TextField } from "../../ui/Field";
+import { List, Row } from "../../ui/List";
+import { Notice } from "../../ui/Notice";
+import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
+import { Stat } from "../../ui/Stat";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 import { useWide } from "../../ui/useMedia";
 import {
@@ -18,7 +23,7 @@ import {
   SupplierLinkSheet,
   useCanLinkSuppliers,
 } from "../products/SupplierLinkSheet";
-import { PurchasesTabs } from "./PurchasesTabs";
+import { PurchasesHeader } from "./PurchasesTabs";
 
 export type Supplier = {
   id: string;
@@ -115,8 +120,8 @@ function SupplierForm({ supplier, onClose }: { supplier?: Supplier | null; onClo
   });
   const dayPicker = (value: number[], onChange: (v: number[]) => void, label: string) => (
     <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-      <legend className="mb-1.5 text-[13px] font-semibold">{label}</legend>
-      <div className="flex flex-wrap gap-1.5">
+      <legend className="pui-field__label mb-1.5">{label}</legend>
+      <div className="pui-chips">
         {DAYS.map((d, i) => (
           <FilterChip
             key={d}
@@ -140,7 +145,6 @@ function SupplierForm({ supplier, onClose }: { supplier?: Supplier | null; onClo
       error={error}
       footer={
         <Button
-          className="flex-1"
           disabled={!f.name.trim()}
           busy={save.isPending}
           busyLabel="Guardando…"
@@ -150,7 +154,7 @@ function SupplierForm({ supplier, onClose }: { supplier?: Supplier | null; onClo
         </Button>
       }
     >
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField
           label="Nombre"
           value={f.name}
@@ -216,133 +220,142 @@ function SupplierDetailView({ id, onEdit }: { id: string; onEdit: (s: Supplier) 
     queryKey: ["supplier", id],
     queryFn: () => api<SupplierDetail>(`/api/suppliers/${id}`),
   });
-  if (q.isPending) return <SkeletonList rows={4} className="p-4" />;
+  if (q.isPending) return <SkeletonList rows={4} />;
   if (q.isError) return <ErrorState onRetry={() => q.refetch()} />;
   const s = q.data;
   return (
-    <div className="flex flex-col gap-3 p-5 text-sm">
-      <div className="flex items-start gap-2">
-        <div className="flex-1">
-          <h2 className="m-0 text-lg font-semibold">{s.name}</h2>
+    <div className="flex flex-col gap-5">
+      <div className="flex items-start gap-3">
+        <Avatar name={s.name} size="lg" />
+        <div className="min-w-0 flex-1">
+          <h2 className="pui-title">{s.name}</h2>
           <div className="text-texto-suave">
             {[s.category, s.contactName, CHANNEL[s.channel]].filter(Boolean).join(" · ")}
           </div>
         </div>
         {canEdit && (
-          <Button variant="secondary" onClick={() => onEdit(s)}>
+          <Button variant="secondary" size="sm" onClick={() => onEdit(s)}>
             Editar
           </Button>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-lg border border-borde px-3 py-2">
-          <div className="text-xs text-texto-suave">Pedido</div>
-          {daysLabel(s.orderDays, s.scheduleNote)}
+      {s.balanceCents !== undefined && <Stat label="A pagar" value={formatMoney(s.balanceCents)} />}
+      <dl className="pui-dl">
+        <div>
+          <dt>Pedido</dt>
+          <dd>{daysLabel(s.orderDays, s.scheduleNote)}</dd>
         </div>
-        <div className="rounded-lg border border-borde px-3 py-2">
-          <div className="text-xs text-texto-suave">Entrega</div>
-          {daysLabel(s.deliveryDays, s.scheduleNote)}
+        <div>
+          <dt>Entrega</dt>
+          <dd>{daysLabel(s.deliveryDays, s.scheduleNote)}</dd>
         </div>
         {s.minOrderCents != null && (
-          <div className="rounded-lg border border-borde px-3 py-2">
-            <div className="text-xs text-texto-suave">Pedido mínimo</div>
-            {formatMoney(s.minOrderCents)}
+          <div>
+            <dt>Pedido mínimo</dt>
+            <dd>{formatMoney(s.minOrderCents)}</dd>
           </div>
         )}
-        {s.balanceCents !== undefined && (
-          <div className="rounded-lg border border-borde px-3 py-2">
-            <div className="text-xs text-texto-suave">A pagar</div>
-            <span className="font-semibold">{formatMoney(s.balanceCents)}</span>
+        {s.paymentTermsDays != null && (
+          <div>
+            <dt>Plazo de pago</dt>
+            <dd>{plural(s.paymentTermsDays, "día", "días")}</dd>
           </div>
         )}
-      </div>
-      {s.whatsapp ? (
-        <a
-          href={`https://wa.me/${s.whatsapp}`}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-2 font-semibold text-primario"
-        >
-          <MessageCircle size={18} aria-hidden /> +{s.whatsapp}
-        </a>
-      ) : (
-        <span className="text-texto-suave">
-          Sin WhatsApp: los pedidos salen en PDF o texto para copiar.
-        </span>
-      )}
-      <div className="mt-2 flex items-center gap-2">
-        <span className="flex-1 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-          Productos · {s.products.length}
-        </span>
-        {canLink && (
-          <Button variant="secondary" onClick={() => setLink({ link: null })}>
-            Agregar producto
-          </Button>
-        )}
-      </div>
-      {s.products.length === 0 && (
-        <span className="text-texto-suave">
-          Todavía no tiene productos. Vinculalos para armar los pedidos sugeridos.
-        </span>
-      )}
-      <ul className="m-0 list-none p-0" aria-label="Productos del proveedor">
-        {s.products.map((p) => (
-          <li key={p.productId} className="flex items-center gap-2 border-t border-borde py-1.5">
-            <span className="min-w-0 flex-1">
-              <span className="flex flex-wrap items-center gap-1.5">
-                {p.name}
-                {p.isPrimary && (
-                  <Chip tone="primario" icon={Star}>
-                    Principal
-                  </Chip>
-                )}
-              </span>
-              <span className="block text-xs text-texto-suave">
-                {[
-                  p.supplierCode,
-                  p.packQty != null ? `bulto × ${formatQty(p.packQty)}` : null,
-                  `stock ${formatQty(p.stockQty, p.saleUnit === "unit" ? "unit" : "kg")}`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            </span>
-            {p.costCents != null && <span className="tnum">{formatMoney(p.costCents)}</span>}
-            {canLink && (
-              <Button
-                variant="ghost"
-                aria-label={`Editar ${p.name}`}
-                onClick={() =>
-                  setLink({
-                    link: {
-                      ...p,
-                      supplierId: s.id,
-                      supplierName: s.name,
-                      productName: p.name,
-                    },
-                  })
-                }
+        {s.whatsapp && (
+          <div>
+            <dt>WhatsApp</dt>
+            <dd>
+              <a
+                href={`https://wa.me/${s.whatsapp}`}
+                target="_blank"
+                rel="noreferrer"
+                className="pui-link"
               >
-                Editar
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {s.orders.length > 0 && (
-        <>
-          <div className="mt-2 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-            Pedidos
+                +{s.whatsapp}
+              </a>
+            </dd>
           </div>
-          {s.orders.slice(0, 5).map((o) => (
-            <div key={o.id} className="flex justify-between border-t border-borde py-1.5">
-              <span>Pedido {String(o.number).padStart(4, "0")}</span>
-              <span className="text-texto-suave">
-                {ORDER_STATUS[o.status as keyof typeof ORDER_STATUS]?.label ?? o.status}
+        )}
+      </dl>
+      {!s.whatsapp && (
+        <Notice tone="neutral">Sin WhatsApp: los pedidos salen en PDF o texto para copiar.</Notice>
+      )}
+      <div className="flex flex-col gap-2">
+        <div className="flex min-h-9 items-center justify-between gap-2">
+          <h3 className="pui-title pui-title--xs">Productos · {s.products.length}</h3>
+          {canLink && (
+            <Button variant="secondary" size="sm" onClick={() => setLink({ link: null })}>
+              Agregar producto
+            </Button>
+          )}
+        </div>
+        {s.products.length === 0 && (
+          <p className="text-texto-suave">
+            Todavía no tiene productos. Vinculalos para armar los pedidos sugeridos.
+          </p>
+        )}
+        <ul className="pui-list pui-list--divided" aria-label="Productos del proveedor">
+          {s.products.map((p) => (
+            <li key={p.productId} className="flex min-h-14 items-center gap-2 py-2">
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-1.5 font-medium">
+                  {p.name}
+                  {p.isPrimary && (
+                    <Chip tone="marca" icon={Star}>
+                      Principal
+                    </Chip>
+                  )}
+                </span>
+                <span className="block text-sm text-texto-suave">
+                  {[
+                    p.supplierCode,
+                    p.packQty != null ? `bulto × ${formatQty(p.packQty)}` : null,
+                    `stock ${formatQty(p.stockQty, p.saleUnit === "unit" ? "unit" : "kg")}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
               </span>
-            </div>
+              {p.costCents != null && (
+                <span className="tnum font-semibold">{formatMoney(p.costCents)}</span>
+              )}
+              {canLink && (
+                <IconButton
+                  label={`Editar ${p.name}`}
+                  onClick={() =>
+                    setLink({
+                      link: {
+                        ...p,
+                        supplierId: s.id,
+                        supplierName: s.name,
+                        productName: p.name,
+                      },
+                    })
+                  }
+                >
+                  <Pencil aria-hidden />
+                </IconButton>
+              )}
+            </li>
           ))}
-        </>
+        </ul>
+      </div>
+      {s.orders.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <h3 className="pui-title pui-title--xs">Pedidos</h3>
+          <List className="-mx-3">
+            {s.orders.slice(0, 5).map((o) => (
+              <Row
+                key={o.id}
+                dense
+                to={`/compras/pedidos/${o.id}`}
+                title={`Pedido ${String(o.number).padStart(4, "0")}`}
+                detail={ORDER_STATUS[o.status as keyof typeof ORDER_STATUS]?.label ?? o.status}
+                chevron
+              />
+            ))}
+          </List>
+        </div>
       )}
       {link && (
         <SupplierLinkSheet
@@ -372,27 +385,35 @@ export function SuppliersPage() {
   const total = (q.data ?? []).reduce((s, x) => s + (x.balanceCents ?? 0), 0);
   if (!canSee) return <NoPermissionFor perm="count_receive" />;
   return (
-    <div className="flex flex-col gap-4 p-4 lg:p-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 hidden text-[22px] font-semibold lg:block">Compras</h1>
-        <PurchasesTabs />
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="m-0 text-lg font-semibold">Proveedores</h2>
-        <span className="text-texto-suave">· {q.data?.length ?? 0}</span>
-        <span className="flex-1" />
-        {q.data?.some((s) => s.balanceCents !== undefined) && (
-          <span className="text-sm">
-            A pagar <strong>{formatMoney(total)}</strong>
-          </span>
-        )}
-        {canPriceList && (
-          <Button variant="secondary" onClick={() => navigate("/compras/listas")}>
-            Cargar lista de precios
-          </Button>
-        )}
-        {canEdit && <Button onClick={() => setForm({ s: null })}>Nuevo</Button>}
-      </div>
+    <Page>
+      <PurchasesHeader
+        actions={
+          (wide || !open) && (
+            <>
+              {canPriceList && (
+                <Button variant="outline" onClick={() => navigate("/compras/listas")}>
+                  Cargar lista de precios
+                </Button>
+              )}
+              {canEdit && (
+                <Button
+                  icon={<Plus aria-hidden />}
+                  aria-label="Nuevo proveedor"
+                  onClick={() => setForm({ s: null })}
+                >
+                  Nuevo
+                </Button>
+              )}
+            </>
+          )
+        }
+      />
+      {(wide || !open) && q.data?.some((s) => s.balanceCents !== undefined) && (
+        <p className="text-texto-suave">
+          {plural(q.data.length, "proveedor", "proveedores")} · les debés{" "}
+          <strong className="tnum font-semibold text-texto">{formatMoney(total)}</strong>
+        </p>
+      )}
       {q.isPending ? (
         <SkeletonList />
       ) : q.isError ? (
@@ -408,84 +429,55 @@ export function SuppliersPage() {
           }
         />
       ) : (
-        <div className={cx("grid gap-4", open ? "lg:grid-cols-[minmax(0,1fr)_420px]" : "")}>
-          <ul
-            className={cx(
-              "m-0 list-none overflow-hidden rounded-card border border-borde bg-superficie p-0",
-              !wide && open && "hidden",
-            )}
-            aria-label="Proveedores"
-          >
-            {q.data.map((s) => (
-              <li key={s.id}>
-                <button
-                  type="button"
+        <SplitView
+          open={Boolean(open)}
+          columns="lg:grid-cols-[minmax(0,1fr)_440px]"
+          list={
+            <List card label="Proveedores">
+              {q.data.map((s) => (
+                <Row
+                  key={s.id}
                   onClick={() => setOpen(s.id)}
-                  className={cx(
-                    "flex w-full items-center gap-3 border-b border-borde px-4 py-3 text-left",
-                    open === s.id && "bg-primario-suave/60",
-                  )}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="font-semibold">{s.name}</span>
-                    <span className="block truncate text-[13px] text-texto-suave">
-                      {s.category} · pedido {daysLabel(s.orderDays, s.scheduleNote).toLowerCase()}
-                      {s.deliveryDays?.length || !s.scheduleNote
-                        ? ` · entrega ${daysLabel(s.deliveryDays, s.scheduleNote).toLowerCase()}`
-                        : ""}
-                    </span>
-                    <span className="block text-xs text-texto-suave">
-                      {CHANNEL[s.channel]}
-                      {s.lastOrderAt
-                        ? ` · último: ${formatDate(new Date(s.lastOrderAt)).slice(0, 5)}`
-                        : ""}
-                    </span>
-                  </span>
-                  {/* En el celular el canal ya está en la línea de abajo: el chip solo en la compu. */}
-                  <span className="hidden lg:inline-flex">
-                    {s.whatsapp ? (
-                      <Chip tone="ok" icon={MessageCircle}>
-                        WhatsApp
-                      </Chip>
-                    ) : (
-                      <Chip>Sin WhatsApp</Chip>
-                    )}
-                  </span>
-                  {s.balanceCents !== undefined && (
-                    <span
-                      className={cx(
-                        "tnum min-w-24 text-right font-semibold",
-                        s.balanceCents ? "" : "text-texto-suave",
-                      )}
-                    >
-                      {formatMoney(s.balanceCents)}
-                    </span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {open && (
-            <aside
-              aria-label="Ficha del proveedor"
-              className="rounded-card border border-borde bg-superficie"
-            >
-              {!wide && (
-                <Button
-                  variant="ghost"
-                  className="m-2"
-                  icon={<ChevronLeft size={18} />}
-                  onClick={() => setOpen(null)}
-                >
-                  Proveedores
-                </Button>
-              )}
-              <SupplierDetailView key={open} id={open} onEdit={(s) => setForm({ s })} />
-            </aside>
-          )}
-        </div>
+                  selected={open === s.id}
+                  leading={<Avatar name={s.name} />}
+                  title={s.name}
+                  detail={[
+                    s.category,
+                    (s.orderDays?.length || s.scheduleNote) &&
+                      `pedido ${daysLabel(s.orderDays, s.scheduleNote).toLowerCase()}`,
+                    s.deliveryDays?.length &&
+                      `entrega ${daysLabel(s.deliveryDays, s.scheduleNote).toLowerCase()}`,
+                    s.whatsapp || s.channel !== "whatsapp" ? CHANNEL[s.channel] : "sin WhatsApp",
+                    s.lastOrderAt &&
+                      `último pedido ${formatDate(new Date(s.lastOrderAt)).slice(0, 5)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  trailing={
+                    s.balanceCents !== undefined && (
+                      <span className={s.balanceCents ? "" : "font-normal text-texto-suave"}>
+                        {formatMoney(s.balanceCents)}
+                      </span>
+                    )
+                  }
+                />
+              ))}
+            </List>
+          }
+          detail={
+            open && (
+              <DetailPanel
+                label="Ficha del proveedor"
+                backLabel="Proveedores"
+                onBack={() => setOpen(null)}
+              >
+                <SupplierDetailView key={open} id={open} onEdit={(s) => setForm({ s })} />
+              </DetailPanel>
+            )
+          }
+        />
       )}
       {form && <SupplierForm supplier={form.s} onClose={() => setForm(null)} />}
-    </div>
+    </Page>
   );
 }

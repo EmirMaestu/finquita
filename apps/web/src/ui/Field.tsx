@@ -15,8 +15,16 @@ type FieldProps = {
   className?: string;
 };
 
-const control =
-  "h-12 w-full rounded-lg border bg-superficie px-3 text-base text-texto outline-none lg:h-11 lg:text-[15px] placeholder:text-texto-apagado placeholder:italic focus:border-2 focus:border-primario focus:px-[11px] focus:shadow-[0_0_0_3px_var(--primario-suave)] disabled:bg-fondo disabled:text-texto-apagado";
+function Help({ hint, error }: { hint?: ReactNode; error?: string | null }) {
+  if (error)
+    return (
+      <span className="pui-field__error">
+        <CircleAlert aria-hidden />
+        {error}
+      </span>
+    );
+  return hint ? <span className="pui-field__hint font-normal">{hint}</span> : null;
+}
 
 export const TextField = forwardRef<
   HTMLInputElement,
@@ -24,29 +32,38 @@ export const TextField = forwardRef<
 >(function TextField({ label, hint, error, className, ...rest }, ref) {
   const id = useId();
   return (
-    <label
-      htmlFor={id}
-      className={cx("flex flex-col gap-1.5 text-[13px] font-semibold", className)}
-    >
-      {label}
+    <label htmlFor={id} className={cx("pui-field", className)}>
+      <span className="pui-field__label">{label}</span>
       <input
         id={id}
         ref={ref}
         aria-invalid={Boolean(error)}
-        className={cx(control, error ? "border-2 border-peligro px-[11px]" : "border-borde")}
+        className={cx(
+          "pui-input",
+          (rest.inputMode === "decimal" || rest.inputMode === "numeric") && "pui-input--num",
+        )}
         {...rest}
       />
-      {error ? (
-        <span className="flex items-center gap-1.5 text-xs font-semibold text-peligro">
-          <CircleAlert size={14} aria-hidden />
-          {error}
-        </span>
-      ) : (
-        hint && <span className="text-xs font-normal text-texto-suave">{hint}</span>
-      )}
+      <Help hint={hint} error={error} />
     </label>
   );
 });
+
+/** Campo corto para una cantidad o un precio dentro de una fila o una tabla. */
+export const CellInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
+  function CellInput({ className, ...rest }, ref) {
+    return (
+      <input
+        ref={ref}
+        className={cx(
+          "pui-input pui-input--sm pui-input--num shrink-0 px-3 text-right font-semibold",
+          className ?? "w-24",
+        )}
+        {...rest}
+      />
+    );
+  },
+);
 
 export function SelectField({
   label,
@@ -58,19 +75,17 @@ export function SelectField({
 }: FieldProps & SelectHTMLAttributes<HTMLSelectElement>) {
   const id = useId();
   return (
-    <label
-      htmlFor={id}
-      className={cx("flex flex-col gap-1.5 text-[13px] font-semibold", className)}
-    >
-      {label}
-      <select id={id} className={cx(control, "border-borde")} {...rest}>
+    <label htmlFor={id} className={cx("pui-field", className)}>
+      <span className="pui-field__label">{label}</span>
+      <select
+        id={id}
+        aria-invalid={Boolean(error)}
+        className="pui-input pui-select truncate"
+        {...rest}
+      >
         {children}
       </select>
-      {error ? (
-        <span className="text-xs font-semibold text-peligro">{error}</span>
-      ) : (
-        hint && <span className="text-xs font-normal text-texto-suave">{hint}</span>
-      )}
+      <Help hint={hint} error={error} />
     </label>
   );
 }
@@ -80,40 +95,29 @@ export function Toggle({
   hint,
   checked,
   onChange,
+  disabled,
 }: {
   label: string;
   hint?: string;
   checked: boolean;
   onChange: (v: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
-    <label className="flex min-h-12 cursor-pointer items-center gap-3 text-[15px]">
-      <span className="flex flex-1 flex-col">
-        <span className="font-medium">{label}</span>
-        {hint && <span className="text-xs text-texto-suave">{hint}</span>}
+    <label className="pui-choice pui-choice--end min-h-12">
+      <span className="pui-choice__body">
+        <span className="font-semibold">{label}</span>
+        {hint && <span className="pui-choice__hint">{hint}</span>}
       </span>
       <input
         type="checkbox"
         role="switch"
         aria-checked={checked}
         checked={checked}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
-        className="peer sr-only"
+        className="pui-switch"
       />
-      <span
-        aria-hidden
-        className={cx(
-          "relative h-7 w-12 shrink-0 rounded-full transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-foco",
-          checked ? "bg-primario" : "bg-borde",
-        )}
-      >
-        <span
-          className={cx(
-            "absolute top-0.5 size-6 rounded-full bg-white shadow transition-all",
-            checked ? "left-[22px]" : "left-0.5",
-          )}
-        />
-      </span>
     </label>
   );
 }

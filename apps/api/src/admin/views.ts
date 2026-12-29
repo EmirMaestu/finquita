@@ -30,29 +30,34 @@ export function bytes(n: number | null): string {
 }
 
 const CSS = `
-:root{--fondo:#faf8f5;--superficie:#fff;--borde:#e7e2da;--texto:#1f1b16;--suave:#6b635a;
---primario:#1f6b4f;--primario-texto:#1f6b4f;--exito:#177a48;--exito-s:#e3f2e9;--peligro:#c2362f;--peligro-s:#fbe5e3}
-@media (prefers-color-scheme:dark){:root{--fondo:#14120f;--superficie:#1d1a16;--borde:#34302a;
---texto:#f2eee8;--suave:#b3aaa0;--primario-texto:#6fcf9f;--exito:#5fd08f;--exito-s:#17301f;
---peligro:#ff8a80;--peligro-s:#3a1c1a}}
+:root{color-scheme:light;--fondo:#fff;--superficie:#fff;--borde:#dfe1de;--borde-f:#868685;--texto:#0e0f0c;--suave:#454745;
+--bruma:#e8ebe6;--accion:#9fe870;--accion-2:#8cdd5a;--sobre-accion:#163300;--tinta:#163300;--niebla:#e2f6d5;--sobre-niebla:#163300;
+--exito:#054d28;--exito-s:#e2f6d5;--peligro:#a01c24;--peligro-s:#fbe7e8}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--fondo:#11140f;--superficie:#1c2019;--borde:#343a2f;--borde-f:#737a6e;
+--texto:#f3f6f0;--suave:#c8cec3;--bruma:#262b22;--accion-2:#b5f190;--tinta:#9fe870;--niebla:#2a3b1c;--sobre-niebla:#d6f8bf;
+--exito:#9fe870;--exito-s:#1d3a1a;--peligro:#ffb3b5;--peligro-s:#431b1d}}
 *{box-sizing:border-box}body{margin:0;background:var(--fondo);color:var(--texto);
-font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:960px;margin:0 auto;padding:16px}
-header{display:flex;justify-content:space-between;align-items:center;gap:8px}
-h1{font-size:20px;margin:8px 0}h2{font-size:17px;margin:24px 0 8px}
-section{background:var(--superficie);border:1px solid var(--borde);border-radius:12px;padding:16px}
-table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 6px;
-border-bottom:1px solid var(--borde);vertical-align:middle}th{color:var(--suave);font-weight:500}
-.scroll{overflow-x:auto}.ok{color:var(--exito)}.mal{color:var(--peligro)}.suave{color:var(--suave)}
-.flash{padding:12px;border-radius:8px;margin:12px 0}.flash.ok{background:var(--exito-s)}
-.flash.error{background:var(--peligro-s)}code{font-size:18px;font-weight:600;letter-spacing:1px}
-form{display:inline-flex;gap:6px;margin:2px 0}input{font:inherit;padding:6px 8px;
-border:1px solid var(--borde);border-radius:8px;background:var(--superficie);color:var(--texto)}
-input[name=pin]{width:90px}button{font:inherit;padding:6px 12px;border-radius:8px;
-border:1px solid var(--primario);background:var(--primario);color:#fff;cursor:pointer}
-button.sec{background:transparent;color:var(--primario-texto);border-color:var(--primario-texto)}
-a{color:var(--primario-texto)}
-.login{max-width:360px;margin:15vh auto}.login form{display:flex;flex-direction:column;width:100%}
+font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 56px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:30px;line-height:36px;letter-spacing:-.03em;font-weight:600;margin:8px 0}
+h2{font-size:20px;line-height:28px;letter-spacing:-.015em;font-weight:600;margin:32px 0 12px}
+section{background:var(--superficie);border:1px solid var(--borde);border-radius:16px;padding:8px 20px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:12px 20px 12px 0;
+border-bottom:1px solid var(--borde);vertical-align:middle}tr:last-child>*{border-bottom:0}
+th{color:var(--suave);font-weight:500;font-size:14px}
+.scroll{overflow-x:auto}.ok{color:var(--exito)}.mal{color:var(--peligro);font-weight:600}.suave{color:var(--suave)}
+.flash{padding:16px;border-radius:16px;margin:16px 0}.flash.ok{background:var(--exito-s)}
+.flash.error{background:var(--peligro-s);color:var(--peligro)}code{font-size:18px;font-weight:600;letter-spacing:1px}
+form{display:inline-flex;gap:8px;margin:4px 0}input{font:inherit;min-height:44px;padding:8px 14px;
+border:1px solid var(--borde-f);border-radius:10px;background:var(--superficie);color:var(--texto)}
+input[name=pin]{width:120px}button{font:inherit;font-weight:600;min-height:44px;padding:8px 18px;border-radius:999px;
+border:0;background:var(--accion);color:var(--sobre-accion);cursor:pointer;white-space:nowrap}
+button:hover{background:var(--accion-2)}
+button.sec{background:var(--niebla);color:var(--sobre-niebla)}button.sec:hover{filter:brightness(.95)}
+a{color:var(--tinta);font-weight:600;text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--tinta);outline-offset:2px}
+.login{max-width:360px;margin:15vh auto}.login form{display:flex;flex-direction:column;gap:12px;width:100%}
 `;
 
 function layout(title: string, body: HtmlEscapedString | Promise<HtmlEscapedString>) {

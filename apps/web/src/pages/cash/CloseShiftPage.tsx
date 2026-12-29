@@ -11,7 +11,7 @@ import {
   signedMoney,
 } from "@mostrador/shared";
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert, EyeOff } from "lucide-react";
+import { EyeOff, Wallet } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
@@ -25,9 +25,13 @@ import { useSettings } from "../../data/settings";
 import { Button } from "../../ui/Button";
 import { cx } from "../../ui/cx";
 import { TextField } from "../../ui/Field";
+import { Key } from "../../ui/Key";
 import { MoreFields } from "../../ui/MoreFields";
-import { Skeleton } from "../../ui/States";
+import { Notice } from "../../ui/Notice";
+import { Page, PageHeader } from "../../ui/Page";
+import { EmptyState, Skeleton } from "../../ui/States";
 import { Stepper } from "../../ui/Stepper";
+import { Steps } from "../../ui/Steps";
 import { toast } from "../../ui/toast";
 import { ClosingReceipt } from "./ClosingReceipt";
 
@@ -124,13 +128,17 @@ export function CloseShiftPage() {
   if (!can) return <NoPermissionFor perm="shift" />;
   if (step === "done" && lines)
     return <ClosingReceipt lines={lines} onDone={() => navigate("/caja")} />;
-  if (!reg.ready) return <Skeleton className="m-6 h-64" />;
+  if (!reg.ready) return <Skeleton className="m-4 h-64 rounded-card lg:m-10" />;
   if (!shift) {
     return (
-      <div className="p-6">
-        <p>No hay un turno abierto en {reg.registerName}.</p>
-        <Button onClick={() => navigate("/caja")}>Ir a Caja</Button>
-      </div>
+      <Page>
+        <EmptyState
+          icon={<Wallet />}
+          title={`No hay un turno abierto en ${reg.registerName}`}
+          body="Para hacer el arqueo primero hay que abrir la caja."
+          action={<Button onClick={() => navigate("/caja")}>Ir a Caja</Button>}
+        />
+      </Page>
     );
   }
 
@@ -261,17 +269,19 @@ export function CloseShiftPage() {
   };
 
   return (
-    <div className="flex flex-col gap-4 p-4 lg:p-6">
-      <div className="flex flex-wrap items-baseline gap-3">
-        <h1 className="m-0 text-[22px] font-semibold">
-          Arqueo y cierre · {reg.registerName} · {shiftName(new Date(shift.openedAt))}
-        </h1>
-        <span className="text-texto-suave">{reg.cashierName}</span>
-      </div>
+    <Page>
+      <PageHeader
+        title="Arqueo y cierre"
+        detail={[reg.registerName, shiftName(new Date(shift.openedAt)), reg.cashierName]
+          .filter(Boolean)
+          .join(" · ")}
+        back={{ label: "Volver a Caja", to: "/caja" }}
+      />
+      <Steps steps={["Contar", "Resultado"]} current={step === "count" ? 0 : 1} />
       {/* Enter: en el conteo, "Ver resultado"; en el resultado, cerrar (ronda 3: con teclado). */}
       <section
         aria-label="Arqueo"
-        className="grid grid-cols-1 gap-4 lg:grid-cols-[480px_minmax(0,1fr)]"
+        className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[440px_minmax(0,1fr)]"
         onKeyDown={(e) => {
           if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
           e.preventDefault();
@@ -282,17 +292,20 @@ export function CloseShiftPage() {
       >
         <section
           aria-label="Contá el efectivo"
-          className="flex flex-col overflow-hidden rounded-card border border-borde bg-superficie"
+          className={cx(
+            "pui-card pui-card--flush flex flex-col",
+            // En el celular, el resultado ocupa la pantalla; "Volver a contar" trae los billetes.
+            step === "result" && "hidden xl:flex",
+          )}
         >
-          <div className="flex items-center gap-2 border-b border-borde px-4 py-3">
-            <span className="font-semibold">1 · Contá el efectivo</span>
-            <span className="flex-1" />
+          <div className="flex flex-wrap items-center justify-between gap-x-3 px-5 pt-5 pb-3">
+            <h2 className="pui-title pui-title--sm">Contá el efectivo</h2>
             {settings.cash.blindCount ? (
-              <span className="inline-flex items-center gap-1.5 text-xs text-texto-suave">
-                <EyeOff size={14} aria-hidden /> Conteo ciego: no ves el esperado
+              <span className="inline-flex items-center gap-1.5 text-sm text-texto-suave">
+                <EyeOff size={16} aria-hidden /> Conteo ciego: no ves el esperado
               </span>
             ) : (
-              <span className="text-xs text-texto-suave">
+              <span className="text-sm text-texto-suave">
                 Esperado {formatMoney(v?.summary.expectedCashCents ?? 0)}
               </span>
             )}
@@ -302,7 +315,7 @@ export function CloseShiftPage() {
             return (
               <div
                 key={d}
-                className="grid h-14 grid-cols-[72px_1fr_84px] items-center gap-2 lg:grid-cols-[90px_1fr_110px] lg:gap-3 border-b border-borde px-4 lg:h-12"
+                className="grid min-h-15 grid-cols-[72px_1fr_84px] items-center gap-2 border-t border-borde px-5 lg:min-h-14 lg:grid-cols-[90px_1fr_110px] lg:gap-3"
               >
                 <span className="tnum font-semibold">{formatMoney(d * 100)}</span>
                 <Stepper
@@ -318,32 +331,26 @@ export function CloseShiftPage() {
               </div>
             );
           })}
-          <div className="mt-auto flex items-center justify-between border-t border-borde bg-fondo px-4 py-3.5">
+          <div className="flex items-center justify-between border-t border-borde bg-marca-suave px-5 py-4 text-sobre-marca-suave">
             <span className="font-semibold">Efectivo contado</span>
-            <output
-              aria-label="Efectivo contado"
-              className="tnum text-[28px] font-semibold tracking-[-.02em]"
-            >
+            <output aria-label="Efectivo contado" className="pui-money pui-money--lg">
               {formatMoney(counted)}
             </output>
           </div>
         </section>
 
         <div className="flex flex-col gap-4">
-          <section
-            aria-label="Otros medios"
-            className="flex flex-col gap-2.5 rounded-card border border-borde bg-superficie px-5 py-4"
-          >
+          <section aria-label="Otros medios" className="pui-card flex flex-col gap-4 py-3">
             {/* Controlar los otros medios es opcional: plegado, el cierre se ve más corto. */}
             <MoreFields
-              label="2 · Controlar tarjeta, QR y transferencias (opcional)"
+              label="Controlar tarjeta, QR y transferencias (opcional)"
               open={Object.values(other).some((x) => x?.trim()) || otherInvalid}
             >
-              <div className="text-[13px] text-texto-suave">
+              <div className="text-sm text-texto-suave">
                 Cargá el total de los cupones del posnet y de la app del banco. Lo que dejes vacío
                 no se controla (queda como lo registró el sistema).
               </div>
-              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3">
                 {OTHER.map((o) => (
                   <TextField
                     key={o.method}
@@ -357,83 +364,89 @@ export function CloseShiftPage() {
                 ))}
               </div>
             </MoreFields>
-            {step === "count" && (
-              <div className="flex flex-wrap items-center gap-3">
-                <Button onClick={() => setStep("result")} disabled={!v || otherInvalid}>
-                  Ver resultado{desktop ? " · Enter" : ""}
-                </Button>
-                {!v && (
-                  <span className="text-[13px] text-texto-suave">
-                    {view.isError ? "No pudimos cargar el turno." : "Cargando el turno…"}
-                  </span>
-                )}
-                {v && otherInvalid && (
-                  <span className="text-[13px] font-semibold text-peligro">
-                    Revisá los montos de otros medios.
-                  </span>
-                )}
-              </div>
-            )}
           </section>
+          {step === "count" && (
+            <div className="flex flex-col gap-3">
+              <Button size="lg" onClick={() => setStep("result")} disabled={!v || otherInvalid}>
+                Ver resultado {desktop && <Key>Enter</Key>}
+              </Button>
+              {!v && (
+                <span className="text-center text-sm text-texto-suave">
+                  {view.isError ? "No pudimos cargar el turno." : "Cargando el turno…"}
+                </span>
+              )}
+              {v && otherInvalid && (
+                <Notice tone="error">Revisá los montos de otros medios.</Notice>
+              )}
+            </div>
+          )}
 
           {step === "result" && result && (
-            <section
-              aria-label="Resultado"
-              className="flex flex-col overflow-hidden rounded-card border border-borde bg-superficie"
-            >
-              <div className="border-b border-borde px-5 py-3 font-semibold">3 · Resultado</div>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="h-8 bg-fondo text-left text-xs font-semibold text-texto-suave">
-                    <th className="px-5 font-semibold">Medio</th>
-                    <th className="text-right font-semibold">Sistema</th>
-                    <th className="text-right font-semibold">Contado</th>
-                    <th className="px-5 text-right font-semibold">Diferencia</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.rows.map((r) => (
-                    <tr key={r.method} className="h-10 border-b border-borde">
-                      <td className="px-5">{r.label}</td>
-                      <td className="tnum text-right text-texto-suave">
-                        {formatMoney(r.systemCents)}
-                      </td>
-                      <td className="tnum text-right">{formatMoney(r.countedCents)}</td>
-                      <td
-                        className={cx(
-                          "tnum px-5 text-right font-semibold",
-                          r.differenceCents > 0
-                            ? "text-exito"
-                            : r.differenceCents < 0
-                              ? "text-peligro"
-                              : "",
-                        )}
-                      >
-                        {signedMoney(r.differenceCents)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {needsNote && (
-                <div
-                  role="alert"
-                  className="mx-5 mt-3 flex items-center gap-3 rounded-lg bg-peligro-suave px-3.5 py-3 text-peligro"
+            <section aria-label="Resultado" className="pui-card flex scroll-mt-24 flex-col gap-5">
+              <div className="flex flex-col items-start gap-1">
+                <h2 className="pui-title pui-title--sm">Resultado</h2>
+                <span
+                  className={cx(
+                    "pui-money pui-money--lg",
+                    result.cashDifferenceCents < 0 && "text-peligro",
+                    result.cashDifferenceCents > 0 && "text-exito",
+                  )}
                 >
-                  <CircleAlert size={20} aria-hidden />
-                  <div className="flex flex-col">
-                    <span className="font-semibold">
-                      {result.cashDifferenceCents < 0 ? "Faltan" : "Sobran"}{" "}
-                      {formatMoney(Math.abs(result.cashDifferenceCents))} en efectivo, más que la
-                      tolerancia de {formatMoney(v?.toleranceCents ?? 0)}
-                    </span>
-                    <span className="text-[13px]">
-                      El comentario es obligatorio y el dueño recibe un aviso.
-                    </span>
-                  </div>
-                </div>
+                  {result.cashDifferenceCents === 0
+                    ? "La caja da justo"
+                    : `${result.cashDifferenceCents < 0 ? "Faltan" : "Sobran"} ${formatMoney(Math.abs(result.cashDifferenceCents))}`}
+                </span>
+              </div>
+              <div className="pui-table-wrap">
+                <table className="pui-table">
+                  <thead>
+                    <tr>
+                      <th>Medio</th>
+                      <th className="is-num hidden sm:table-cell">Sistema</th>
+                      <th className="is-num">Contado</th>
+                      <th className="is-num">Diferencia</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.rows.map((r) => (
+                      <tr key={r.method}>
+                        <td>
+                          {r.label}
+                          <span className="block text-texto-suave sm:hidden">
+                            Sistema {formatMoney(r.systemCents)}
+                          </span>
+                        </td>
+                        <td className="is-num hidden text-texto-suave sm:table-cell">
+                          {formatMoney(r.systemCents)}
+                        </td>
+                        <td className="is-num">{formatMoney(r.countedCents)}</td>
+                        <td
+                          className={cx(
+                            "is-num font-semibold",
+                            r.differenceCents > 0
+                              ? "text-exito"
+                              : r.differenceCents < 0
+                                ? "text-peligro"
+                                : "",
+                          )}
+                        >
+                          {signedMoney(r.differenceCents)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {needsNote && (
+                <Notice
+                  tone="error"
+                  role="alert"
+                  title={`${result.cashDifferenceCents < 0 ? "Faltan" : "Sobran"} ${formatMoney(Math.abs(result.cashDifferenceCents))} en efectivo, más que la tolerancia de ${formatMoney(v?.toleranceCents ?? 0)}`}
+                >
+                  El comentario es obligatorio y el dueño recibe un aviso.
+                </Notice>
               )}
-              <div className="mx-5 mt-3">
+              <div>
                 <TextField
                   label={needsNote ? "Comentario (obligatorio)" : "Comentario"}
                   autoFocus
@@ -443,7 +456,7 @@ export function CloseShiftPage() {
                   error={needsNote && !note.trim() ? "Contá qué pasó para poder cerrar." : null}
                 />
               </div>
-              <div className="mx-5 mt-3 grid grid-cols-2 gap-2.5">
+              <div className="grid items-end gap-4 sm:grid-cols-2">
                 <TextField
                   label="Queda de fondo para el próximo turno"
                   inputMode="decimal"
@@ -451,13 +464,13 @@ export function CloseShiftPage() {
                   onChange={(e) => setLeft(e.target.value)}
                   error={leftError}
                 />
-                <div className="flex flex-col gap-0.5 rounded-lg border border-borde px-3 py-2.5">
-                  <span className="text-xs text-texto-suave">Se retira a la caja fuerte</span>
-                  <span className="tnum text-lg font-semibold">{formatMoney(withdrawn)}</span>
+                <div className="flex flex-col gap-0.5 self-start rounded-ui bg-neutro px-4 py-2.5">
+                  <span className="text-sm text-texto-medio">Se retira a la caja fuerte</span>
+                  <span className="pui-money text-xl">{formatMoney(withdrawn)}</span>
                 </div>
               </div>
-              <div className="mt-4 flex justify-end gap-2 border-t border-borde px-5 py-3.5">
-                <Button variant="secondary" onClick={() => setStep("count")}>
+              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <Button variant="outline" onClick={() => setStep("count")}>
                   Volver a contar
                 </Button>
                 <Button
@@ -466,13 +479,13 @@ export function CloseShiftPage() {
                   locked={othersShift && isCashier}
                 >
                   {me?.member.role === "owner" ? "Cerrar turno" : "Cerrar turno y avisar al dueño"}
-                  {desktop ? " · Enter" : ""}
+                  {desktop && <Key>Enter</Key>}
                 </Button>
               </div>
             </section>
           )}
         </div>
       </section>
-    </div>
+    </Page>
   );
 }

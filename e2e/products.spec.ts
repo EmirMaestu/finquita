@@ -3,7 +3,7 @@ import { loginOwner } from "./helpers";
 
 test("el dueño crea un producto y le cambia el precio", async ({ page }) => {
   await loginOwner(page);
-  await page.getByRole("link", { name: "Productos" }).click();
+  await page.getByRole("link", { name: "Productos", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Productos" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Productos" })).toContainText(
     "Yerba Playadito 1 kg",

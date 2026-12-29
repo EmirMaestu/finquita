@@ -1,8 +1,16 @@
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ButtonSize, type ButtonVariant, buttonClass } from "./Button";
 import { cx } from "./cx";
 
-export type MenuItem = { label: string; onSelect: () => void; icon?: ReactNode; hidden?: boolean };
+export type MenuItem = {
+  label: string;
+  onSelect: () => void;
+  icon?: ReactNode;
+  hidden?: boolean;
+  /** Borra o anula: en rojo. */
+  danger?: boolean;
+};
 
 /** Menú desplegable ("Más acciones"). */
 export function Menu({
@@ -11,6 +19,8 @@ export function Menu({
   className,
   align = "right",
   up = false,
+  variant = "neutral",
+  size = "md",
 }: {
   label: string;
   items: MenuItem[];
@@ -18,6 +28,8 @@ export function Menu({
   align?: "left" | "right";
   /** Abre hacia arriba (para un menú al pie de la pantalla). */
   up?: boolean;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -41,18 +53,18 @@ export function Menu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="inline-flex h-11 items-center lg:h-9 gap-1.5 rounded-lg border border-borde bg-superficie px-3 text-[13px] font-semibold hover:bg-neutro-suave"
+        className={buttonClass({ variant, size })}
       >
         {label}
-        <ChevronDown size={16} aria-hidden />
+        <ChevronDown aria-hidden />
       </button>
       {open && (
         <div
           role="menu"
           className={cx(
-            "absolute z-30 flex w-60 flex-col rounded-card border border-borde bg-superficie p-1 shadow-lg",
-            align === "right" ? "right-0" : "left-0",
-            up ? "bottom-12" : "top-11",
+            "pui-menu pui-menu--anchored w-max",
+            align === "right" && "pui-menu--end",
+            up && "pui-menu--up",
           )}
         >
           {items
@@ -66,7 +78,7 @@ export function Menu({
                   setOpen(false);
                   i.onSelect();
                 }}
-                className="flex h-12 items-center gap-2 rounded-lg px-3 text-left text-sm font-medium lg:h-10 hover:bg-neutro-suave"
+                className={cx("pui-option", i.danger && "pui-option--danger")}
               >
                 {i.icon}
                 {i.label}

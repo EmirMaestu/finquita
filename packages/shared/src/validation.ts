@@ -221,3 +221,7 @@ export function assertOp(type: OpType, payload: unknown): void {
   const errors = checkOp(type, payload);
   if (errors.length) throw new OpValidationError(errors, type);
 }
+
+/** Usuario para entrar sin email: minúsculas, números, punto y guiones. */
+export const USERNAME_RE = /^[a-z0-9._-]{3,30}$/;
+export const MIN_PASSWORD = 8;

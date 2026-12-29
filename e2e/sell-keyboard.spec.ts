@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { apiFromPage, ensureShiftOpen, loginWithPin, scanWithGun } from "./helpers";
+import { apiFromPage, ensureShiftOpen, loginAs, scanWithGun } from "./helpers";
 
 test("vende 4 productos usando solo el teclado", async ({ page }) => {
-  await loginWithPin(page, "Tomás", "4567");
+  await loginAs(page, "tomas");
   await page.goto("/vender");
   await ensureShiftOpen(page);
   const search = page.getByLabel("Escaneá o buscá por nombre");
@@ -78,7 +78,7 @@ test("vende 4 productos usando solo el teclado", async ({ page }) => {
 test("cobro combinado solo con teclado: Enter sobre Tarjeta la elige, no cobra en efectivo", async ({
   page,
 }) => {
-  await loginWithPin(page, "Tomás", "4567");
+  await loginAs(page, "tomas");
   await page.goto("/vender");
   await ensureShiftOpen(page);
   await expect(page.getByRole("button", { name: /Pan francés/ })).toBeVisible({ timeout: 20_000 });
@@ -130,11 +130,12 @@ test("cobro combinado solo con teclado: Enter sobre Tarjeta la elige, no cobra e
 test("la tecla que cierra la pantalla verde llega a la venta nueva: '2 *' multiplica", async ({
   page,
 }) => {
-  await loginWithPin(page, "Tomás", "4567");
+  await loginAs(page, "tomas");
   await page.goto("/vender");
   await ensureShiftOpen(page);
   await expect(page.getByRole("button", { name: /Pan francés/ })).toBeVisible({ timeout: 20_000 });
   await scanWithGun(page, "7790000003028");
+  await expect(page.getByRole("status", { name: "Total" })).toHaveText("$ 1.900");
   await page.keyboard.press("F12");
   await page.keyboard.press("Enter");
   const done = page.getByRole("button", { name: "Venta lista" });
@@ -152,7 +153,7 @@ test("la tecla que cierra la pantalla verde llega a la venta nueva: '2 *' multip
 });
 
 test("código no cargado: F3 adentro del diálogo vende como varios", async ({ page }) => {
-  await loginWithPin(page, "Tomás", "4567");
+  await loginAs(page, "tomas");
   await page.goto("/vender");
   await ensureShiftOpen(page);
   await expect(page.getByRole("button", { name: /Pan francés/ })).toBeVisible({ timeout: 20_000 });
@@ -163,7 +164,7 @@ test("código no cargado: F3 adentro del diálogo vende como varios", async ({ p
 });
 
 test("efectivo rápido con el teclado: Ctrl+3 suma $ 10.000", async ({ page }) => {
-  await loginWithPin(page, "Tomás", "4567");
+  await loginAs(page, "tomas");
   await page.goto("/vender");
   await ensureShiftOpen(page);
   await expect(page.getByRole("button", { name: /Pan francés/ })).toBeVisible({ timeout: 20_000 });
@@ -177,7 +178,7 @@ test("efectivo rápido con el teclado: Ctrl+3 suma $ 10.000", async ({ page }) =
 });
 
 test("Enter abre la línea elegida: descuento a ese producto y nota (T62)", async ({ page }) => {
-  await loginWithPin(page, "Tomás", "4567");
+  await loginAs(page, "tomas");
   await page.goto("/vender");
   await ensureShiftOpen(page);
   await expect(page.getByRole("button", { name: /Pan francés/ })).toBeVisible({ timeout: 20_000 });

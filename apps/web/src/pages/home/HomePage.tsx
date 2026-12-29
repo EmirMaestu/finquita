@@ -11,6 +11,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   CircleAlert,
+  CircleCheck,
   ClipboardList,
   Info,
   PackageCheck,
@@ -27,10 +28,18 @@ import { useGrant, useMe } from "../../app/session";
 import { useShell } from "../../app/shell";
 import { api } from "../../data/api";
 import { scanRouter } from "../../scan/GlobalScan";
+import { IconBubble } from "../../ui/Avatar";
+import { BarChart } from "../../ui/BarChart";
 import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
 import { cx } from "../../ui/cx";
-import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
-import { FirstSteps, useSetupStatus } from "./Setup";
+import { List, Row } from "../../ui/List";
+import { keepMoney } from "../../ui/Money";
+import { Notice, NoticeAction } from "../../ui/Notice";
+import { Page, PageHeader } from "../../ui/Page";
+import { Stat, Stats } from "../../ui/Stat";
+import { EmptyState, ErrorState, Skeleton, SkeletonList } from "../../ui/States";
+import { FirstSteps, useSetupStatus, Welcome } from "./Setup";
 
 export type Attention = {
   key: string;
@@ -59,18 +68,19 @@ type Dashboard = {
 };
 type Tasks = { tasks: { key: string; text: string; detail: string; path: string }[] };
 
-const METHOD_COLOR: Record<PaymentMethodCode, string> = {
-  cash: "bg-primario",
-  debit: "bg-info",
-  qr: "bg-[#7a5af5]",
-  transfer: "bg-alerta",
-  credit: "bg-[#c2410c]",
-  account: "bg-texto-suave",
+/** Un color fijo por medio de pago (1 a 9 en la paleta de gráficos del kit). */
+export const METHOD_TINT: Record<PaymentMethodCode, number> = {
+  cash: 1,
+  debit: 2,
+  qr: 3,
+  transfer: 4,
+  credit: 5,
+  account: 6,
 };
 const SEV = {
-  danger: [CircleAlert, "text-peligro"],
-  warning: [TriangleAlert, "text-alerta"],
-  info: [Info, "text-info"],
+  danger: [CircleAlert, "peligro"],
+  warning: [TriangleAlert, "alerta"],
+  info: [Info, "info"],
 } as const;
 
 function longDate() {
@@ -93,120 +103,93 @@ function Header() {
   const me = useMe();
   const reg = useShell().register;
   return (
-    <div>
-      <h1 className="m-0 text-[26px] font-semibold">Hola, {me?.member.name.split(" ")[0]}</h1>
-      <div className="text-sm text-texto-suave">
-        {longDate()} ·{" "}
-        {reg?.open
-          ? `Caja abierta por ${reg.cashier ?? "—"} desde ${reg.since ?? ""}`
-          : "Caja cerrada"}
-      </div>
-    </div>
+    <PageHeader
+      title={`Hola, ${me?.member.name.split(" ")[0]}`}
+      detail={
+        <>
+          {longDate()}
+          <span className="hidden sm:inline">
+            {" · "}
+            {reg?.open
+              ? `Caja abierta por ${reg.cashier ?? "—"} desde ${reg.since ?? ""}`
+              : "Caja cerrada"}
+          </span>
+        </>
+      }
+    />
   );
 }
 
+/** Cuánto se vendió hoy: el número de la pantalla. Al lado, los que lo explican. */
 function Numbers({ n }: { n: Dashboard["numbers"] }) {
-  const cards: [string, string, React.ReactNode?][] = [
-    [
-      "Ventas",
-      formatMoney(n.salesCents),
-      n.vsLastWeekBp != null ? (
-        <span
-          key="delta"
-          className={cx(
-            "inline-flex items-center gap-0.5 text-xs font-semibold",
-            n.vsLastWeekBp >= 0 ? "text-exito" : "text-peligro",
-          )}
-        >
-          {n.vsLastWeekBp >= 0 ? (
-            <ArrowUpRight size={14} aria-hidden />
-          ) : (
-            <ArrowDownRight size={14} aria-hidden />
-          )}
-          {n.vsLastWeekBp >= 0 ? "+" : "−"}
-          {formatPercent(Math.abs(n.vsLastWeekBp))} vs. la semana pasada
-        </span>
-      ) : (
-        <span key="delta" className="text-xs text-texto-suave">
-          sin datos de la semana pasada
-        </span>
-      ),
-    ],
-    ["Tickets", String(n.tickets)],
-    ["Ticket promedio", formatMoney(n.averageTicketCents)],
-  ];
-  // Con la caja cerrada no hay efectivo que mostrar: el estado ya está en el encabezado.
-  if (n.shiftOpen !== false) cards.push(["Efectivo en caja", formatMoney(n.cashCents)]);
-  if (n.marginCents !== undefined)
-    cards.push([
-      "Margen estimado",
-      formatMoney(n.marginCents),
-      n.marginBp != null ? (
-        <span key="m" className="text-xs text-texto-suave">
-          {formatPercent(n.marginBp)} de lo vendido
-        </span>
-      ) : undefined,
-    ]);
+  const up = (n.vsLastWeekBp ?? 0) >= 0;
+  const Arrow = up ? ArrowUpRight : ArrowDownRight;
   return (
-    <div
-      className={cx(
-        "grid grid-cols-2 gap-3",
-        cards.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4",
-      )}
-    >
-      {cards.map(([label, value, extra], i) => (
-        <section
-          key={label}
-          aria-label={label}
-          className={cx(
-            "rounded-card border border-borde bg-superficie px-4 py-3",
-            i === 0 && "col-span-2 lg:col-span-1",
-          )}
-        >
-          <div className="text-xs text-texto-suave">{label}</div>
-          <div className="tnum text-2xl font-semibold">{value}</div>
-          {extra}
-        </section>
-      ))}
+    <div className="flex flex-col gap-5">
+      <section aria-label="Ventas" className="flex flex-col gap-1">
+        <span className="text-texto-suave">Ventas de hoy</span>
+        <span className="pui-money pui-money--hero">{formatMoney(n.salesCents)}</span>
+        {n.vsLastWeekBp != null ? (
+          <span className={cx("pui-delta", up ? "pui-delta--good" : "pui-delta--bad")}>
+            <Arrow aria-hidden />
+            {up ? "+" : "−"}
+            {formatPercent(Math.abs(n.vsLastWeekBp))} vs. la semana pasada
+          </span>
+        ) : (
+          <span className="text-sm text-texto-suave">Sin datos de la semana pasada</span>
+        )}
+      </section>
+      <Stats>
+        <Stat label="Tickets" value={String(n.tickets)} />
+        <Stat label="Ticket promedio" value={formatMoney(n.averageTicketCents)} />
+        {/* Con la caja cerrada no hay efectivo que mostrar: el estado ya está en el encabezado. */}
+        {n.shiftOpen !== false && (
+          <Stat label="Efectivo en caja" value={formatMoney(n.cashCents)} />
+        )}
+        {n.marginCents !== undefined && (
+          <Stat
+            label="Margen estimado"
+            value={formatMoney(n.marginCents)}
+            detail={n.marginBp != null ? `${formatPercent(n.marginBp)} de lo vendido` : undefined}
+          />
+        )}
+      </Stats>
     </div>
   );
 }
 
 export function AttentionList({ items }: { items: Attention[] }) {
-  const navigate = useNavigate();
   return (
-    <section
-      aria-label="Requiere atención"
-      className="overflow-hidden rounded-card border border-borde bg-superficie"
-    >
-      <div className="flex items-center gap-2 border-b border-borde px-4 py-3">
-        <h2 className="m-0 flex-1 text-base font-semibold">Requiere atención</h2>
-        <span className="rounded-full bg-peligro-suave px-2 text-xs font-semibold text-peligro">
-          {items.length}
+    <Card
+      flush
+      label="Requiere atención"
+      title={
+        <span className="flex items-center gap-2">
+          Requiere atención
+          {items.length > 0 && <span className="pui-count">{items.length}</span>}
         </span>
-      </div>
+      }
+    >
       {!items.length ? (
-        <div className="px-4 py-6 text-sm text-texto-suave">Todo en orden por ahora.</div>
+        <p className="px-5 pb-5 text-texto-suave">Todo en orden por ahora.</p>
       ) : (
-        <ul className="m-0 list-none p-0">
+        <List className="p-2 pt-0">
           {items.map((a) => {
             const [Icon, tone] = SEV[a.severity];
             return (
-              <li
+              <Row
                 key={a.key}
-                className="flex items-center gap-3 border-b border-borde px-4 py-2.5 last:border-b-0"
-              >
-                <Icon size={20} className={cx("shrink-0", tone)} aria-hidden />
-                <span className="min-w-0 flex-1 text-sm">{a.text}</span>
-                <Button variant="secondary" onClick={() => navigate(a.path)}>
-                  {a.action}
-                </Button>
-              </li>
+                to={a.path}
+                leading={<IconBubble icon={Icon} tone={tone} />}
+                title={<span className="font-medium">{keepMoney(a.text)}</span>}
+                trailing={<span className="hidden text-marca sm:inline">{a.action}</span>}
+                chevron
+              />
             );
           })}
-        </ul>
+        </List>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -221,15 +204,20 @@ function Shortcuts() {
     ["Cambiar precios", Tag, () => navigate("/productos/precios")],
   ];
   return (
-    <nav aria-label="Accesos rápidos" className="grid grid-cols-3 gap-2">
-      {items.map(([label, Icon, go]) => (
+    <nav
+      aria-label="Accesos rápidos"
+      className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-6 lg:flex lg:gap-6"
+    >
+      {items.map(([label, Icon, go], i) => (
         <button
           key={label}
           type="button"
           onClick={go}
-          className="flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-card border border-borde bg-superficie px-2 text-center text-[13px] font-semibold"
+          className={cx("pui-action", i === 0 && "pui-action--primary")}
         >
-          <Icon size={22} className="text-primario" aria-hidden />
+          <span className="pui-action__icon">
+            <Icon aria-hidden />
+          </span>
           {label}
         </button>
       ))}
@@ -242,44 +230,21 @@ function HourChart({ data }: { data: Dashboard["byHour"] }) {
   const from = Math.min(8, ...used.map((h) => h.hour));
   const to = Math.max(22, ...used.map((h) => h.hour));
   const hours = data.filter((h) => h.hour >= from && h.hour <= to);
-  const max = Math.max(1, ...hours.map((h) => Math.max(h.todayCents, h.avgCents)));
   return (
-    <section
-      aria-label="Ventas por hora"
-      className="rounded-card border border-borde bg-superficie p-4"
-    >
-      <h2 className="m-0 mb-3 text-base font-semibold">
-        Ventas por hora{" "}
-        <span className="text-sm font-normal text-texto-suave">
-          hoy vs. el mismo día, 4 semanas
-        </span>
-      </h2>
-      <div className="flex h-36 items-end gap-1" role="img" aria-label="Barras de ventas por hora">
-        {hours.map((h) => (
-          <div
-            key={h.hour}
-            className="relative flex h-full flex-1 items-end"
-            title={`${h.hour} h: ${formatMoney(h.todayCents)} (promedio ${formatMoney(h.avgCents)})`}
-          >
-            <div
-              className="w-full rounded-t bg-primario"
-              style={{ height: `${(h.todayCents / max) * 100}%` }}
-            />
-            {h.avgCents > 0 && (
-              <div
-                className="absolute inset-x-0 border-t-2 border-dashed border-texto-suave"
-                style={{ bottom: `${(h.avgCents / max) * 100}%` }}
-              />
-            )}
-          </div>
-        ))}
-      </div>
-      <div className="mt-1 flex justify-between text-xs text-texto-suave">
-        <span>{from} h</span>
-        <span>{Math.round((from + to) / 2)} h</span>
-        <span>{to} h</span>
-      </div>
-    </section>
+    <Card title="Ventas por hora">
+      <BarChart
+        label="Ventas por hora"
+        points={hours.map((h) => ({
+          label: String(h.hour),
+          name: `${h.hour} h`,
+          value: h.todayCents,
+          previous: h.avgCents,
+        }))}
+        valueLabel="Hoy"
+        previousLabel="Promedio de 4 semanas"
+        previousAs="mark"
+      />
+    </Card>
   );
 }
 
@@ -289,32 +254,29 @@ function Methods({ methods }: { methods: Dashboard["methods"] }) {
     .sort((a, b) => b[1] - a[1]);
   const total = entries.reduce((s, [, v]) => s + v, 0);
   return (
-    <section
-      aria-label="Medios de pago del día"
-      className="rounded-card border border-borde bg-superficie p-4"
-    >
-      <h2 className="m-0 mb-3 text-base font-semibold">Medios de pago del día</h2>
+    <Card title="Medios de pago" label="Medios de pago del día">
       {!total ? (
-        <div className="text-sm text-texto-suave">Todavía no hay ventas hoy.</div>
+        <p className="text-texto-suave">Todavía no hay ventas hoy.</p>
       ) : (
         <>
-          <div className="flex h-4 overflow-hidden rounded-full">
+          <div className="pui-prop" aria-hidden>
             {entries.map(([m, v]) => (
-              <div key={m} className={METHOD_COLOR[m]} style={{ width: `${(v / total) * 100}%` }} />
+              <i key={m} data-tint={METHOD_TINT[m]} style={{ "--v": v } as React.CSSProperties} />
             ))}
           </div>
-          <ul className="m-0 mt-3 grid list-none grid-cols-2 gap-1.5 p-0 text-sm">
+          <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
             {entries.map(([m, v]) => (
-              <li key={m} className="flex items-center gap-2">
-                <span className={cx("size-2.5 rounded-full", METHOD_COLOR[m])} />
+              <li key={m} className="flex items-center gap-2.5">
+                <i className="pui-swatch" data-tint={METHOD_TINT[m]} />
                 <span className="flex-1">{m === "account" ? "Fiado" : METHOD_LABEL[m]}</span>
-                <span className="tnum text-texto-suave">{Math.round((v / total) * 100)} %</span>
+                <span className="text-texto-suave">{Math.round((v / total) * 100)} %</span>
+                <span className="tnum min-w-24 text-right font-semibold">{formatMoney(v)}</span>
               </li>
             ))}
           </ul>
         </>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -322,85 +284,81 @@ function TopAndDeliveries({ d }: { d: Dashboard }) {
   // Lo vacío no ocupa lugar: sin ventas ni entregas, no se muestra nada.
   if (!d.top.length && !d.deliveries.length) return null;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid items-start gap-5 lg:grid-cols-2">
       {d.top.length > 0 && (
-        <section
-          aria-label="Lo más vendido hoy"
-          className="rounded-card border border-borde bg-superficie p-4"
-        >
-          <h2 className="m-0 mb-2 text-base font-semibold">Lo más vendido hoy</h2>
-          <ol className="m-0 list-none p-0 text-sm">
+        <Card flush title="Lo más vendido hoy">
+          <List as="ol" className="p-2 pt-0">
             {d.top.map((t, i) => (
-              <li key={t.name} className="flex gap-2 border-t border-borde py-1.5 first:border-t-0">
-                <span className="w-4 text-texto-suave">{i + 1}</span>
-                <span className="flex-1">{t.name}</span>
-                <span className="tnum text-texto-suave">{formatQty(t.qty, t.unit)}</span>
-              </li>
+              <Row
+                key={t.name}
+                dense
+                leading={<span className="w-5 text-center text-texto-suave">{i + 1}</span>}
+                title={<span className="font-medium">{t.name}</span>}
+                trailing={formatMoney(t.cents)}
+                trailingDetail={formatQty(t.qty, t.unit)}
+              />
             ))}
-          </ol>
-        </section>
+          </List>
+        </Card>
       )}
       {d.deliveries.length > 0 && (
-        <section
-          aria-label="Entregas esperadas"
-          className="rounded-card border border-borde bg-superficie p-4"
-        >
-          <h2 className="m-0 mb-2 text-base font-semibold">Entregas esperadas</h2>
-          <ul className="m-0 list-none p-0 text-sm">
+        <Card flush title="Entregas esperadas">
+          <List className="p-2 pt-0">
             {d.deliveries.map((x) => (
-              <li key={x.id} className="flex gap-2 border-t border-borde py-1.5 first:border-t-0">
-                <span className="flex-1">
-                  {x.supplier} · {x.number}
-                </span>
-                <span className="text-texto-suave">
-                  {x.when}
-                  {x.status === "sent" ? " · sin confirmar" : ""}
-                </span>
-              </li>
+              <Row
+                key={x.id}
+                to="/compras/pedidos"
+                dense
+                leading={<IconBubble icon={Truck} tone="neutro" />}
+                title={x.supplier}
+                detail={`Pedido ${x.number}`}
+                trailing={x.when}
+                trailingDetail={x.status === "sent" ? "sin confirmar" : undefined}
+              />
             ))}
-          </ul>
-        </section>
+          </List>
+        </Card>
       )}
     </div>
   );
 }
 
 function StockerHome() {
-  const navigate = useNavigate();
   const q = useQuery({ queryKey: ["tasks"], queryFn: () => api<Tasks>("/api/dashboard/tasks") });
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4 p-4 lg:p-6">
+    <Page width="list">
       <Header />
-      <section
-        aria-label="Tus tareas"
-        className="overflow-hidden rounded-card border border-borde bg-superficie"
-      >
-        <h2 className="m-0 border-b border-borde px-4 py-3 text-base font-semibold">Tus tareas</h2>
+      <Card flush title="Tus tareas">
         {q.isPending ? (
-          <SkeletonList rows={3} className="p-3" />
+          <SkeletonList rows={3} className="p-2" />
         ) : q.isError ? (
           <ErrorState message="Las tareas se ven con conexión." onRetry={() => q.refetch()} />
         ) : !q.data.tasks.length ? (
-          <div className="px-4 py-6 text-sm text-texto-suave">No tenés tareas pendientes.</div>
+          <EmptyState
+            small
+            icon={<CircleCheck />}
+            title="No tenés tareas pendientes"
+            body="Cuando haya mercadería para recibir o contar, aparece acá."
+          />
         ) : (
-          q.data.tasks.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => navigate(t.path)}
-              className="flex min-h-16 w-full items-center gap-3 border-b border-borde px-4 py-3 text-left last:border-b-0"
-            >
-              <ClipboardList size={22} className="text-primario" aria-hidden />
-              <span className="flex-1">
-                <span className="block font-semibold">{t.text}</span>
-                <span className="block text-[13px] text-texto-suave">{t.detail}</span>
-              </span>
-            </button>
-          ))
+          <List className="p-2 pt-0">
+            {q.data.tasks.map((t) => (
+              <Row
+                key={t.key}
+                to={t.path}
+                leading={<IconBubble icon={ClipboardList} />}
+                title={t.text}
+                detail={t.detail}
+                chevron
+              />
+            ))}
+          </List>
         )}
-      </section>
-      <p className="m-0 text-xs text-texto-suave">No ves ventas, costos ni caja desde acá.</p>
-    </div>
+      </Card>
+      <p className="text-sm text-texto-suave">
+        Las ventas, los costos y la caja no se ven con tu usuario.
+      </p>
+    </Page>
   );
 }
 
@@ -431,17 +389,18 @@ export function HomePage() {
     setup.data.done < setup.data.total
   ) {
     return (
-      <div className="mx-auto flex max-w-2xl flex-col gap-4 p-4 lg:p-6">
+      <Page width="list">
         <Header />
+        {!setup.data.welcome && <Welcome />}
         <FirstSteps status={setup.data} />
-      </div>
+      </Page>
     );
   }
   return (
-    <div className="flex flex-col gap-4 p-4 lg:p-6">
+    <Page>
       <Header />
       {q.isPending ? (
-        <SkeletonList rows={6} />
+        <HomeSkeleton />
       ) : !q.data ? (
         <ErrorState
           message="El panel del día se ve con conexión. Vender y la caja andan igual."
@@ -451,55 +410,64 @@ export function HomePage() {
         <>
           {/* Si falló la última actualización, se sigue mostrando lo que había, con la hora. */}
           {q.isError && (
-            <div
+            <Notice
+              tone="warn"
               role="status"
-              className="flex items-center gap-2 rounded-lg bg-alerta-suave px-3 py-2 text-[13px] text-alerta"
+              action={<NoticeAction onClick={() => q.refetch()}>Reintentar</NoticeAction>}
             >
-              <span className="flex-1">
-                Actualizado a las {formatTime(new Date(q.dataUpdatedAt))}: sin conexión, no se pudo
-                traer lo último.
-              </span>
-              <button
-                type="button"
-                className="h-11 rounded-lg px-3 font-semibold lg:h-9"
-                onClick={() => q.refetch()}
-              >
-                Reintentar
-              </button>
-            </div>
+              Actualizado a las {formatTime(new Date(q.dataUpdatedAt))}: sin conexión, no se pudo
+              traer lo último.
+            </Notice>
           )}
           {/* Sin ventas hoy, en vez de un panel en cero, una sola tarjeta con qué hacer. */}
           {noSales ? (
-            <EmptyState
-              title="Todavía no hay ventas hoy"
-              body="Cuando vendas, acá ves cómo viene el día."
-              icon={<Receipt size={28} aria-hidden />}
-              action={
-                <Button onClick={() => navigate(reg?.open ? "/vender" : "/caja")}>
-                  {reg?.open ? "Nueva venta" : "Abrir caja"}
-                </Button>
-              }
-            />
+            <Card>
+              <EmptyState
+                small
+                title="Todavía no hay ventas hoy"
+                body="Cuando vendas, acá ves cómo viene el día."
+                icon={<Receipt />}
+                action={
+                  <Button onClick={() => navigate(reg?.open ? "/vender" : "/caja")}>
+                    {reg?.open ? "Nueva venta" : "Abrir caja"}
+                  </Button>
+                }
+              />
+            </Card>
           ) : (
             <Numbers n={q.data.numbers} />
           )}
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-            {q.data.attention.length > 0 ? (
-              <AttentionList items={q.data.attention} />
-            ) : (
-              <div className="rounded-card border border-borde bg-superficie px-4 py-3 text-sm text-texto-suave">
-                Todo en orden: nada requiere atención.
-              </div>
+          <Shortcuts />
+          <div
+            className={cx(
+              "grid items-start gap-5",
+              !noSales && "lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]",
             )}
-            <div className="flex flex-col gap-4">
-              <Shortcuts />
-              {!noSales && <Methods methods={q.data.methods} />}
-            </div>
+          >
+            <AttentionList items={q.data.attention} />
+            {!noSales && <Methods methods={q.data.methods} />}
           </div>
           {!noSales && <HourChart data={q.data.byHour} />}
           <TopAndDeliveries d={q.data} />
         </>
       )}
+    </Page>
+  );
+}
+
+function HomeSkeleton() {
+  return (
+    <div role="status" aria-label="Cargando" className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-4 w-28" />
+        <Skeleton className="h-12 w-64 max-w-full" />
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[1, 2, 3, 4].map((i) => (
+          <Skeleton key={i} className="h-24 rounded-card" />
+        ))}
+      </div>
+      <Skeleton className="h-72 rounded-card" />
     </div>
   );
 }

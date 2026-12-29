@@ -6,9 +6,9 @@ import {
   newId,
   type OpPayload,
   type PaymentMethodCode,
-  roundQty,
 } from "@mostrador/shared";
 import { api } from "../data/api";
+import { stockDeltas } from "../data/catalog";
 import { localDb } from "../data/db";
 import type { Delta } from "../data/types";
 import { syncClient, syncEngine } from "../sync";
@@ -145,13 +145,7 @@ export async function completeSale(a: {
   const deltas: Omit<Delta, "opId" | "id">[] = [];
   for (const l of lines) {
     if (!l.productId || (l.kind !== "product" && l.kind !== "container")) continue;
-    const p = await db.products.get(l.productId);
-    if (!p || p.kind === "service") continue;
-    deltas.push({
-      kind: "stock",
-      key: p.stockBaseId ?? p.id,
-      amount: -roundQty(l.qty * (p.stockBaseId ? (p.stockBaseFactor ?? 1) : 1)),
-    });
+    deltas.push(...(await stockDeltas(l.productId, -l.qty)));
   }
   const fiado = payments
     .filter((p) => p.method === "account")

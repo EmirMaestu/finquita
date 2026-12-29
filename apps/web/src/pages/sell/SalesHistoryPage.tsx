@@ -9,12 +9,11 @@ import {
   todayAR,
 } from "@mostrador/shared";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, Search } from "lucide-react";
+import { Receipt, X } from "lucide-react";
 import { useState } from "react";
-import { NavLink, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
-import { useCan, useGrant, useMe } from "../../app/session";
-import { useViewport } from "../../app/useViewport";
+import { useCan, useGrant, useMe, useTakenAway } from "../../app/session";
 import { requestPin } from "../../auth/pinAuth";
 import { useRegister } from "../../cash/useRegister";
 import { api, OfflineError } from "../../data/api";
@@ -23,15 +22,22 @@ import { useSettings } from "../../data/settings";
 import { returnSaleLocal, voidSaleLocal } from "../../sell/afterSale";
 import { printTicket, shareTicket, ticketFromSale } from "../../sell/ticket";
 import { useSyncStatus } from "../../sync/status";
-import { Button } from "../../ui/Button";
+import { Button, IconButton } from "../../ui/Button";
+import { GroupLabel } from "../../ui/Card";
 import { Chip, FilterChip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
+import { DetailPanel, SplitView } from "../../ui/DetailPanel";
 import { SelectField, TextField } from "../../ui/Field";
 import { Key } from "../../ui/Key";
+import { List } from "../../ui/List";
+import { Page, PageHeader } from "../../ui/Page";
+import { SearchField } from "../../ui/SearchField";
+import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, ErrorState, OfflineBanner, SkeletonList } from "../../ui/States";
 import { Stepper } from "../../ui/Stepper";
 import { toast } from "../../ui/toast";
+import { useWide } from "../../ui/useMedia";
 
 type Line = {
   id: string;
@@ -160,87 +166,69 @@ function ReturnDialog({ sale, onClose }: { sale: SaleDetail; onClose: () => void
       title={`Devolver de la ${saleNumberLabel(sale.number).toLowerCase()}`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} className="flex-1 lg:flex-none">
+          <Button variant="outline" onClick={onClose}>
             Cancelar
           </Button>
-          <div className="hidden flex-1 lg:block" />
-          <Button
-            onClick={() => void submit()}
-            disabled={!items.length}
-            locked={grant === "pin"}
-            className="flex-1 lg:flex-none"
-          >
+          <Button onClick={() => void submit()} disabled={!items.length} locked={grant === "pin"}>
             Devolver {formatMoney(total)}
           </Button>
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <p className="m-0 text-sm text-texto-suave">
+      <div className="flex flex-col gap-5">
+        <p className="pui-text text-texto-suave">
           Elegí qué vuelve y cómo se devuelve la plata. Queda registrado quién lo hizo.
         </p>
-        <ul className="m-0 list-none p-0">
+        <List card label="Productos de la venta">
           {lines.map((l) => {
             const max = l.qty - (l.returnedQty ?? 0);
+            const back = (qty[l.id] ?? 0) > 0;
             const d =
               dest[l.id] ?? (reason === "expired" || reason === "faulty" ? "waste" : "shelf");
             return (
-              <li
-                key={l.id}
-                className="flex flex-wrap items-center gap-3 border-b border-borde py-2.5"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="font-medium">{l.description}</span>
-                  <span className="block text-xs text-texto-suave">
-                    Vendido {formatQty(l.qty, l.unit)}
-                    {l.returnedQty ? ` · ya devuelto ${formatQty(l.returnedQty, l.unit)}` : ""}
+              <li key={l.id} className="flex flex-col gap-3 px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <span className="pui-row__body">
+                    <span className="pui-row__title">{l.description}</span>
+                    <span className="pui-row__sub">
+                      Vendido {formatQty(l.qty, l.unit)}
+                      {l.returnedQty ? ` · ya devuelto ${formatQty(l.returnedQty, l.unit)}` : ""}
+                    </span>
                   </span>
-                </span>
-                {l.unit === "unit" ? (
-                  <Stepper
-                    big
-                    label={l.description}
-                    value={qty[l.id] ?? 0}
-                    onChange={(v) => setQty((q) => ({ ...q, [l.id]: Math.min(max, v) }))}
-                  />
-                ) : (
-                  <FilterChip
-                    active={(qty[l.id] ?? 0) > 0}
-                    onClick={() => setQty((q) => ({ ...q, [l.id]: q[l.id] ? 0 : max }))}
-                  >
-                    {formatQty(max, "kg")}
-                  </FilterChip>
-                )}
-                {/* Qué pasa con lo devuelto, dicho como pregunta (antes: "Góndola / Merma" sueltos). */}
-                <fieldset
-                  aria-label={`¿Qué pasa con ${l.description}?`}
-                  className="m-0 inline-flex overflow-hidden rounded-lg border border-borde p-0 text-xs font-semibold"
-                >
-                  {(
-                    [
-                      ["shelf", "Vuelve a la góndola"],
-                      ["waste", "Va a merma"],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={d === id}
-                      onClick={() => setDest((x) => ({ ...x, [l.id]: id }))}
-                      className={cx(
-                        "h-12 px-2.5 lg:h-8",
-                        d === id ? "bg-texto text-fondo" : "bg-superficie",
-                      )}
+                  {l.unit === "unit" ? (
+                    <Stepper
+                      big
+                      label={l.description}
+                      value={qty[l.id] ?? 0}
+                      onChange={(v) => setQty((q) => ({ ...q, [l.id]: Math.min(max, v) }))}
+                    />
+                  ) : (
+                    <FilterChip
+                      active={back}
+                      onClick={() => setQty((q) => ({ ...q, [l.id]: q[l.id] ? 0 : max }))}
                     >
-                      {label}
-                    </button>
-                  ))}
-                </fieldset>
+                      {formatQty(max, "kg")}
+                    </FilterChip>
+                  )}
+                </div>
+                {/* Qué pasa con lo devuelto, dicho como pregunta (antes: "Góndola / Merma" sueltos). */}
+                {back && (
+                  <Segmented
+                    fill
+                    label={`¿Qué pasa con ${l.description}?`}
+                    value={d}
+                    options={[
+                      { id: "shelf", label: "Vuelve a la góndola" },
+                      { id: "waste", label: "Va a merma" },
+                    ]}
+                    onChange={(id) => setDest((x) => ({ ...x, [l.id]: id }))}
+                  />
+                )}
               </li>
             );
           })}
-        </ul>
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        </List>
+        <div className="grid gap-4 sm:grid-cols-2">
           <SelectField
             label="Motivo"
             value={reason}
@@ -302,7 +290,7 @@ function VoidDialog({ sale, onClose }: { sale: SaleDetail; onClose: () => void }
       title={`Anular la ${saleNumberLabel(sale.number).toLowerCase()}`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} className="flex-1">
+          <Button variant="outline" onClick={onClose}>
             Cancelar <Key>Esc</Key>
           </Button>
           <Button
@@ -310,15 +298,14 @@ function VoidDialog({ sale, onClose }: { sale: SaleDetail; onClose: () => void }
             onClick={() => void submit()}
             disabled={!reason.trim()}
             locked={grant === "pin"}
-            className="flex-1"
           >
             {grant === "pin" ? "Anular con PIN" : "Anular"}
           </Button>
         </>
       }
     >
-      <div className="flex flex-col gap-3">
-        <p className="m-0 text-sm text-texto-suave">
+      <div className="flex flex-col gap-5">
+        <p className="pui-text text-texto-suave">
           La venta queda visible como Anulada; nunca se borra. Vuelve el stock y sale la plata de la
           caja.
         </p>
@@ -333,12 +320,13 @@ function VoidDialog({ sale, onClose }: { sale: SaleDetail; onClose: () => void }
   );
 }
 
-function SaleDetailView({ id, onBack }: { id: string; onBack?: () => void }) {
+function SaleDetailView({ id, onClose }: { id: string; onClose?: () => void }) {
   const me = useMe();
   const settings = useSettings();
   const voidGrant = useGrant("void_sale");
   const canVoid = voidGrant !== "deny";
   const pinToVoid = voidGrant === "pin";
+  const takenAway = useTakenAway("void_sale");
   const { version } = useSyncStatus();
   const [dialog, setDialog] = useState<null | "return" | "void">(null);
   const q = useQuery({
@@ -367,105 +355,116 @@ function SaleDetailView({ id, onBack }: { id: string; onBack?: () => void }) {
       s.customerName,
     );
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-col gap-1 border-b border-borde px-5 py-4">
-        <div className="flex items-center gap-2">
-          {onBack && (
-            <button
-              type="button"
-              aria-label="Volver"
-              onClick={onBack}
-              className="-ml-2 inline-flex size-10 items-center justify-center"
-            >
-              <ChevronLeft size={22} />
-            </button>
-          )}
-          <h2 className="m-0 flex-1 text-lg font-semibold">{saleNumberLabel(s.number)}</h2>
-          {statusChip({
-            status: s.status,
-            returnedCents: s.returns?.reduce((a, r) => a + r.totalCents, 0),
-          })}
+    <>
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="pui-title">{saleNumberLabel(s.number)}</h2>
+          <p className="pui-text pui-text--sm text-texto-suave">
+            {formatDate(new Date(s.deviceAt))} {formatTime(new Date(s.deviceAt))} ·{" "}
+            {[s.memberName, s.registerName, s.customerName ?? "sin cliente"]
+              .filter(Boolean)
+              .join(" · ")}
+            {s.local ? " · sin sincronizar" : ""}
+          </p>
         </div>
-        <div className="text-[13px] text-texto-suave">
-          {formatDate(new Date(s.deviceAt))} {formatTime(new Date(s.deviceAt))} ·{" "}
-          {[s.memberName, s.registerName, s.customerName ?? "sin cliente"]
-            .filter(Boolean)
-            .join(" · ")}
-          {s.local ? " · sin sincronizar" : ""}
-        </div>
+        {statusChip({
+          status: s.status,
+          returnedCents: s.returns?.reduce((a, r) => a + r.totalCents, 0),
+        })}
+        {onClose && (
+          <IconButton label="Cerrar" onClick={onClose} className="-mt-2 -mr-2">
+            <X aria-hidden />
+          </IconButton>
+        )}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-sm">
-        {s.lines.map((l) => (
-          <div key={l.id} className="flex justify-between gap-3">
-            <span>
-              {l.description}{" "}
-              <span className="text-texto-suave">
-                · {formatQty(l.qty, l.unit)} × {formatMoney(l.unitPriceCents)}
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
+        <span
+          className={cx(
+            "tnum text-4xl leading-none font-semibold tracking-tight",
+            s.status === "voided" && "text-texto-suave line-through",
+          )}
+        >
+          {formatMoney(s.totalCents)}
+        </span>
+        <ul className="m-0 list-none divide-y divide-borde p-0">
+          {s.lines.map((l) => (
+            <li key={l.id} className="flex justify-between gap-3 py-2.5">
+              <span className="min-w-0">
+                {l.description}
+                <span className="block text-sm text-texto-suave">
+                  {formatQty(l.qty, l.unit)} × {formatMoney(l.unitPriceCents)}
+                </span>
               </span>
-            </span>
-            <span className="tnum font-semibold">{formatMoney(l.totalCents)}</span>
-          </div>
-        ))}
-        <div className="flex justify-between border-t border-borde pt-2 text-base font-semibold">
-          <span>Total</span>
-          <span className="tnum">{formatMoney(s.totalCents)}</span>
-        </div>
-        <div className="flex flex-wrap justify-between gap-2 text-texto-suave">
-          <span>
-            {s.payments
-              .map((p) => `${METHOD_LABEL[p.method]} ${formatMoney(p.amountCents)}`)
-              .join(" + ")}
-          </span>
-          {s.changeCents > 0 && <span>Vuelto {formatMoney(s.changeCents)}</span>}
-        </div>
-        {s.timeline && (
-          <div className="mt-2 flex flex-col gap-1 text-[13px]">
-            <div className="text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-              Historial
+              <span className="tnum font-semibold">{formatMoney(l.totalCents)}</span>
+            </li>
+          ))}
+        </ul>
+        <dl className="m-0 flex flex-col gap-2 border-t border-borde pt-3">
+          {s.payments.map((p, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: los pagos de una venta no cambian de orden
+            <div key={i} className="flex justify-between gap-3">
+              <dt className="text-texto-suave">{METHOD_LABEL[p.method]}</dt>
+              <dd className="tnum m-0 font-semibold">{formatMoney(p.amountCents)}</dd>
             </div>
-            {s.timeline.map((t) => (
-              <div key={`${t.at}-${t.text}`}>
-                {formatTime(new Date(t.at))} · {t.text}
+          ))}
+          {s.changeCents > 0 && (
+            <div className="flex justify-between gap-3">
+              <dt className="text-texto-suave">Vuelto</dt>
+              <dd className="tnum m-0 font-semibold">{formatMoney(s.changeCents)}</dd>
+            </div>
+          )}
+        </dl>
+        {Boolean(s.timeline?.length) && (
+          <div className="flex flex-col gap-1.5">
+            <GroupLabel>Historial</GroupLabel>
+            {s.timeline?.map((t) => (
+              <div key={`${t.at}-${t.text}`} className="flex gap-3 text-sm">
+                <span className="tnum text-texto-suave">{formatTime(new Date(t.at))}</span>
+                <span>{t.text}</span>
               </div>
             ))}
           </div>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-2 border-t border-borde p-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 border-t border-borde pt-4">
         <Button
-          variant="secondary"
+          variant="outline"
           onClick={() => void printTicket(ticket(), settings.tickets.width)}
         >
           Reimprimir
         </Button>
         <Button
-          variant="secondary"
+          variant="outline"
           onClick={() => void shareTicket(ticket(), settings.tickets.width)}
         >
           Compartir
         </Button>
         {canVoid && s.status === "completed" && (
           <>
-            <Button variant="secondary" onClick={() => setDialog("return")}>
+            <Button variant="outline" onClick={() => setDialog("return")}>
               Devolver
             </Button>
-            <Button variant="danger" locked={pinToVoid} onClick={() => setDialog("void")}>
+            <Button variant="danger-soft" locked={pinToVoid} onClick={() => setDialog("void")}>
               Anular
             </Button>
           </>
         )}
+        {takenAway && s.status === "completed" && (
+          <Button variant="secondary" locked disabled className="col-span-2">
+            Anular: pedile a un encargado
+          </Button>
+        )}
       </div>
       {dialog === "return" && <ReturnDialog sale={s} onClose={() => setDialog(null)} />}
       {dialog === "void" && <VoidDialog sale={s} onClose={() => setDialog(null)} />}
-    </div>
+    </>
   );
 }
 
 /** Historial de ventas: lista con filtros y búsqueda por número; el detalle a la derecha. */
 export function SalesHistoryPage() {
   const can = useCan("sell");
-  const { layout } = useViewport();
-  const desktop = layout === "desktop" || layout === "wide";
+  const wide = useWide();
   const navigate = useNavigate();
   const params = useParams();
   const { version } = useSyncStatus();
@@ -484,8 +483,9 @@ export function SalesHistoryPage() {
       ),
     enabled: can && seesOthers,
   });
-  const [number, setNumber] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  const [search] = useSearchParams();
+  // Desde un aviso o el buscador se llega con el número puesto.
+  const [number, setNumber] = useState(search.get("numero")?.replace(/\D/g, "") ?? "");
   const q = useQuery({
     queryKey: ["sales", filter, day, memberId, number, version],
     // Sin permiso de vender no se pide nada (eran ocho 403 con el repositor).
@@ -532,167 +532,185 @@ export function SalesHistoryPage() {
     },
   });
   if (!can) return <NoPermissionFor perm="sell" />;
-  const selected = desktop ? open : (params.id ?? null);
-  if (!desktop && params.id) {
-    return (
-      <div className="min-h-full bg-superficie">
-        <SaleDetailView id={params.id} onBack={() => navigate("/vender/historial")} />
-      </div>
-    );
-  }
+  const selected = params.id ?? null;
+  const openSale = (id: string) =>
+    navigate(`/vender/historial/${id}`, { replace: wide && !!selected });
   const rows = (q.data?.rows ?? []).filter((r) =>
     filter === "card" ? r.methods.some((m) => m === "debit" || m === "credit") : true,
   );
-  return (
-    <div className={cx("flex flex-col gap-3 p-4 lg:p-6", desktop && "h-full")}>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 text-[22px] font-semibold">Ventas</h1>
-        <nav className="flex gap-1 rounded-lg bg-neutro-suave p-1 text-[13px] font-semibold">
-          <NavLink to="/vender" end className="rounded-md px-3 py-1.5 text-texto-suave">
-            Venta
-          </NavLink>
-          <span className="rounded-md bg-superficie px-3 py-1.5">Historial</span>
-        </nav>
-        <span className="flex-1" />
-        <label className="flex h-11 w-full items-center gap-2 sm:w-48 lg:h-9 rounded-lg border border-borde bg-superficie px-2.5 text-[13px] text-texto-suave">
-          <Search size={16} aria-hidden />
-          <input
-            aria-label="Número de venta"
-            inputMode="numeric"
-            value={number}
-            onChange={(e) => setNumber(e.target.value.replace(/\D/g, ""))}
-            placeholder="N° de venta"
-            className="min-w-0 flex-1 bg-transparent text-texto outline-none"
-          />
-        </label>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <FilterChip key={f.id} active={filter === f.id} onClick={() => setFilter(f.id)}>
-            {f.label}
-          </FilterChip>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-end gap-2">
-        <FilterChip active={day === todayAR()} onClick={() => setDay(todayAR())}>
-          Hoy
-        </FilterChip>
-        <FilterChip active={day === null} onClick={() => setDay(null)}>
-          Todos los días
-        </FilterChip>
-        <TextField
-          label="Fecha"
-          type="date"
-          value={day ?? ""}
-          onChange={(e) => setDay(e.target.value || null)}
-          className="w-44"
-        />
-        {seesOthers && (
-          <SelectField
-            label="Cajero"
-            value={memberId}
-            onChange={(e) => setMemberId(e.target.value)}
-            className="w-44"
-          >
-            <option value="">Todos</option>
-            {(people.data ?? []).map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </SelectField>
-        )}
-      </div>
-      {q.data?.offline && (
-        <OfflineBanner>Sin conexión: se ven las ventas de este dispositivo.</OfflineBanner>
-      )}
-      <div
-        className={cx(
-          "grid min-h-0 flex-1 gap-4",
-          desktop && selected ? "grid-cols-[minmax(0,1fr)_400px]" : "grid-cols-1",
-        )}
-      >
-        <div className="min-h-0 overflow-y-auto">
-          {q.isPending ? (
-            <SkeletonList />
-          ) : q.isError ? (
-            <ErrorState onRetry={() => q.refetch()} />
-          ) : !rows.length ? (
-            <EmptyState
-              title="No hay ventas con ese filtro"
-              body={day === todayAR() ? "Todavía no hay ventas hoy." : undefined}
-              action={
-                day === todayAR() ? (
-                  <Button onClick={() => navigate("/vender")}>Nueva venta</Button>
-                ) : undefined
-              }
-            />
-          ) : (
-            <table
-              className="block w-full overflow-hidden rounded-card border border-borde bg-superficie"
-              aria-label="Ventas"
-            >
-              <thead className="block">
-                <tr className="grid grid-cols-[64px_44px_minmax(0,1fr)_92px] gap-2 border-b border-borde bg-fondo px-3 py-2 text-left text-xs font-semibold text-texto-suave lg:grid-cols-[80px_56px_minmax(0,1fr)_130px_100px_120px]">
-                  <th className="font-semibold">N°</th>
-                  <th className="font-semibold">Hora</th>
-                  <th className="font-semibold">Cajero · cliente</th>
-                  <th className="hidden font-semibold lg:block">Medio</th>
-                  <th className="text-right font-semibold">Total</th>
-                  <th className="hidden font-semibold lg:block">Estado</th>
-                </tr>
-              </thead>
-              <tbody className="block">
-                {rows.map((r) => (
-                  <tr
-                    key={r.id}
-                    tabIndex={0}
-                    onClick={() =>
-                      desktop ? setOpen(r.id) : navigate(`/vender/historial/${r.id}`)
-                    }
-                    onKeyDown={(e) =>
-                      e.key === "Enter" &&
-                      (desktop ? setOpen(r.id) : navigate(`/vender/historial/${r.id}`))
-                    }
+  const list = q.isPending ? (
+    <SkeletonList />
+  ) : q.isError ? (
+    <ErrorState onRetry={() => q.refetch()} />
+  ) : !rows.length ? (
+    <EmptyState
+      icon={<Receipt />}
+      title={number ? `No hay ninguna venta ${number}` : "No hay ventas con ese filtro"}
+      body={
+        !number && filter === "all" && day === todayAR() ? "Todavía no hay ventas hoy." : undefined
+      }
+      action={
+        day === todayAR() ? (
+          <Button variant="secondary" onClick={() => navigate("/vender")}>
+            Nueva venta
+          </Button>
+        ) : undefined
+      }
+    />
+  ) : (
+    <div className="pui-table-wrap">
+      <table className="pui-table" aria-label="Ventas">
+        <thead>
+          <tr>
+            <th>Venta</th>
+            <th className="hidden sm:table-cell">Cajero y cliente</th>
+            <th className={cx("hidden", !selected && "lg:table-cell")}>Medio</th>
+            <th className={cx("hidden", !selected && "md:table-cell")}>Estado</th>
+            <th className="is-num">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const who = [r.memberName, r.customerName, r.local && "sin sincronizar"]
+              .filter(Boolean)
+              .join(" · ");
+            const voided = r.status === "voided";
+            return (
+              <tr
+                key={r.id}
+                data-href
+                tabIndex={0}
+                aria-selected={selected === r.id}
+                onClick={() => openSale(r.id)}
+                onKeyDown={(e) => e.key === "Enter" && openSale(r.id)}
+                className="outline-offset-[-2px]"
+              >
+                <td>
+                  <span className="tnum font-semibold">{String(r.number).padStart(6, "0")}</span>
+                  <span className="tnum block text-sm text-texto-suave">
+                    {day ? "" : `${formatDate(new Date(r.deviceAt))} · `}
+                    {formatTime(new Date(r.deviceAt))}
+                    <span className="sm:hidden"> · {who}</span>
+                  </span>
+                </td>
+                <td className="hidden sm:table-cell">{who}</td>
+                <td className={cx("hidden text-texto-suave", !selected && "lg:table-cell")}>
+                  {r.methods.map((m) => METHOD_LABEL[m]).join(" + ")}
+                </td>
+                <td className={cx("hidden", !selected && "md:table-cell")}>{statusChip(r)}</td>
+                <td className="is-num">
+                  <span
                     className={cx(
-                      "grid min-h-11 cursor-pointer grid-cols-[64px_44px_minmax(0,1fr)_92px] items-center gap-2 border-b border-borde px-3 text-sm last:border-b-0 hover:bg-fondo lg:grid-cols-[80px_56px_minmax(0,1fr)_130px_100px_120px]",
-                      selected === r.id && "bg-primario-suave/60",
+                      "tnum font-semibold",
+                      voided && "font-normal text-texto-suave line-through",
                     )}
                   >
-                    <td className="tnum font-semibold">{String(r.number).padStart(6, "0")}</td>
-                    <td className="tnum text-texto-suave">{formatTime(new Date(r.deviceAt))}</td>
-                    <td className="truncate">
-                      {r.memberName}
-                      {r.customerName ? ` · ${r.customerName}` : ""}
-                      {r.local ? " · sin sincronizar" : ""}
-                    </td>
-                    <td className="hidden truncate text-texto-suave lg:block">
-                      {r.methods.map((m) => METHOD_LABEL[m]).join(" + ")}
-                    </td>
-                    <td
-                      className={cx(
-                        "tnum text-right font-semibold",
-                        r.status === "voided" && "text-texto-apagado line-through",
-                      )}
-                    >
-                      {formatMoney(r.totalCents)}
-                    </td>
-                    <td className="hidden lg:block">{statusChip(r)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-        {desktop && selected && (
-          <aside
-            aria-label="Detalle de la venta"
-            className="min-h-0 overflow-hidden rounded-card border border-borde bg-superficie"
-          >
-            <SaleDetailView key={selected} id={selected} />
-          </aside>
-        )}
-      </div>
+                    {formatMoney(r.totalCents)}
+                  </span>
+                  {/* Donde no entra la columna del estado, se dice abajo del total si no es el común. */}
+                  {(voided || r.returnedCents > 0) && (
+                    <span className={cx("block text-sm text-peligro", !selected && "md:hidden")}>
+                      {voided ? "Anulada" : "Con devolución"}
+                    </span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
+  );
+  return (
+    <Page>
+      {(wide || !selected) && (
+        <PageHeader
+          title="Ventas"
+          back={{ label: "Volver a Vender", to: "/vender" }}
+          actions={
+            <SearchField
+              label="Número de venta"
+              placeholder="N° de venta"
+              inputMode="numeric"
+              value={number}
+              onChange={(v) => setNumber(v.replace(/\D/g, ""))}
+              className="w-full sm:w-56"
+            />
+          }
+        />
+      )}
+      <SplitView
+        open={Boolean(selected)}
+        list={
+          <>
+            <div className="flex flex-col gap-4">
+              <div className="pui-chips">
+                {FILTERS.map((f) => (
+                  <FilterChip key={f.id} active={filter === f.id} onClick={() => setFilter(f.id)}>
+                    {f.label}
+                  </FilterChip>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+                <Segmented
+                  label="Día"
+                  value={day === todayAR() ? "today" : day === null ? "all" : "other"}
+                  options={[
+                    { id: "today", label: "Hoy" },
+                    { id: "all", label: "Todos los días" },
+                  ]}
+                  onChange={(d) => setDay(d === "today" ? todayAR() : null)}
+                  className="col-span-2"
+                />
+                <TextField
+                  label="Fecha"
+                  type="date"
+                  value={day ?? ""}
+                  onChange={(e) => setDay(e.target.value || null)}
+                  className="sm:w-44"
+                />
+                {seesOthers && (
+                  <SelectField
+                    label="Cajero"
+                    value={memberId}
+                    onChange={(e) => setMemberId(e.target.value)}
+                    className="sm:w-44"
+                  >
+                    <option value="">Todos</option>
+                    {(people.data ?? []).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </SelectField>
+                )}
+              </div>
+            </div>
+            {q.data?.offline && (
+              <OfflineBanner>Sin conexión: se ven las ventas de este dispositivo.</OfflineBanner>
+            )}
+            {list}
+          </>
+        }
+        detail={
+          selected && (
+            <DetailPanel
+              label="Detalle de la venta"
+              backLabel="Ventas"
+              onBack={() => navigate("/vender/historial")}
+              pinned
+            >
+              <div className="flex min-h-0 flex-1 flex-col gap-4">
+                <SaleDetailView
+                  key={selected}
+                  id={selected}
+                  onClose={wide ? () => navigate("/vender/historial") : undefined}
+                />
+              </div>
+            </DetailPanel>
+          )
+        }
+      />
+    </Page>
   );
 }

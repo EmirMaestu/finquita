@@ -52,3 +52,49 @@ describe("primer uso (base vacía)", () => {
     expect((await owner.get("/api/setup/status")).body.dismissed).toBe(true);
   });
 });
+
+describe("alta del negocio con rubro", () => {
+  it("elegir Almacén crea sus categorías sugeridas y la bienvenida se guarda", async () => {
+    const db = await createTestDb();
+    try {
+      const app = createApp({ db: db.db, auth: TEST_AUTH });
+      const owner = new TestClient(app);
+      await owner.signUp("luis@kiosco.example", "contraseña-larga", "Luis");
+      const r = await owner.post("/api/setup/business", {
+        name: "Almacén Luis",
+        kind: "almacen",
+        province: "Mendoza",
+        city: "Maipú",
+        taxCondition: "monotributo",
+      });
+      expect(r.status).toBe(201);
+      const cats = (await owner.get("/api/categories")).body as { name: string }[];
+      expect(cats.map((c) => c.name)).toEqual(
+        expect.arrayContaining([
+          "Almacén",
+          "Bebidas",
+          "Lácteos",
+          "Fiambres y quesos",
+          "Congelados",
+        ]),
+      );
+      expect(cats).toHaveLength(10);
+      const s = (await owner.get("/api/setup/status")).body;
+      expect(s).toMatchObject({ welcome: null, businessKind: "almacen" });
+      expect((await owner.post("/api/setup/welcome", { choice: "tutorial" })).status).toBe(200);
+      expect((await owner.get("/api/setup/status")).body.welcome).toBe("tutorial");
+      // Ocultar la checklist no pisa la elección.
+      await owner.post("/api/setup/dismiss", {});
+      expect((await owner.get("/api/setup/status")).body).toMatchObject({
+        welcome: "tutorial",
+        dismissed: true,
+      });
+      // Un producto sin categoría se puede dar de alta.
+      const p = await owner.post("/api/products", { name: "Algo suelto", priceCents: 1000 });
+      expect(p.status).toBe(201);
+      expect(p.body.categoryId).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+});

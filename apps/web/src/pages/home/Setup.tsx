@@ -1,10 +1,19 @@
+import { BUSINESS_KINDS, businessKind, PROVINCES } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Circle, CircleCheck } from "lucide-react";
+import { Circle, CircleCheck, PlayCircle } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { ApiError, api } from "../../data/api";
+import { syncEngine } from "../../sync";
+import { IconBubble } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
-import { TextField } from "../../ui/Field";
+import { Card } from "../../ui/Card";
+import { Chip } from "../../ui/Chip";
+import { SelectField, TextField } from "../../ui/Field";
+import { List, Row } from "../../ui/List";
+import { Progress } from "../../ui/Progress";
+import { Sheet } from "../../ui/Sheet";
+import { AuthError, AuthLayout } from "../auth/AuthLayout";
 
 export type SetupStatus = {
   steps: {
@@ -19,40 +28,49 @@ export type SetupStatus = {
   total: number;
   hasSales: boolean;
   dismissed: boolean;
+  /** La bienvenida: null mientras no eligió. */
+  welcome?: "tutorial" | "videos" | "skipped" | null;
+  businessKind?: string | null;
 };
 
 /** Primer uso: después de crear la cuenta, los datos del negocio (y queda la Caja 1). */
 export function SetupBusinessPage({ ownerName }: { ownerName: string }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({ name: "", address: "", city: "" });
+  const [f, setF] = useState({
+    name: "",
+    kind: "",
+    province: "",
+    address: "",
+    city: "",
+    taxCondition: "",
+  });
+  const kind = businessKind(f.kind);
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () =>
       api("/api/setup/business", {
         body: {
           name: f.name.trim(),
+          kind: f.kind || null,
+          province: f.province || null,
           address: f.address.trim() || null,
           city: f.city.trim() || null,
+          taxCondition: f.taxCondition || null,
         },
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }),
     onError: (e) => setError(e instanceof ApiError ? e.message : "No se pudo guardar."),
   });
   return (
-    <div className="grid min-h-full place-items-center bg-fondo p-4">
-      <form
-        className="flex w-full max-w-md flex-col gap-4 rounded-card border border-borde bg-superficie p-6"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save.mutate();
-        }}
-      >
-        <div>
-          <h1 className="m-0 text-2xl font-semibold">¡Hola, {ownerName.split(" ")[0]}!</h1>
-          <p className="m-0 mt-1 text-sm text-texto-suave">
-            Contanos de tu almacén. Después lo podés cambiar en Ajustes.
-          </p>
-        </div>
+    <AuthLayout
+      title={`¡Hola, ${ownerName.split(" ")[0]}!`}
+      detail="Contanos de tu almacén. Después lo podés cambiar en Ajustes."
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
+      <div className="pui-form">
         <TextField
           label="Nombre del negocio"
           value={f.name}
@@ -60,28 +78,171 @@ export function SetupBusinessPage({ ownerName }: { ownerName: string }) {
           placeholder="Almacén La Esquina"
           autoFocus
         />
+        <SelectField
+          label="Rubro"
+          value={f.kind}
+          onChange={(e) => setF({ ...f, kind: e.target.value })}
+          hint={
+            kind?.categories.length
+              ? `Te cargamos estas categorías: ${kind.categories.join(", ")}.`
+              : "Con el rubro te dejamos las categorías armadas."
+          }
+        >
+          <option value="">Elegí el rubro</option>
+          {BUSINESS_KINDS.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.label}
+            </option>
+          ))}
+        </SelectField>
+        <div className="grid grid-cols-2 gap-3">
+          <SelectField
+            label="Provincia"
+            value={f.province}
+            onChange={(e) => setF({ ...f, province: e.target.value })}
+          >
+            <option value="">Elegí</option>
+            {PROVINCES.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </SelectField>
+          <TextField
+            label="Localidad"
+            value={f.city}
+            onChange={(e) => setF({ ...f, city: e.target.value })}
+            placeholder="Godoy Cruz"
+          />
+        </div>
         <TextField
           label="Dirección"
           value={f.address}
           onChange={(e) => setF({ ...f, address: e.target.value })}
           placeholder="San Martín 1234"
         />
-        <TextField
-          label="Localidad"
-          value={f.city}
-          onChange={(e) => setF({ ...f, city: e.target.value })}
-          placeholder="Godoy Cruz"
-        />
-        {error && (
-          <div role="alert" className="text-sm font-semibold text-peligro">
-            {error}
-          </div>
-        )}
-        <Button type="submit" size="lg" disabled={!f.name.trim() || save.isPending}>
+        <SelectField
+          label="Condición fiscal"
+          value={f.taxCondition}
+          onChange={(e) => setF({ ...f, taxCondition: e.target.value })}
+        >
+          <option value="">Después</option>
+          <option value="monotributo">Monotributo</option>
+          <option value="responsable_inscripto">Responsable inscripto</option>
+        </SelectField>
+        <AuthError>{error}</AuthError>
+        <Button
+          type="submit"
+          size="lg"
+          disabled={!f.name.trim()}
+          busy={save.isPending}
+          busyLabel="Guardando…"
+        >
           Empezar
         </Button>
-      </form>
-    </div>
+      </div>
+    </AuthLayout>
+  );
+}
+
+/** Videos cortos de ayuda (todavía no hay ninguno publicado: se suman acá). */
+const VIDEOS: { title: string; minutes: number; url: string | null }[] = [
+  { title: "Cargar productos con la pistola (Modo carga)", minutes: 2, url: null },
+  { title: "Vender y cobrar con el teclado", minutes: 2, url: null },
+  { title: "Abrir y cerrar la caja", minutes: 2, url: null },
+  { title: "Pedidos a proveedores por WhatsApp", minutes: 3, url: null },
+];
+
+/**
+ * Bienvenida (spec-cambios C2): tutorial interactivo en el negocio real, videos u omitir.
+ * Vive en Inicio: nunca le saca el foco al buscador de Vender.
+ */
+export function Welcome() {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [videos, setVideos] = useState(false);
+  const choose = useMutation({
+    mutationFn: (choice: "tutorial" | "videos" | "skipped") =>
+      api("/api/setup/welcome", { body: { choice } }),
+    onSuccess: async (_r, choice) => {
+      await qc.invalidateQueries({ queryKey: ["setup"] });
+      // Vender se entera por la copia local de los ajustes.
+      void syncEngine().kick();
+      if (choice === "tutorial") navigate("/vender");
+    },
+  });
+  const cats = useQuery({
+    queryKey: ["categories-welcome"],
+    queryFn: () => api<{ name: string; parentId: string | null }[]>("/api/categories"),
+  });
+  const top = (cats.data ?? []).filter((c) => !c.parentId).map((c) => c.name);
+  return (
+    <Card label="Bienvenida" tone="brand">
+      <div className="flex flex-col gap-2">
+        <h2 className="pui-title">¡Te damos la bienvenida a Mostrador!</h2>
+        {top.length > 0 && (
+          <p className="pui-text">
+            Te dejamos listas las categorías de tu rubro: <strong>{top.join(", ")}</strong>. Las
+            podés cambiar cuando quieras.
+          </p>
+        )}
+        <p className="pui-text">
+          ¿Cómo querés arrancar? El tutorial te acompaña a cargar un producto y hacer la primera
+          venta, en tu negocio de verdad.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => choose.mutate("tutorial")} disabled={choose.isPending}>
+          Hacer el tutorial
+        </Button>
+        <Button
+          variant="outline"
+          icon={<PlayCircle />}
+          onClick={() => {
+            setVideos(true);
+            choose.mutate("videos");
+          }}
+        >
+          Ver videos
+        </Button>
+        <Button variant="ghost" onClick={() => choose.mutate("skipped")}>
+          Omitir
+        </Button>
+      </div>
+      {videos && (
+        <Sheet open onClose={() => setVideos(false)} title="Videos de ayuda">
+          <List divided label="Videos">
+            {VIDEOS.map((v) => (
+              <Row
+                key={v.title}
+                leading={<IconBubble icon={PlayCircle} tone="neutro" />}
+                title={v.title}
+                trailing={
+                  v.url ? (
+                    <a href={v.url} target="_blank" rel="noreferrer" className="pui-link">
+                      {v.minutes} min
+                    </a>
+                  ) : (
+                    <Chip>Próximamente</Chip>
+                  )
+                }
+              />
+            ))}
+          </List>
+          <p className="pui-text text-texto-suave">
+            Mientras tanto, el tutorial te guía paso a paso en tu negocio.
+          </p>
+          <Button
+            onClick={() => {
+              setVideos(false);
+              choose.mutate("tutorial");
+            }}
+          >
+            Hacer el tutorial
+          </Button>
+        </Sheet>
+      )}
+    </Card>
   );
 }
 
@@ -93,52 +254,37 @@ export function FirstSteps({ status }: { status: SetupStatus }) {
     mutationFn: () => api("/api/setup/dismiss", { body: {} }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["setup"] }),
   });
-  const pct = Math.round((status.done / status.total) * 100);
   return (
-    <section
-      aria-label="Primeros pasos"
-      className="flex flex-col gap-4 rounded-card border border-borde bg-superficie p-5"
-    >
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="m-0 flex-1 text-lg font-semibold">Primeros pasos</h2>
+    <Card
+      title="Primeros pasos"
+      action={
         <span className="text-sm text-texto-suave">
           {status.done} de {status.total}
         </span>
-      </div>
-      <div
-        className="h-2 overflow-hidden rounded-full bg-neutro-suave"
-        role="progressbar"
-        aria-label="Avance"
-        aria-valuemin={0}
-        aria-valuemax={status.total}
-        aria-valuenow={status.done}
-      >
-        <div
-          className="h-full rounded-full bg-primario transition-all"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <ul className="m-0 list-none p-0">
+      }
+    >
+      <Progress label="Avance" value={status.done} max={status.total} />
+      <ul className="m-0 flex list-none flex-col p-0">
         {status.steps.map((s) => (
-          <li key={s.key} className="flex items-center gap-3 border-t border-borde py-3">
+          <li key={s.key} className="flex min-h-16 items-start gap-3.5 py-3 sm:items-center">
             {s.done ? (
-              <CircleCheck size={22} className="shrink-0 text-exito" aria-label="Hecho" />
+              <CircleCheck size={24} className="shrink-0 text-exito" aria-label="Hecho" />
             ) : (
-              <Circle size={22} className="shrink-0 text-texto-apagado" aria-label="Pendiente" />
+              <Circle size={24} className="shrink-0 text-texto-apagado" aria-label="Pendiente" />
             )}
-            <span className="min-w-0 flex-1">
-              <span className={s.done ? "text-texto-suave line-through" : "font-semibold"}>
-                {s.title}
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-2.5 sm:flex-row sm:items-center sm:gap-3.5">
+              <span className="min-w-0 flex-1">
+                <span className={s.done ? "text-texto-suave" : "font-semibold"}>{s.title}</span>
+                {s.detail && !s.done && (
+                  <span className="block text-sm text-texto-suave">{s.detail}</span>
+                )}
               </span>
-              {s.detail && !s.done && (
-                <span className="block text-[13px] text-texto-suave">{s.detail}</span>
+              {!s.done && (
+                <Button variant="secondary" size="sm" onClick={() => navigate(s.path)}>
+                  {s.action}
+                </Button>
               )}
-            </span>
-            {!s.done && (
-              <Button variant="secondary" onClick={() => navigate(s.path)}>
-                {s.action}
-              </Button>
-            )}
+            </div>
           </li>
         ))}
       </ul>
@@ -148,10 +294,10 @@ export function FirstSteps({ status }: { status: SetupStatus }) {
           Ocultar
         </Button>
       </div>
-      <p className="m-0 text-xs text-texto-suave">
+      <p className="text-sm text-texto-suave">
         Lo que no está cargado se da de alta al escanearlo en la venta.
       </p>
-    </section>
+    </Card>
   );
 }
 

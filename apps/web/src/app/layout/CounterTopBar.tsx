@@ -1,6 +1,8 @@
-import { Pause } from "lucide-react";
+import { ArrowLeft, Pause } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useHeldSales } from "../../sell/store";
+import { BrandMark } from "../../ui/BrandMark";
+import { buttonClass } from "../../ui/Button";
 import { ConnectionChip, RegisterChip, registerLabel } from "../../ui/StatusChips";
 import { useMe } from "../session";
 import { useShell } from "../shell";
@@ -16,40 +18,41 @@ export function CounterTopBar() {
   return (
     <header
       data-print-hide
-      className="flex h-14 shrink-0 items-center gap-4 border-b border-borde bg-superficie px-4"
+      className="flex h-16 shrink-0 items-center gap-3 border-b border-borde bg-fondo pr-4 pl-3"
     >
+      <h1 className="sr-only">Vender</h1>
       <button
         type="button"
         onClick={() => navigate(cashier ? "/caja" : "/inicio")}
-        className="flex items-center gap-2.5"
+        className="group flex h-12 items-center gap-2.5 rounded-full py-1 pr-4 pl-2 transition-colors hover:bg-paso"
         aria-label={cashier ? "Ir a Caja" : "Ir a Inicio"}
+        title={cashier ? "Ir a Caja" : "Ir a Inicio"}
       >
-        <span className="inline-flex size-7 items-center justify-center rounded-lg bg-primario text-sm font-bold text-sobre-primario">
-          M
-        </span>
+        <ArrowLeft size={20} aria-hidden className="text-marca" />
+        <BrandMark size="sm" />
         <span className="font-semibold">{shell.businessName}</span>
         <span className="text-texto-suave">· Vender</span>
       </button>
       <div className="flex-1" />
+      <ConnectionChip connection={shell.connection} />
       <button
         type="button"
         onClick={() => navigate("/caja")}
         aria-label={`${registerLabel(shell.register)} · ir a Caja`}
         title="Ir a Caja"
-        className="rounded-full hover:bg-neutro-suave"
+        className="rounded-full transition-opacity hover:opacity-80"
       >
         <RegisterChip register={shell.register} />
       </button>
-      <ConnectionChip connection={shell.connection} />
       {/* Abre las ventas en espera, como F6 (antes parecía un botón y no hacía nada). */}
       <button
         type="button"
         onClick={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "F6" }))}
-        className="inline-flex h-9 items-center gap-2 rounded-lg border border-borde px-3 text-[13px] font-semibold hover:bg-neutro-suave"
+        className={buttonClass({ variant: "neutral", size: "sm" })}
       >
-        <Pause size={16} aria-hidden />
+        <Pause aria-hidden />
         En espera
-        <span className="rounded-full bg-acento-suave px-1.5 text-xs">{held.length}</span>
+        <span className="pui-count">{held.length}</span>
       </button>
       <UserMenu />
     </header>

@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { loginWithPin, scanWithGun } from "./helpers";
+import { loginAs, scanWithGun } from "./helpers";
 
 test("conteo chico: Nico cuenta a ciegas y el encargado aprueba", async ({ browser }) => {
   // El encargado crea el conteo y se lo asigna a Nico.
   const julian = await browser.newPage();
-  await loginWithPin(julian, "Julián", "2345");
+  await loginAs(julian, "julian");
   await julian.goto("/productos/conteos");
   await julian.getByRole("button", { name: "Nuevo conteo" }).click();
   const form = julian.getByRole("dialog", { name: "Nuevo conteo" });
@@ -17,7 +17,7 @@ test("conteo chico: Nico cuenta a ciegas y el encargado aprueba", async ({ brows
 
   // Nico cuenta: escanea la yerba y tipea 2. No ve el stock del sistema.
   const nico = await browser.newPage();
-  await loginWithPin(nico, "Nico", "5678");
+  await loginAs(nico, "nico");
   await nico.goto(url);
   await expect(nico.getByRole("status", { name: "Avance" })).toHaveText("0 de 1");
   await expect(nico.getByText(/Sistema/)).toHaveCount(0);
@@ -27,8 +27,6 @@ test("conteo chico: Nico cuenta a ciegas y el encargado aprueba", async ({ brows
   for (const d of "8") await entry.getByRole("button", { name: d, exact: true }).click();
   await entry.getByRole("button", { name: /Guardar/ }).click();
   await expect(nico.getByRole("status", { name: "Avance" })).toHaveText("1 de 1");
-  nico.on("dialog", (d) => d.accept());
-  julian.on("dialog", (d) => d.accept());
   await nico.getByRole("button", { name: "Terminar conteo" }).click();
   await expect(nico.getByText("Listo: lo revisa un encargado o el dueño.")).toBeVisible();
 
@@ -38,6 +36,10 @@ test("conteo chico: Nico cuenta a ciegas y el encargado aprueba", async ({ brows
   await expect(list).toContainText("Sistema 9");
   await expect(list).toContainText("−1");
   await julian.getByRole("button", { name: "Aprobar todo" }).click();
+  await julian
+    .getByRole("dialog", { name: "¿Ajustar el stock de 1 producto?" })
+    .getByRole("button", { name: "Ajustar el stock" })
+    .click();
   await expect(julian.getByText("Aprobado: 1 producto, 1 con diferencia")).toBeVisible();
   await expect(julian.getByText("Aprobado", { exact: true })).toBeVisible();
 });
@@ -46,7 +48,7 @@ test("conteo con una diferencia absurda: se marca para revisar y no se aprueba s
   browser,
 }) => {
   const julian = await browser.newPage();
-  await loginWithPin(julian, "Julián", "2345");
+  await loginAs(julian, "julian");
   await julian.goto("/productos/conteos");
   await julian.getByRole("button", { name: "Nuevo conteo" }).click();
   const form = julian.getByRole("dialog", { name: "Nuevo conteo" });
@@ -59,20 +61,15 @@ test("conteo con una diferencia absurda: se marca para revisar y no se aprueba s
   await expect(entry).toBeVisible();
   for (const d of "9999") await entry.getByRole("button", { name: d, exact: true }).click();
   await entry.getByRole("button", { name: /Guardar/ }).click();
-  julian.on("dialog", (d) => d.accept());
   await julian.getByRole("button", { name: "Terminar conteo" }).click();
   await julian.reload();
   const list = julian.getByRole("list", { name: "Productos del conteo" });
   // Ronda 3: +9.990 latas no va en verde: se pide revisarlo.
   await expect(list).toContainText("¿Seguro? Revisalo");
-  julian.removeAllListeners("dialog");
-  const asked = new Promise<string>((r) =>
-    julian.once("dialog", (d) => {
-      r(d.message());
-      void d.dismiss();
-    }),
-  );
   await julian.getByRole("button", { name: "Aprobar todo" }).click();
-  expect(await asked).toContain("diferencia muy grande");
-  await expect(list).toContainText("¿Seguro? Revisalo");
+  const ask = julian.getByRole("dialog", { name: /¿Ajustar el stock/ });
+  await expect(ask).toContainText("diferencia muy grande");
+  await ask.getByRole("button", { name: "Volver" }).click();
+  // Dijo que no: el conteo sigue para revisar.
+  await expect(julian.getByText("Para revisar", { exact: true })).toBeVisible();
 });

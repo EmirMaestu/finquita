@@ -1,26 +1,34 @@
 import { formatDate, formatMoney, formatQty, parseDecimal, plural } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, ScanBarcode } from "lucide-react";
+import { Camera, Circle, CircleCheck, ClipboardCheck, Plus, ScanBarcode } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
 import { useCan, useGrant } from "../../app/session";
 import { ApiError, api } from "../../data/api";
 import { localDb } from "../../data/db";
+import { useLive } from "../../data/live";
 import { fetchCategories } from "../../data/products";
 import { useSettings } from "../../data/settings";
 import { beep } from "../../scan/beep";
 import { scanRouter } from "../../scan/GlobalScan";
+import { useSyncStatus } from "../../sync/status";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { Chip, FilterChip } from "../../ui/Chip";
+import { askConfirm } from "../../ui/confirm";
 import { cx } from "../../ui/cx";
 import { SelectField, TextField } from "../../ui/Field";
 import { Key } from "../../ui/Key";
+import { List, Row } from "../../ui/List";
+import { Notice } from "../../ui/Notice";
 import { NumPad } from "../../ui/NumPad";
+import { Page, PageHeader } from "../../ui/Page";
+import { Progress } from "../../ui/Progress";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
+import { CategoryOptions } from "./CategoryOptions";
 
 type CountRow = {
   id: string;
@@ -69,10 +77,13 @@ const STATUS: Record<CountRow["status"], [string, "info" | "alerta" | "ok" | "ne
 
 function NewCount({ onClose }: { onClose: (id?: string) => void }) {
   const cats = useQuery({ queryKey: ["categories"], queryFn: fetchCategories });
-  const people = useQuery({
-    queryKey: ["people"],
-    queryFn: async () => (await localDb().members.toArray()).filter((m) => m.active !== false),
-  });
+  // De la copia local: se actualiza cuando termina de bajar (la primera vez puede tardar).
+  const { version } = useSyncStatus();
+  const people = useLive(
+    async () => (await localDb().members.toArray()).filter((m) => m.active !== false),
+    [version],
+    [],
+  );
   const [name, setName] = useState("");
   const [scope, setScope] = useState<"all" | "category" | "location">("category");
   const [categoryId, setCategoryId] = useState("");
@@ -102,20 +113,22 @@ function NewCount({ onClose }: { onClose: (id?: string) => void }) {
         <Button
           className="flex-1"
           onClick={() => create.mutate()}
-          disabled={!name.trim() || create.isPending}
+          disabled={!name.trim()}
+          busy={create.isPending}
+          busyLabel="Creando…"
         >
           Crear conteo
         </Button>
       }
     >
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-4">
         <TextField
           label="Nombre"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Góndola 3, Infusiones"
         />
-        <div className="flex gap-2">
+        <div className="pui-chips">
           <FilterChip active={scope === "all"} onClick={() => setScope("all")}>
             Todo
           </FilterChip>
@@ -133,16 +146,7 @@ function NewCount({ onClose }: { onClose: (id?: string) => void }) {
             onChange={(e) => setCategoryId(e.target.value)}
           >
             <option value="">Elegí</option>
-            {(cats.data ?? []).flatMap((c) => [
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>,
-              ...c.children.map((ch) => (
-                <option key={ch.id} value={ch.id}>
-                  {c.name} › {ch.name}
-                </option>
-              )),
-            ])}
+            <CategoryOptions categories={cats.data} />
           </SelectField>
         )}
         {scope === "location" && (
@@ -159,16 +163,16 @@ function NewCount({ onClose }: { onClose: (id?: string) => void }) {
           onChange={(e) => setAssignedTo(e.target.value)}
         >
           <option value="">Sin asignar</option>
-          {(people.data ?? []).map((p) => (
+          {people.map((p) => (
             <option key={p.id} value={p.id}>
               {String(p.name)}
             </option>
           ))}
         </SelectField>
         {error && (
-          <div role="alert" className="text-sm font-semibold text-peligro">
+          <Notice tone="error" role="alert">
             {error}
-          </div>
+          </Notice>
         )}
       </div>
     </Sheet>
@@ -190,17 +194,26 @@ export function CountsPage() {
   });
   if (!can) return <NoPermissionFor perm="count_receive" />;
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 lg:p-6">
-      <div className="flex items-center gap-3">
-        <h1 className="m-0 flex-1 text-[22px] font-semibold">Conteos de inventario</h1>
-        {canCreate && <Button onClick={() => setCreating(true)}>Nuevo conteo</Button>}
-      </div>
+    <Page width="list">
+      <PageHeader
+        title="Conteos de inventario"
+        back={{ label: "Volver a Productos", to: "/productos" }}
+        detail="Contás lo que hay en la góndola y se compara con el sistema"
+        actions={
+          canCreate && (
+            <Button icon={<Plus aria-hidden />} onClick={() => setCreating(true)}>
+              Nuevo conteo
+            </Button>
+          )
+        }
+      />
       {q.isPending ? (
         <SkeletonList />
       ) : q.isError ? (
         <ErrorState message="Los conteos se ven con conexión." onRetry={() => q.refetch()} />
       ) : !q.data.length ? (
         <EmptyState
+          icon={<ClipboardCheck />}
           title="Todavía no hay conteos"
           body={
             !countsOn
@@ -221,29 +234,18 @@ export function CountsPage() {
           }
         />
       ) : (
-        <ul
-          className="m-0 list-none overflow-hidden rounded-card border border-borde bg-superficie p-0"
-          aria-label="Conteos"
-        >
+        <List card label="Conteos">
           {q.data.map((c) => (
-            <li key={c.id}>
-              <button
-                type="button"
-                onClick={() => navigate(`/productos/conteos/${c.id}`)}
-                className="flex min-h-16 w-full items-center gap-3 border-b border-borde px-4 text-left"
-              >
-                <span className="flex-1">
-                  <span className="font-semibold">{c.name}</span>
-                  <span className="block text-[13px] text-texto-suave">
-                    {formatDate(new Date(c.createdAt))} · {c.assignedName ?? "sin asignar"} ·{" "}
-                    {c.counted} de {c.total}
-                  </span>
-                </span>
-                <Chip tone={STATUS[c.status][1]}>{STATUS[c.status][0]}</Chip>
-              </button>
-            </li>
+            <Row
+              key={c.id}
+              title={c.name}
+              detail={`${formatDate(new Date(c.createdAt))} · ${c.assignedName ?? "sin asignar"} · ${c.counted} de ${c.total}`}
+              trailing={<Chip tone={STATUS[c.status][1]}>{STATUS[c.status][0]}</Chip>}
+              chevron
+              to={`/productos/conteos/${c.id}`}
+            />
           ))}
-        </ul>
+        </List>
       )}
       {creating && (
         <NewCount
@@ -253,7 +255,7 @@ export function CountsPage() {
           }}
         />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -296,11 +298,11 @@ function QtyEntry({
   return (
     <Sheet open onClose={onClose} title={line.name}>
       <div className="flex flex-col gap-3">
-        <div className="rounded-lg border border-borde bg-fondo px-4 py-3">
-          <div className="text-xs text-texto-suave">Cantidad contada</div>
+        <div className="flex flex-col gap-0.5 rounded-ui bg-fondo-suave px-4 py-3">
+          <span className="text-sm text-texto-suave">Cantidad contada</span>
           <output
             aria-label="Cantidad contada"
-            className="tnum text-[40px] leading-none font-semibold"
+            className="tnum text-4xl leading-none font-semibold tracking-tight"
           >
             {typed || "0"}
             {kg ? " kg" : ""}
@@ -315,11 +317,14 @@ function QtyEntry({
   );
 }
 
+/** Los botones del conteo quedan a mano aunque la lista sea larga. */
+const BAR =
+  "sticky bottom-[calc(var(--pui-tab-h)+env(safe-area-inset-bottom)+12px)] z-10 flex flex-wrap items-center gap-2 rounded-card border border-borde bg-superficie p-3 shadow-flota md:bottom-4 md:self-start";
+
 /** Un conteo: modo conteo (ciego) mientras está abierto; revisión con diferencias para el encargado. */
 export function CountPage() {
   const { id = "" } = useParams();
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const [entry, setEntry] = useState<CountLine | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const can = useCan("count_receive");
@@ -385,174 +390,190 @@ export function CountPage() {
   }, [open, byCode, lines]);
 
   if (!can) return <NoPermissionFor perm="count_receive" />;
-  if (q.isPending) return <SkeletonList className="p-6" />;
-  if (q.isError) return <ErrorState onRetry={() => q.refetch()} />;
+  if (q.isPending || q.isError)
+    return (
+      <Page width="list">
+        <PageHeader title="Conteo" back={{ label: "Volver a Conteos", to: "/productos/conteos" }} />
+        {q.isPending ? <SkeletonList /> : <ErrorState onRetry={() => q.refetch()} />}
+      </Page>
+    );
   const c = q.data;
   const counted = lines.filter((l) => l.countedQty !== null).length;
   const review = c.reviewer && c.status !== "open";
 
+  const finish = async () => {
+    const left = lines.length - counted;
+    if (
+      left &&
+      !(await askConfirm({
+        title: "¿Terminar el conteo?",
+        body: `${left === 1 ? "Queda 1 producto" : `Quedan ${left} productos`} sin contar: van como "no contados". Lo revisa un encargado o el dueño.`,
+        confirm: "Terminar igual",
+        cancel: "Seguir contando",
+      }))
+    )
+      return;
+    submit.mutate();
+  };
+  const approveAll = async () => {
+    const moved = lines.filter(
+      (l) => l.countedQty !== null && l.systemQty !== undefined && l.countedQty !== l.systemQty,
+    );
+    const plus = moved.filter((l) => (l.countedQty ?? 0) > (l.systemQty ?? 0)).length;
+    const minus = moved.length - plus;
+    const big = moved.filter(bigDifference).length;
+    if (
+      moved.length &&
+      !(await askConfirm({
+        title: `¿Ajustar el stock de ${plural(moved.length, "producto", "productos")}?`,
+        body: `${plus} ${plus === 1 ? "sube" : "suben"} y ${minus} ${minus === 1 ? "baja" : "bajan"}.${big ? ` ${big === 1 ? "Uno tiene" : `${big} tienen`} una diferencia muy grande: revisá que el número esté bien.` : ""} No se deshace.`,
+        confirm: "Ajustar el stock",
+      }))
+    )
+      return;
+    approve.mutate(undefined);
+  };
+
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-4 p-4 lg:p-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 flex-1 text-[22px] font-semibold">{c.name}</h1>
-        <output
-          aria-label="Avance"
-          className="rounded-full bg-neutro-suave px-3 py-1 text-sm font-semibold"
-        >
-          {counted} de {lines.length}
-        </output>
-        <Chip tone={STATUS[c.status][1]} size="md">
-          {STATUS[c.status][0]}
-        </Chip>
-      </div>
+    <Page width="list">
+      <PageHeader
+        title={c.name}
+        back={{ label: "Volver a Conteos", to: "/productos/conteos" }}
+        detail={
+          <>
+            <output aria-label="Avance">
+              {counted} de {lines.length}
+            </output>{" "}
+            {lines.length === 1 ? "producto contado" : "productos contados"}
+          </>
+        }
+        actions={
+          <Chip tone={STATUS[c.status][1]} size="md">
+            {STATUS[c.status][0]}
+          </Chip>
+        }
+      />
+      {open && <Progress value={counted} max={lines.length} />}
       {open && (
-        <div className="flex flex-wrap items-center gap-2 rounded-card border border-borde bg-superficie p-4">
-          <ScanBarcode size={24} className="text-primario" aria-hidden />
-          <span className="flex-1 text-sm">
-            Escaneá cada producto y tipeá cuántos hay. Es un conteo ciego: no se ve el stock del
-            sistema.
-          </span>
-          <Button variant="secondary" onClick={() => scanRouter.openCamera()}>
-            Cámara
+        <Notice
+          tone="info"
+          icon={ScanBarcode}
+          title="Escaneá cada producto y tipeá cuántos hay"
+          action={
+            <Button
+              variant="secondary"
+              icon={<Camera aria-hidden />}
+              onClick={() => scanRouter.openCamera()}
+            >
+              Cámara
+            </Button>
+          }
+        >
+          Es un conteo ciego: no se ve el stock del sistema.
+        </Notice>
+      )}
+      {!open && !review && (
+        <Notice tone="ok" role="status">
+          Listo: lo revisa un encargado o el dueño.
+        </Notice>
+      )}
+      <List card label="Productos del conteo">
+        {lines.map((l) => {
+          const unit = l.saleUnit === "unit" ? "unit" : "kg";
+          const pick = review && c.status === "submitted" && l.status === "pending";
+          const big = bigDifference(l);
+          const hasDiff = review && l.differenceQty != null;
+          return (
+            <Row
+              key={l.id}
+              leading={
+                pick ? (
+                  <Checkbox
+                    label={`Elegir ${l.name}`}
+                    checked={selected.has(l.id)}
+                    onChange={(v) =>
+                      setSelected((s) => {
+                        const n = new Set(s);
+                        if (v) n.add(l.id);
+                        else n.delete(l.id);
+                        return n;
+                      })
+                    }
+                  />
+                ) : open ? (
+                  l.countedQty !== null ? (
+                    <CircleCheck size={24} className="text-exito" aria-label="Contado" />
+                  ) : (
+                    <Circle size={24} className="text-borde-fuerte" aria-label="Sin contar" />
+                  )
+                ) : undefined
+              }
+              title={l.name}
+              detail={
+                review && l.systemQty !== undefined
+                  ? `Sistema ${formatQty(l.systemQty, unit)} · contado ${l.countedQty !== null ? formatQty(l.countedQty, unit) : "—"}`
+                  : undefined
+              }
+              onClick={open ? () => setEntry(l) : undefined}
+              trailing={
+                hasDiff ? (
+                  l.differenceQty ? (
+                    <span
+                      className={cx(
+                        big ? "text-alerta" : l.differenceQty < 0 ? "text-peligro" : "text-exito",
+                      )}
+                    >
+                      {l.differenceQty > 0 ? "+" : "−"}
+                      {formatQty(Math.abs(l.differenceQty), unit)}
+                    </span>
+                  ) : (
+                    <span className="font-normal text-texto-suave">Coincide</span>
+                  )
+                ) : l.countedQty !== null ? (
+                  formatQty(l.countedQty, unit)
+                ) : (
+                  <span className="font-normal text-texto-suave">
+                    {open ? "Contar" : "No contado"}
+                  </span>
+                )
+              }
+              trailingDetail={
+                hasDiff && l.differenceCents
+                  ? `${l.differenceCents > 0 ? "+" : "−"}${formatMoney(Math.abs(l.differenceCents))}`
+                  : undefined
+              }
+              below={
+                hasDiff && big ? (
+                  <Notice tone="warn" className="mx-4 mb-3">
+                    ¿Seguro? Revisalo: la diferencia es muy grande.
+                  </Notice>
+                ) : undefined
+              }
+            />
+          );
+        })}
+      </List>
+      {open && (
+        <div className={BAR}>
+          <Button size="lg" className="w-full sm:w-auto" onClick={finish} disabled={!counted}>
+            Terminar conteo
           </Button>
         </div>
       )}
-      <ul
-        className="m-0 list-none overflow-hidden rounded-card border border-borde bg-superficie p-0"
-        aria-label="Productos del conteo"
-      >
-        {lines.map((l) => {
-          const unit = l.saleUnit === "unit" ? "unit" : "kg";
-          return (
-            <li
-              key={l.id}
-              className="flex min-h-14 items-center gap-3 border-b border-borde px-4 last:border-b-0"
-            >
-              {review && c.status === "submitted" && l.status === "pending" && (
-                <Checkbox
-                  label={`Elegir ${l.name}`}
-                  checked={selected.has(l.id)}
-                  onChange={(v) =>
-                    setSelected((s) => {
-                      const n = new Set(s);
-                      if (v) n.add(l.id);
-                      else n.delete(l.id);
-                      return n;
-                    })
-                  }
-                />
-              )}
-              <button
-                type="button"
-                disabled={!open}
-                onClick={() => setEntry(l)}
-                className="flex min-w-0 flex-1 flex-col text-left"
-              >
-                <span className="truncate font-medium">{l.name}</span>
-                {review && l.systemQty !== undefined && (
-                  <span className="text-[13px] text-texto-suave">
-                    Sistema {formatQty(l.systemQty, unit)}
-                  </span>
-                )}
-              </button>
-              <span className="tnum font-semibold">
-                {l.countedQty !== null ? (
-                  formatQty(l.countedQty, unit)
-                ) : (
-                  <span className="text-texto-apagado">—</span>
-                )}
-              </span>
-              {review && l.differenceQty != null && (
-                <span
-                  className={cx(
-                    "tnum min-w-24 text-right text-sm font-semibold",
-                    bigDifference(l)
-                      ? "rounded bg-alerta-suave px-1.5 text-alerta"
-                      : l.differenceQty < 0
-                        ? "text-peligro"
-                        : l.differenceQty > 0
-                          ? "text-exito"
-                          : "text-texto-suave",
-                  )}
-                >
-                  {bigDifference(l) && <span className="block text-xs">¿Seguro? Revisalo</span>}
-                  {l.differenceQty > 0 ? "+" : l.differenceQty < 0 ? "−" : ""}
-                  {formatQty(Math.abs(l.differenceQty), unit)}
-                  {l.differenceCents !== undefined && l.differenceCents !== 0 && (
-                    <span className="block text-xs">
-                      {l.differenceCents > 0 ? "+" : "−"}
-                      {formatMoney(Math.abs(l.differenceCents))}
-                    </span>
-                  )}
-                </span>
-              )}
-              {open && l.countedQty !== null && (
-                <CircleCheck size={18} className="text-exito" aria-label="Contado" />
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {open && (
-        <Button
-          size="lg"
-          className="self-start"
-          onClick={() => {
-            const left = lines.filter((l) => l.countedQty === null).length;
-            if (
-              left &&
-              !window.confirm(
-                `${left === 1 ? "Queda 1 producto" : `Quedan ${left} productos`} sin contar: van como "no contados". ¿Terminás igual? Lo revisa un encargado o el dueño.`,
-              )
-            )
-              return;
-            submit.mutate();
-          }}
-          disabled={!counted}
-        >
-          Terminar conteo
-        </Button>
-      )}
       {review && c.status === "submitted" && (
-        <div className="flex flex-wrap gap-2">
+        <div className={BAR}>
           <Button
-            variant="secondary"
+            variant="outline"
             onClick={() => approve.mutate([...selected])}
             disabled={!selected.size}
           >
             Aprobar elegidos
           </Button>
-          <Button
-            onClick={() => {
-              const moved = lines.filter(
-                (l) =>
-                  l.countedQty !== null &&
-                  l.systemQty !== undefined &&
-                  l.countedQty !== l.systemQty,
-              );
-              const plus = moved.filter((l) => (l.countedQty ?? 0) > (l.systemQty ?? 0)).length;
-              const minus = moved.length - plus;
-              const big = moved.filter(bigDifference).length;
-              if (
-                moved.length &&
-                !window.confirm(
-                  `Vas a ajustar el stock de ${plural(moved.length, "producto", "productos")} (${plus} ${plus === 1 ? "sube" : "suben"}, ${minus} ${minus === 1 ? "baja" : "bajan"}).${big ? ` ${big === 1 ? "Uno tiene" : `${big} tienen`} una diferencia muy grande: revisá que el número esté bien.` : ""} No se deshace. ¿Aprobar todo?`,
-                )
-              )
-                return;
-              approve.mutate(undefined);
-            }}
-          >
+          <Button onClick={approveAll} busy={approve.isPending} busyLabel="Aprobando…">
             Aprobar todo
           </Button>
         </div>
       )}
-      {!open && !review && (
-        <div className="text-sm text-texto-suave">Listo: lo revisa un encargado o el dueño.</div>
-      )}
-      <Button variant="ghost" className="self-start" onClick={() => navigate("/productos/conteos")}>
-        Volver a conteos
-      </Button>
       {entry && (
         <QtyEntry
           line={entry}
@@ -566,6 +587,6 @@ export function CountPage() {
           }}
         />
       )}
-    </div>
+    </Page>
   );
 }

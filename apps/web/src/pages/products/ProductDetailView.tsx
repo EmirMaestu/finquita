@@ -1,16 +1,23 @@
 import { formatDate, formatMoney, formatPercent, formatQty, formatTime } from "@mostrador/shared";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, Star } from "lucide-react";
+import { Plus, Star, X } from "lucide-react";
 import { useState } from "react";
 import { useCan } from "../../app/session";
 import { fetchProduct, type ProductDetail } from "../../data/products";
+import { useSettings } from "../../data/settings";
 import { ADJUST_REASONS } from "../../data/stock";
-import { Button } from "../../ui/Button";
+import { Button, IconButton } from "../../ui/Button";
+import { Card } from "../../ui/Card";
 import { Chip } from "../../ui/Chip";
+import { cx } from "../../ui/cx";
+import { List, Row } from "../../ui/List";
+import { ProductThumb } from "../../ui/ProductThumb";
+import { Tabs } from "../../ui/Segmented";
 import { ErrorState, Skeleton } from "../../ui/States";
-import { Tabs } from "../../ui/Tabs";
 import { useWide } from "../../ui/useMedia";
 import { AdjustStockSheet } from "./AdjustStockSheet";
+import { PriceChart } from "./PriceChart";
+import { ComboSummary, VariantsCard } from "./ProductExtras";
 import { ProductChips, StockChip } from "./StockChip";
 import {
   type SupplierLink,
@@ -26,7 +33,7 @@ const MOVE_LABEL: Record<string, string> = {
   return: "Devolución",
   receipt: "Recepción",
   adjustment: "Ajuste",
-  waste: "Sale del stock",
+  waste: "Merma",
   count: "Conteo",
   void: "Anulación",
 };
@@ -40,104 +47,47 @@ const ACTION_LABEL: Record<string, string> = {
   "product.barcode_removed": "Código quitado",
 };
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex justify-between gap-3 border-t border-borde py-2">
-      <span className="text-texto-suave">{label}</span>
-      <span className="text-right">{children}</span>
+    <div>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
     </div>
   );
 }
 
-/** Mini gráfico de costo y precio en el tiempo (sale del historial). */
-function PriceChart({ p }: { p: ProductDetail }) {
-  const points = [...p.history]
-    .reverse()
-    .filter((h) => h.after && ("priceCents" in h.after || "costCents" in h.after));
-  const prices: number[] = [];
-  const costs: number[] = [];
-  let lastPrice = (points[0]?.before?.priceCents as number | undefined) ?? p.priceCents;
-  let lastCost = (points[0]?.before?.costCents as number | undefined) ?? p.costCents ?? 0;
-  prices.push(lastPrice);
-  costs.push(lastCost);
-  for (const h of points) {
-    lastPrice = (h.after?.priceCents as number | undefined) ?? lastPrice;
-    lastCost = (h.after?.costCents as number | undefined) ?? lastCost;
-    prices.push(lastPrice);
-    costs.push(lastCost);
-  }
-  // Sin cambios de precio no hay nada que graficar: no se muestra.
-  if (prices.length < 2) return null;
-  const max = Math.max(...prices, ...costs) * 1.05;
-  const min = Math.min(...prices, ...costs.filter(Boolean)) * 0.9;
-  const toPts = (v: number[]) =>
-    v
-      .map((x, i) => `${(i / (v.length - 1)) * 300},${80 - ((x - min) / (max - min || 1)) * 76}`)
-      .join(" ");
-  return (
-    <>
-      <div className="flex justify-between text-xs text-texto-suave">
-        <span>Costo y precio</span>
-        {/* Qué línea es cada una. */}
-        <span className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1">
-            <span aria-hidden className="inline-block h-0.5 w-4 bg-primario" /> Precio
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span
-              aria-hidden
-              className="inline-block w-4 border-t-2 border-dashed border-texto-apagado"
-            />{" "}
-            Costo
-          </span>
-        </span>
-      </div>
-      <svg
-        viewBox="0 0 300 80"
-        className="h-20 w-full"
-        preserveAspectRatio="none"
-        role="img"
-        aria-label="Costo y precio en el tiempo"
-      >
-        <polyline points={toPts(prices)} fill="none" stroke="var(--primario)" strokeWidth="2" />
-        {costs.some(Boolean) && (
-          <polyline
-            points={toPts(costs)}
-            fill="none"
-            stroke="var(--texto-apagado)"
-            strokeWidth="2"
-            strokeDasharray="4 3"
-          />
-        )}
-      </svg>
-    </>
-  );
-}
+const TABS: { id: Tab; label: string }[] = [
+  { id: "general", label: "General" },
+  { id: "precio", label: "Precio" },
+  { id: "stock", label: "Stock" },
+  { id: "proveedores", label: "Proveedores" },
+  { id: "historial", label: "Historial" },
+];
+
+const when = (iso: string) => {
+  const d = new Date(iso);
+  return `${formatDate(d)} ${formatTime(d)}`;
+};
 
 export function ProductDetailView({
   id,
   onEdit,
-  onBack,
+  onClose,
   initialAdjust,
 }: {
   id: string;
   initialAdjust?: boolean;
   onEdit: (p: ProductDetail) => void;
-  onBack?: () => void;
+  /** Cerrar la ficha (en la compu, al lado de la lista). */
+  onClose?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("general");
   // En el celular, secciones apiladas (§ Productos 2); en la compu, pestañas.
   const stacked = !useWide();
-  const show = (t: Tab) => stacked || tab === t;
-  const head = (label: string) =>
-    stacked ? (
-      <h3 className="m-0 mt-3 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-        {label}
-      </h3>
-    ) : null;
   const seeCosts = useCan("view_costs");
   const canEdit = useCan("change_prices");
   const canAdjust = useCan("adjust_stock");
+  const variantsOn = useSettings().features.variants;
   const [adjust, setAdjust] = useState(initialAdjust ?? false);
   const canLink = useCanLinkSuppliers();
   const actions = useSupplierLinkActions();
@@ -145,9 +95,10 @@ export function ProductDetailView({
   const q = useQuery({ queryKey: ["product", id], queryFn: () => fetchProduct(id) });
   if (q.isPending) {
     return (
-      <div className="flex flex-col gap-3 p-4">
-        <Skeleton className="h-14" />
-        <Skeleton className="h-40" />
+      <div role="status" aria-label="Cargando" className="flex flex-col gap-4">
+        <Skeleton className="h-16" />
+        <Skeleton className="h-10" />
+        <Skeleton className="h-48" />
       </div>
     );
   }
@@ -165,301 +116,317 @@ export function ProductDetailView({
       ? Math.round(((after - before) / before) * 100)
       : null;
 
-  return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-start gap-3 px-4 pt-4 lg:px-[18px]">
-        {onBack && (
-          <button
-            type="button"
-            aria-label="Volver"
-            onClick={onBack}
-            className="-ml-2 inline-flex size-12 items-center justify-center"
-          >
-            <ChevronLeft size={24} />
-          </button>
+  const sections: Record<Tab, React.ReactNode> = {
+    general: (
+      <>
+        <dl className="pui-dl">
+          <Fact label="Se vende">
+            {p.kind === "service"
+              ? "Como servicio"
+              : p.kind === "combo"
+                ? "Como combo"
+                : unit === "kg"
+                  ? "Por kilo"
+                  : "Por unidad"}
+          </Fact>
+          <Fact label={p.barcodes.length > 1 ? "Códigos de barras" : "Código de barras"}>
+            {p.barcodes.length ? p.barcodes.join(", ") : "Sin código"}
+          </Fact>
+          {/* Solo lo que tiene dato: las filas en "—" o "Ninguna" no suman. */}
+          {p.internalCode && <Fact label="Código interno">{p.internalCode}</Fact>}
+          {p.categoryName && <Fact label="Categoría">{p.categoryName}</Fact>}
+          {p.location && <Fact label="Ubicación">{p.location}</Fact>}
+          {p.ageRestricted && <Fact label="Restricción">Mayores de 18</Fact>}
+          {p.purchaseUnitName && (
+            <Fact label="Se compra por">
+              {p.purchaseUnitName} × {formatQty(p.purchaseUnitQty ?? 1)}
+            </Fact>
+          )}
+          {p.linked.length > 0 && (
+            <Fact label="Presentaciones vinculadas">
+              {p.linked.map((l) => `${l.name} (× ${formatQty(l.factor)})`).join(", ")}
+            </Fact>
+          )}
+          {p.stockBaseId && (
+            <Fact label="Comparte stock">
+              Sí, con su producto base (× {formatQty(p.stockBaseFactor ?? 1)})
+            </Fact>
+          )}
+          {p.kind === "service" && p.commissionBp != null && (
+            <Fact label="Comisión">{formatPercent(p.commissionBp, { decimals: 1 })}</Fact>
+          )}
+          {p.variantOfId && <Fact label="Variante">{p.variantName}</Fact>}
+        </dl>
+        {p.kind === "combo" && <ComboSummary id={p.id} />}
+        {variantsOn && p.kind === "product" && !p.variantOfId && (
+          <VariantsCard product={p} canEdit={canEdit} />
         )}
-        <div
-          className="size-14 shrink-0 rounded-lg bg-[repeating-linear-gradient(135deg,var(--neutro-suave)_0_6px,var(--borde)_6px_12px)]"
-          aria-hidden
-        />
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="m-0 text-base font-semibold">{p.name}</h2>
-          <div className="text-xs text-texto-suave">
-            {[p.categoryName, p.barcodes[0] ?? (p.internalCode ? `código ${p.internalCode}` : null)]
-              .filter(Boolean)
-              .join(" · ")}
+      </>
+    ),
+    precio: (
+      <>
+        {seeCosts && <PriceChart p={p} />}
+        <dl className="pui-dl">
+          <Fact label={unit === "kg" ? "Precio por kilo" : "Precio de venta"}>
+            {formatMoney(p.priceCents)}
+          </Fact>
+          {seeCosts && (
+            <Fact label="Último costo">
+              {p.costCents != null ? formatMoney(p.costCents) : "Sin costo"}
+            </Fact>
+          )}
+          {seeCosts && p.avgCostCents != null && p.avgCostCents !== p.costCents && (
+            <Fact label="Costo promedio">{formatMoney(p.avgCostCents)}</Fact>
+          )}
+          {seeCosts && p.marginBp != null && (
+            <Fact label="Ganancia sobre el costo">
+              <span className={p.marginBp < 0 ? "text-peligro" : undefined}>
+                {formatPercent(p.marginBp)}
+              </span>
+            </Fact>
+          )}
+          {p.fixedPrice && <Fact label="Precio fijo">Queda afuera del cambio masivo</Fact>}
+          {primary && (
+            <Fact label="Proveedor principal">
+              {primary.name}
+              {primary.supplierCode ? ` · ${primary.supplierCode}` : ""}
+            </Fact>
+          )}
+          {lastChange && (
+            <Fact label="Último cambio">
+              {formatDate(new Date(lastChange.createdAt)).slice(0, 5)}
+              {lastChangePct !== null
+                ? ` · ${lastChangePct > 0 ? "+" : "−"}${Math.abs(lastChangePct)} %`
+                : ""}
+            </Fact>
+          )}
+        </dl>
+      </>
+    ),
+    stock: (
+      <>
+        <dl className="pui-dl">
+          <Fact label="Hay">{formatQty(p.stockQty, unit)}</Fact>
+          <Fact label="Mínimo">
+            {p.minStock != null ? formatQty(p.minStock, unit) : "Sin mínimo"}
+          </Fact>
+          {p.lots.map((l) => (
+            <Fact key={l.id} label={`Lote ${l.code ?? ""}`.trim()}>
+              {formatQty(l.qtyRemaining, unit)} · vence {formatDate(l.expiresOn)}
+            </Fact>
+          ))}
+        </dl>
+        <div className="flex flex-col gap-1">
+          <h3 className="pui-title pui-title--xs">Movimientos</h3>
+          {p.movements.length === 0 ? (
+            <p className="m-0 text-texto-suave">Sin movimientos todavía.</p>
+          ) : (
+            <List divided label="Movimientos del producto">
+              {p.movements.map((m) => (
+                <Row
+                  key={m.id}
+                  dense
+                  className="-mx-3"
+                  title={`${MOVE_LABEL[m.kind] ?? m.kind}${m.status === "pending" ? " · para aprobar" : ""}`}
+                  detail={[
+                    when(m.createdAt),
+                    m.reason &&
+                      (ADJUST_REASONS[m.reason as keyof typeof ADJUST_REASONS] ?? m.reason),
+                    (m as { note?: string | null }).note,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  trailing={
+                    <span className={m.qty > 0 ? "text-exito" : undefined}>
+                      {m.qty > 0 ? "+" : "−"}
+                      {formatQty(Math.abs(m.qty), unit)}
+                    </span>
+                  }
+                />
+              ))}
+            </List>
+          )}
+        </div>
+      </>
+    ),
+    proveedores: (
+      <>
+        {p.suppliers.length ? (
+          <ul
+            className="m-0 flex list-none flex-col divide-y divide-borde p-0"
+            aria-label="Proveedores del producto"
+          >
+            {p.suppliers.map((s) => (
+              <li key={s.supplierId} className="flex flex-col gap-2 py-3 first:pt-0">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-2 font-semibold">
+                      {s.name}
+                      {s.isPrimary && (
+                        <Chip tone="marca" icon={Star}>
+                          Principal
+                        </Chip>
+                      )}
+                    </span>
+                    <span className="text-sm text-texto-suave">
+                      {[
+                        s.supplierCode ? `Código ${s.supplierCode}` : "Sin código",
+                        s.packQty != null ? `bulto × ${formatQty(s.packQty)}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </div>
+                  {seeCosts && (
+                    <span className="tnum shrink-0 font-semibold">
+                      {s.costCents != null ? formatMoney(s.costCents) : "Sin costo"}
+                    </span>
+                  )}
+                </div>
+                {canLink && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="neutral"
+                      onClick={() =>
+                        setLink({
+                          link: {
+                            ...s,
+                            productId: p.id,
+                            supplierName: s.name,
+                            productName: p.name,
+                          },
+                        })
+                      }
+                    >
+                      Editar vínculo
+                    </Button>
+                    {!s.isPrimary && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={actions.save.isPending}
+                        onClick={() =>
+                          actions.makePrimary({ ...s, productId: p.id, supplierName: s.name })
+                        }
+                      >
+                        Hacer principal
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="m-0 text-texto-suave">
+            Sin proveedor cargado.
+            {canLink ? " Agregá a quién se lo comprás para armar los pedidos." : ""}
+          </p>
+        )}
+        {canLink && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="self-start"
+            icon={<Plus aria-hidden />}
+            onClick={() => setLink({ link: null })}
+          >
+            Agregar proveedor
+          </Button>
+        )}
+      </>
+    ),
+    historial: p.history.length ? (
+      <List divided label="Historial del producto">
+        {p.history.map((h) => (
+          <Row
+            key={h.id}
+            dense
+            className="-mx-3"
+            title={ACTION_LABEL[h.action] ?? "Cambio"}
+            detail={
+              <span className="whitespace-normal">
+                {when(h.createdAt)}
+                {h.after && "priceCents" in h.after && h.before
+                  ? ` · ${formatMoney(Number(h.before.priceCents))} → ${formatMoney(Number(h.after.priceCents))}`
+                  : ""}
+                {h.note ? ` · ${h.note}` : ""}
+              </span>
+            }
+          />
+        ))}
+      </List>
+    ) : (
+      <p className="m-0 text-texto-suave">Sin cambios registrados.</p>
+    ),
+  };
+  const code = p.barcodes[0] ?? (p.internalCode ? `código ${p.internalCode}` : null);
+
+  return (
+    <div className={cx("flex min-h-0 flex-col", stacked ? "gap-4" : "flex-1 gap-5")}>
+      <header className="flex items-start gap-4">
+        <ProductThumb className="size-14 max-sm:hidden" />
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div>
+            <h2 className="pui-title pui-title--sm text-pretty">{p.name}</h2>
+            <p className="m-0 text-sm text-texto-suave">
+              {[p.categoryName, code].filter(Boolean).join(" · ")}
+            </p>
           </div>
-          <div className="flex flex-wrap gap-1">
+          <p className="tnum m-0 text-2xl font-semibold tracking-[-.02em]">
+            {formatMoney(p.priceCents)}
+            {unit === "kg" && (
+              <span className="text-base font-medium tracking-normal text-texto-suave">
+                {" "}
+                el kilo
+              </span>
+            )}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
             <StockChip p={p} />
             <ProductChips p={p} />
           </div>
         </div>
-      </div>
-      {!stacked && (
-        <Tabs
-          className="mt-3.5 px-4 lg:px-[18px]"
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { id: "general", label: "General" },
-            { id: "precio", label: "Precio" },
-            { id: "stock", label: "Stock" },
-            { id: "proveedores", label: "Proveedores" },
-            { id: "historial", label: "Historial" },
-          ]}
-        />
-      )}
-      <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-3.5 text-[13px] lg:px-[18px]">
-        {head("General")}
-        {show("general") && (
-          <div>
-            <Row label="Tipo">
-              {p.kind === "service"
-                ? "Servicio"
-                : p.saleUnit === "kg"
-                  ? "Pesable (por kilo)"
-                  : "Por unidad"}
-            </Row>
-            <Row label="Códigos de barras">
-              {p.barcodes.length ? p.barcodes.join(", ") : "Sin código"}
-            </Row>
-            {/* Solo lo que tiene dato: las filas en "—" o "Ninguna" no suman. */}
-            {p.internalCode && <Row label="Código interno">{p.internalCode}</Row>}
-            {p.location && <Row label="Ubicación">{p.location}</Row>}
-            {p.ageRestricted && <Row label="Restricción">Mayores de 18</Row>}
-            {p.purchaseUnitName && (
-              <Row label="Unidad de compra">
-                {p.purchaseUnitName} × {formatQty(p.purchaseUnitQty ?? 1)}
-              </Row>
-            )}
-            {p.linked.length > 0 && (
-              <Row label="Presentaciones vinculadas">
-                {p.linked.map((l) => `${l.name} (× ${formatQty(l.factor)})`).join(", ")}
-              </Row>
-            )}
-            {p.stockBaseId && (
-              <Row label="Comparte stock">
-                Sí, con su producto base (× {formatQty(p.stockBaseFactor ?? 1)})
-              </Row>
-            )}
-            {p.kind === "service" && p.commissionBp != null && (
-              <Row label="Comisión">{formatPercent(p.commissionBp, { decimals: 1 })}</Row>
-            )}
+        {onClose && (
+          <IconButton label="Cerrar la ficha" tone="soft" size="sm" onClick={onClose}>
+            <X aria-hidden />
+          </IconButton>
+        )}
+      </header>
+      {stacked ? (
+        TABS.map((t) => (
+          <Card key={t.id} title={t.label}>
+            {sections[t.id]}
+          </Card>
+        ))
+      ) : (
+        <>
+          <Tabs label="Partes de la ficha" value={tab} onChange={setTab} tabs={TABS} />
+          <div role="tabpanel" className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
+            {sections[tab]}
           </div>
-        )}
-        {head("Precio")}
-        {show("precio") && (
-          <>
-            <div className="grid grid-cols-2 gap-2.5">
-              {seeCosts && (
-                <div className="flex flex-col gap-0.5 rounded-lg border border-borde px-3 py-2.5">
-                  <span className="text-xs text-texto-suave">Costo último</span>
-                  <span className="text-lg font-semibold">
-                    {p.costCents != null ? formatMoney(p.costCents) : "Sin costo"}
-                  </span>
-                  {p.avgCostCents != null && (
-                    <span className="text-[11px] text-texto-suave">
-                      promedio {formatMoney(p.avgCostCents)}
-                    </span>
-                  )}
-                </div>
-              )}
-              <div className="flex flex-col gap-0.5 rounded-lg border border-borde px-3 py-2.5">
-                <span className="text-xs text-texto-suave">
-                  Precio de venta{unit === "kg" ? " (kg)" : ""}
-                </span>
-                <span className="text-lg font-semibold">{formatMoney(p.priceCents)}</span>
-                {seeCosts && p.marginBp != null && (
-                  <span
-                    className={`text-[11px] font-semibold ${p.marginBp < 0 ? "text-peligro" : "text-exito"}`}
-                  >
-                    {formatPercent(p.marginBp)} de ganancia
-                  </span>
-                )}
-              </div>
-            </div>
-            {seeCosts && <PriceChart p={p} />}
-            <div>
-              {p.fixedPrice && <Row label="Precio fijo">Sí · queda afuera del cambio masivo</Row>}
-              {primary && (
-                <Row label="Proveedor principal">
-                  {primary.name}
-                  {primary.supplierCode ? ` · ${primary.supplierCode}` : ""}
-                </Row>
-              )}
-              {lastChange && (
-                <Row label="Último cambio">
-                  {formatDate(new Date(lastChange.createdAt)).slice(0, 5)}
-                  {lastChangePct !== null
-                    ? ` · ${lastChangePct > 0 ? "+" : "−"}${Math.abs(lastChangePct)} %`
-                    : ""}
-                </Row>
-              )}
-            </div>
-          </>
-        )}
-        {head("Stock")}
-        {show("stock") && (
-          <>
-            <div>
-              <Row label="Stock">{formatQty(p.stockQty, unit)}</Row>
-              <Row label="Mínimo">{p.minStock != null ? formatQty(p.minStock, unit) : "—"}</Row>
-              {p.lots.map((l) => (
-                <Row key={l.id} label={`Lote ${l.code ?? ""}`.trim()}>
-                  {formatQty(l.qtyRemaining, unit)} · vence {formatDate(l.expiresOn)}
-                </Row>
-              ))}
-            </div>
-            <div className="mt-2 text-xs font-semibold tracking-[.06em] text-texto-suave uppercase">
-              Movimientos
-            </div>
-            {p.movements.length === 0 && (
-              <div className="text-texto-suave">Sin movimientos todavía.</div>
-            )}
-            {p.movements.map((m) => (
-              <div
-                key={m.id}
-                className="flex items-center justify-between gap-2 border-t border-borde py-2"
-              >
-                <div className="flex flex-col">
-                  <span className="font-medium">
-                    {MOVE_LABEL[m.kind] ?? m.kind}
-                    {m.status === "pending" ? " · para aprobar" : ""}
-                  </span>
-                  <span className="text-xs text-texto-suave">
-                    {formatDate(new Date(m.createdAt))} {formatTime(new Date(m.createdAt))}
-                    {m.reason
-                      ? ` · ${ADJUST_REASONS[m.reason as keyof typeof ADJUST_REASONS] ?? m.reason}`
-                      : ""}
-                    {(m as { note?: string | null }).note
-                      ? ` · ${(m as { note?: string | null }).note}`
-                      : ""}
-                  </span>
-                </div>
-                <span className={`tnum font-semibold ${m.qty < 0 ? "text-peligro" : "text-exito"}`}>
-                  {m.qty > 0 ? "+" : "−"}
-                  {formatQty(Math.abs(m.qty), unit)}
-                </span>
-              </div>
-            ))}
-          </>
-        )}
-        {head("Proveedores")}
-        {show("proveedores") && (
-          <>
-            {p.suppliers.length ? (
-              <ul className="m-0 list-none p-0" aria-label="Proveedores del producto">
-                {p.suppliers.map((s) => (
-                  <li
-                    key={s.supplierId}
-                    className="flex flex-col gap-1.5 border-t border-borde py-2.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 flex-col gap-0.5">
-                        <span className="flex flex-wrap items-center gap-1.5 font-medium">
-                          {s.name}
-                          {s.isPrimary && (
-                            <Chip tone="primario" icon={Star}>
-                              Principal
-                            </Chip>
-                          )}
-                        </span>
-                        <span className="text-xs text-texto-suave">
-                          {[
-                            s.supplierCode ? `Código ${s.supplierCode}` : "Sin código",
-                            s.packQty != null ? `bulto × ${formatQty(s.packQty)}` : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                      </div>
-                      {seeCosts && (
-                        <span className="tnum shrink-0 font-semibold">
-                          {s.costCents != null ? formatMoney(s.costCents) : "Sin costo"}
-                        </span>
-                      )}
-                    </div>
-                    {canLink && (
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          variant="secondary"
-                          onClick={() =>
-                            setLink({
-                              link: {
-                                ...s,
-                                productId: p.id,
-                                supplierName: s.name,
-                                productName: p.name,
-                              },
-                            })
-                          }
-                        >
-                          Editar
-                        </Button>
-                        {!s.isPrimary && (
-                          <Button
-                            variant="ghost"
-                            disabled={actions.save.isPending}
-                            onClick={() =>
-                              actions.makePrimary({
-                                ...s,
-                                productId: p.id,
-                                supplierName: s.name,
-                              })
-                            }
-                          >
-                            Hacer principal
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="text-texto-suave">
-                Sin proveedor cargado.
-                {canLink ? " Agregá a quién se lo comprás para armar los pedidos." : ""}
-              </div>
-            )}
-            {canLink && (
-              <Button
-                variant="secondary"
-                className="self-start"
-                onClick={() => setLink({ link: null })}
-              >
-                Agregar proveedor
-              </Button>
-            )}
-          </>
-        )}
-        {head("Historial")}
-        {show("historial") &&
-          (p.history.length ? (
-            p.history.map((h) => (
-              <div key={h.id} className="flex flex-col gap-0.5 border-t border-borde py-2">
-                <span className="font-medium">{ACTION_LABEL[h.action] ?? h.action}</span>
-                <span className="text-xs text-texto-suave">
-                  {formatDate(new Date(h.createdAt))} {formatTime(new Date(h.createdAt))}
-                  {h.after && "priceCents" in h.after && h.before
-                    ? ` · ${formatMoney(Number(h.before.priceCents))} → ${formatMoney(Number(h.after.priceCents))}`
-                    : ""}
-                  {h.note ? ` · ${h.note}` : ""}
-                </span>
-              </div>
-            ))
-          ) : (
-            <div className="text-texto-suave">Sin cambios registrados.</div>
-          ))}
-      </div>
+        </>
+      )}
       {(canEdit || canAdjust) && (
-        <div className="grid grid-cols-2 gap-2 border-t border-borde px-4 py-3.5 lg:px-[18px]">
+        <div
+          className={cx(
+            "flex gap-2",
+            stacked
+              ? "sticky bottom-[calc(var(--pui-tab-h)+env(safe-area-inset-bottom)+12px)] z-10 rounded-card bg-superficie p-3 shadow-flota md:bottom-4"
+              : "border-t border-borde pt-4",
+          )}
+        >
           {canAdjust && p.kind !== "service" && (
-            <Button variant="secondary" onClick={() => setAdjust(true)}>
+            <Button variant="outline" className="flex-1" onClick={() => setAdjust(true)}>
               Ajustar stock
             </Button>
           )}
-          {canEdit && <Button onClick={() => onEdit(p)}>Editar</Button>}
+          {canEdit && (
+            <Button className="flex-1" onClick={() => onEdit(p)}>
+              Editar
+            </Button>
+          )}
         </div>
       )}
       {adjust && <AdjustStockSheet productId={p.id} onClose={() => setAdjust(false)} />}

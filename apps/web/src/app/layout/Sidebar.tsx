@@ -1,45 +1,47 @@
+import { PanelLeft } from "lucide-react";
 import { NavLink } from "react-router";
-import { cx } from "../../ui/cx";
+import { BrandMark } from "../../ui/BrandMark";
+import { IconButton } from "../../ui/Button";
 import { GROUPS, MODULES } from "../modules";
 import { isVisible, useShell } from "../shell";
+import { UserMenu } from "../UserMenu";
 
-/** Barra lateral de compu (240 px), con los módulos en tres grupos. */
-export function Sidebar() {
+/** Barra lateral de compu: el negocio arriba, los módulos en tres grupos y la cuenta al pie. */
+export function Sidebar({ onToggle }: { onToggle: () => void }) {
   const shell = useShell();
   return (
-    <nav
-      data-print-hide
-      aria-label="Módulos"
-      className="flex w-60 shrink-0 flex-col gap-1 overflow-y-auto border-r border-borde bg-superficie p-3 text-sm"
-    >
-      {GROUPS.map((group) => {
-        const items = MODULES.filter((m) => m.group === group && isVisible(shell, m.id));
-        if (!items.length) return null;
-        return (
-          <div key={group} className="flex flex-col gap-1">
-            <div className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-[.06em] text-texto-suave">
-              {group}
+    <aside className="pui-side overflow-visible" data-print-hide>
+      <div className="flex items-center gap-1">
+        <div className="pui-brand min-w-0 flex-1 text-base">
+          <BrandMark />
+          <span className="truncate">{shell.businessName}</span>
+        </div>
+        <IconButton label="Achicar el menú" size="sm" onClick={onToggle}>
+          <PanelLeft aria-hidden />
+        </IconButton>
+      </div>
+      <nav aria-label="Módulos" className="pui-side__scroll">
+        {GROUPS.map((group) => {
+          const items = MODULES.filter((m) => m.group === group && isVisible(shell, m.id));
+          if (!items.length) return null;
+          return (
+            <div key={group}>
+              <div className="pui-nav__label">{group}</div>
+              <div className="pui-nav">
+                {items.map((m) => (
+                  <NavLink key={m.id} to={m.path} className="pui-navitem">
+                    <m.icon aria-hidden />
+                    <span className="pui-navitem__label">{m.label}</span>
+                  </NavLink>
+                ))}
+              </div>
             </div>
-            {items.map((m) => (
-              <NavLink
-                key={m.id}
-                to={m.path}
-                className={({ isActive }) =>
-                  cx(
-                    "flex h-10 items-center gap-3 rounded-lg px-3",
-                    isActive
-                      ? "bg-primario-suave font-semibold text-primario"
-                      : "font-medium text-texto hover:bg-neutro-suave",
-                  )
-                }
-              >
-                <m.icon size={22} aria-hidden className="shrink-0" />
-                <span className="flex-1">{m.label}</span>
-              </NavLink>
-            ))}
-          </div>
-        );
-      })}
-    </nav>
+          );
+        })}
+      </nav>
+      <div className="pui-side__foot">
+        <UserMenu row />
+      </div>
+    </aside>
   );
 }

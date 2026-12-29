@@ -1,4 +1,11 @@
-import { newId, plainText } from "@mostrador/shared";
+import {
+  BUSINESS_KINDS,
+  businessKind,
+  newId,
+  type Onboarding,
+  PROVINCES,
+  plainText,
+} from "@mostrador/shared";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -7,6 +14,7 @@ import { requireActor } from "../auth/actor";
 import { requireFull } from "../auth/permissions";
 import {
   businesses,
+  categories,
   members,
   products,
   registers,
@@ -98,7 +106,10 @@ setupRoutes.get("/setup/status", requireActor(), requireFull("settings"), async 
     done: steps.filter((s) => s.done).length,
     total: steps.length,
     hasSales,
-    dismissed: (onb?.value as { dismissed?: boolean } | undefined)?.dismissed === true,
+    dismissed: (onb?.value as Onboarding | undefined)?.dismissed === true,
+    // La bienvenida: tutorial, videos u omitir (null: todavía no eligió).
+    welcome: (onb?.value as Onboarding | undefined)?.welcome ?? null,
+    businessKind: business?.kind ?? null,
   });
 });
 
@@ -106,6 +117,12 @@ const businessBody = z.object({
   name: plainText(80),
   address: plainText(120, 0).nullable().optional(),
   city: plainText(80, 0).nullable().optional(),
+  province: z.enum(PROVINCES).nullable().optional(),
+  kind: z
+    .enum(BUSINESS_KINDS.map((k) => k.id) as [string, ...string[]])
+    .nullable()
+    .optional(),
+  taxCondition: z.enum(["monotributo", "responsable_inscripto"]).nullable().optional(),
 });
 
 /** Primer uso: datos del negocio y la Caja 1. Solo si todavía no hay negocio. */
@@ -121,9 +138,26 @@ setupRoutes.post(
       const [exists] = await tx.select({ id: businesses.id }).from(businesses).limit(1);
       if (exists) throw conflict("El negocio ya está cargado: cambialo desde Ajustes.");
       const id = newId();
-      await tx
-        .insert(businesses)
-        .values({ id, name: b.name.trim(), address: b.address ?? null, city: b.city ?? null });
+      await tx.insert(businesses).values({
+        id,
+        name: b.name.trim(),
+        address: b.address ?? null,
+        city: b.city ?? null,
+        province: b.province ?? null,
+        kind: b.kind ?? null,
+        taxCondition: b.taxCondition ?? null,
+      });
+      // Categorías sugeridas por rubro (solo si todavía no hay ninguna).
+      const suggested = businessKind(b.kind)?.categories ?? [];
+      const [anyCat] = await tx
+        .select({ id: categories.id })
+        .from(categories)
+        .where(isNull(categories.deletedAt))
+        .limit(1);
+      if (suggested.length && !anyCat)
+        await tx
+          .insert(categories)
+          .values(suggested.map((name, i) => ({ id: newId(), name, sort: i })));
       const [reg] = await tx.select({ id: registers.id }).from(registers).limit(1);
       if (!reg)
         await tx.insert(registers).values({
@@ -145,15 +179,29 @@ setupRoutes.post(
   },
 );
 
+async function saveOnboarding(db: AppEnv["Variables"]["db"], patch: Onboarding) {
+  const [cur] = await db.select().from(settings).where(eq(settings.key, "onboarding"));
+  const value = { ...((cur?.value as Onboarding | undefined) ?? {}), ...patch };
+  await db
+    .insert(settings)
+    .values({ key: "onboarding", value })
+    .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } });
+}
+
+/** La bienvenida: tutorial interactivo en el negocio real, videos u omitir. */
+setupRoutes.post(
+  "/setup/welcome",
+  requireActor(),
+  requireFull("settings"),
+  validate("json", z.object({ choice: z.enum(["tutorial", "videos", "skipped"]) })),
+  async (c) => {
+    await saveOnboarding(c.get("db"), { welcome: c.req.valid("json").choice });
+    return c.json({ ok: true });
+  },
+);
+
 /** Ocultar la checklist (el panel la reemplaza igual con la primera venta). */
 setupRoutes.post("/setup/dismiss", requireActor(), requireFull("settings"), async (c) => {
-  await c
-    .get("db")
-    .insert(settings)
-    .values({ key: "onboarding", value: { dismissed: true } })
-    .onConflictDoUpdate({
-      target: settings.key,
-      set: { value: { dismissed: true }, updatedAt: new Date() },
-    });
+  await saveOnboarding(c.get("db"), { dismissed: true });
   return c.json({ ok: true });
 });

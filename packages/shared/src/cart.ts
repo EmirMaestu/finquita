@@ -17,9 +17,21 @@ export type CartLine = {
   promotionId?: string | null;
   /** Para avisos: +18, sin stock. */
   ageRestricted?: boolean;
+  /** Pesables: el subtotal se redondea a este múltiplo ($ 10, $ 50 o $ 100), en centavos. */
+  roundToCents?: number | null;
+  /** Lista de precios con que se cargó (null o ausente: minorista). */
+  priceListName?: string | null;
+  /** Precio tipeado ("precio al cobrar"): no cambia con la lista. */
+  manualPrice?: boolean;
 };
 
-export type Cart = { lines: CartLine[]; customerId: string | null; discountCents: number };
+export type Cart = {
+  lines: CartLine[];
+  customerId: string | null;
+  discountCents: number;
+  /** Lista de precios de la venta (null: minorista). */
+  priceListId?: string | null;
+};
 
 export const emptyCart = (): Cart => ({ lines: [], customerId: null, discountCents: 0 });
 
@@ -32,9 +44,30 @@ export type SellableProduct = {
   ageRestricted?: boolean;
 };
 
-export function lineAmount(l: CartLine): number {
-  return lineTotal(l.unitPriceCents, l.qty) - l.discountCents;
+/** Redondea al múltiplo más cercano (la mitad, para arriba): $ 3.375 a $ 50 → $ 3.400. */
+export function roundToStep(cents: number, stepCents: number): number {
+  if (!stepCents || stepCents <= 0) return cents;
+  return Math.round(cents / stepCents) * stepCents;
 }
+
+export function lineAmount(l: CartLine): number {
+  const amount = lineTotal(l.unitPriceCents, l.qty) - l.discountCents;
+  return l.unit === "kg" && l.roundToCents ? roundToStep(amount, l.roundToCents) : amount;
+}
+
+/** Lo que suma o resta el redondeo de un pesable (0 si no se redondea). */
+export function lineRounding(l: CartLine): number {
+  return lineAmount(l) - (lineTotal(l.unitPriceCents, l.qty) - l.discountCents);
+}
+
+export type AddOptions = {
+  /** Ajustes > Precios y stock: redondeo del subtotal de pesables (0 = apagado). */
+  weighedRoundingCents?: number;
+  /** "Precio al cobrar": el importe que se tipeó al agregarlo. */
+  priceCents?: number;
+  /** Lista de precios de la venta: su precio para este producto (en la unidad del producto). */
+  list?: { name: string; priceCents: number } | null;
+};
 
 /**
  * Agrega un producto. Escanear dos veces el mismo producto suma cantidad (no repite la línea);
@@ -44,14 +77,17 @@ export function addProduct(
   cart: Cart,
   p: SellableProduct,
   qty = 1,
+  opts: AddOptions = {},
 ): { cart: Cart; lineId: string } {
   const unit = p.saleUnit === "unit" ? "unit" : "kg";
+  const base = opts.list?.priceCents ?? p.priceCents;
+  const price = opts.priceCents ?? (p.saleUnit === "100g" ? base * 10 : base);
   if (unit === "unit") {
     const existing = cart.lines.find(
       (l) =>
         l.productId === p.id &&
         l.kind === "product" &&
-        l.unitPriceCents === p.priceCents &&
+        l.unitPriceCents === price &&
         !l.discountCents,
     );
     if (existing) {
@@ -72,9 +108,14 @@ export function addProduct(
     description: p.name,
     qty: roundQty(qty),
     unit,
-    unitPriceCents: p.saleUnit === "100g" ? p.priceCents * 10 : p.priceCents,
+    unitPriceCents: price,
     discountCents: 0,
     ageRestricted: p.ageRestricted ?? false,
+    ...(unit === "kg" && opts.weighedRoundingCents
+      ? { roundToCents: opts.weighedRoundingCents }
+      : {}),
+    ...(opts.priceCents !== undefined ? { manualPrice: true } : {}),
+    ...(opts.list && opts.priceCents === undefined ? { priceListName: opts.list.name } : {}),
   };
   return { cart: { ...cart, lines: [...cart.lines, line] }, lineId: line.id };
 }

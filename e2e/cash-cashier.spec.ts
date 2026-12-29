@@ -1,5 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
-import { ensureShiftOpen, loginWithPin, scanWithGun } from "./helpers";
+import { ensureShiftOpen, loginWithPin, scanWithGun, setPin } from "./helpers";
+
+// El cierre de un turno ajeno se autoriza con PIN: este recorrido va con el PIN prendido.
+test.beforeAll(() => setPin(true));
+test.afterAll(() => setPin(false));
 
 /** Si el turno lo abrió otra persona (otro test), cerrarlo pide el PIN de un encargado o del dueño. */
 async function authorizeIfAsked(page: Page) {
@@ -44,7 +48,7 @@ test("el cajero vende, va a Caja desde Vender y cierra el turno con su nombre", 
   await expect(page.getByRole("textbox", { name: /^billetes de/ }).first()).toBeFocused();
 
   // Un monto que no se entiende se marca en su campo y no deja ver el resultado.
-  await page.getByText("2 · Controlar tarjeta, QR y transferencias (opcional)").click();
+  await page.getByText("Controlar tarjeta, QR y transferencias (opcional)").click();
   const debit = page.getByLabel("Débito (posnet)");
   await debit.fill("abc");
   await expect(page.getByText("Poné un monto, por ejemplo 12500")).toBeVisible();

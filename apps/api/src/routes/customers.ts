@@ -8,7 +8,6 @@ import {
 } from "@mostrador/shared";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { rgb } from "pdf-lib";
 import { z } from "zod";
 import type { AppEnv } from "../app";
 import { requireActor } from "../auth/actor";
@@ -29,7 +28,7 @@ import { Rejection } from "../domain/types";
 import { auditFrom } from "../lib/audit";
 import { getBusiness } from "../lib/business";
 import { notFound } from "../lib/errors";
-import { A4, fit, mm, newPdf } from "../lib/pdf";
+import { A4, brandBand, FOREST, fit, GRAY, MIST, mm, newPdf } from "../lib/pdf";
 import { validate } from "../lib/validate";
 
 export const customerRoutes = new Hono<AppEnv>();
@@ -319,9 +318,10 @@ customerRoutes.get(
     const { doc, font, bold } = await newPdf();
     doc.setTitle(`Estado de cuenta · ${cu.name}`);
     let page = doc.addPage([A4.w, A4.h]);
+    brandBand(page);
     const left = mm(18);
     const right = A4.w - mm(18);
-    const gray = rgb(0.42, 0.39, 0.35);
+    const gray = GRAY;
     let y = A4.h - mm(20);
     page.drawText(fit(business?.name ?? "Mostrador", bold, 16, 320), {
       x: left,
@@ -341,15 +341,22 @@ customerRoutes.get(
     });
     y -= 16;
     page.drawText(`Al ${formatDate(today)}`, { x: left, y, size: 10, font, color: gray });
-    y -= 24;
+    y -= 34;
+    page.drawRectangle({
+      x: left - 10,
+      y: y - 26,
+      width: right - left + 20,
+      height: 46,
+      color: MIST,
+    });
     const box = (label: string, value: string, x: number) => {
       page.drawText(label, { x, y, size: 9, font, color: gray });
-      page.drawText(value, { x, y: y - 16, size: 14, font: bold });
+      page.drawText(value, { x, y: y - 16, size: 14, font: bold, color: FOREST });
     };
     box("Saldo", formatMoney(s.balanceCents), left);
     box("Límite", formatMoney(cu.creditLimitCents), left + 150);
     box("Vencido", formatMoney(s.overdueCents), left + 300);
-    y -= 44;
+    y -= 52;
     const head = () => {
       for (const [t, x, alignRight] of [
         ["Fecha", left, false],
@@ -373,6 +380,7 @@ customerRoutes.get(
     for (const m of movements) {
       if (y < mm(25)) {
         page = doc.addPage([A4.w, A4.h]);
+        brandBand(page);
         y = A4.h - mm(20);
         head();
       }

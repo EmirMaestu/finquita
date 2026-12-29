@@ -2,6 +2,7 @@ import {
   contentFromName,
   formatMoney,
   internalBarcode,
+  plural,
   todayAR,
   unitPriceCents,
 } from "@mostrador/shared";
@@ -11,11 +12,13 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { fetchProducts, type ProductItem } from "../../data/products";
 import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
 import { FilterChip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
 import { Ean13 } from "../../ui/Ean13";
 import { Toggle } from "../../ui/Field";
-import { EmptyState, SkeletonList } from "../../ui/States";
+import { Page, PageHeader } from "../../ui/Page";
+import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 
 type Template = "chica" | "mediana" | "grande";
 const TEMPLATES: Record<Template, { label: string; cols: string; price: string; name: string }> = {
@@ -51,7 +54,7 @@ function Label({
   return (
     <div
       className={cx(
-        "flex break-inside-avoid flex-col justify-between gap-1 rounded-lg border-2 border-black bg-white p-3 text-black",
+        "flex break-inside-avoid flex-col justify-between gap-1 rounded-ui border-2 border-black bg-white p-3 text-black",
         t === "grande" ? "min-h-64" : "min-h-32",
       )}
     >
@@ -62,7 +65,7 @@ function Label({
       </span>
       <div className="flex items-end justify-between gap-2">
         {showUnit && content && (
-          <span className="text-[11px]">
+          <span className="text-xs">
             {formatMoney(unitPriceCents(p.priceCents, content))} /{" "}
             {content.unit === "kg" ? "kg" : "litro"}
           </span>
@@ -91,41 +94,57 @@ export function ShelfLabelsPage() {
       }),
   });
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 lg:p-6 print:max-w-none print:p-0">
-      <div className="flex flex-col gap-3 print:hidden">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="m-0 flex-1 text-[22px] font-semibold">Etiquetas de góndola</h1>
+    <Page className="print:max-w-none print:p-0">
+      <PageHeader
+        title="Etiquetas de góndola"
+        back={{ label: "Volver a Productos", to: "/productos" }}
+        actions={
           <Button
-            icon={<Printer size={18} />}
+            icon={<Printer aria-hidden />}
             onClick={() => window.print()}
             disabled={!q.data?.items.length}
           >
-            Imprimir {q.data?.items.length ?? 0} etiquetas
+            {q.data?.items.length
+              ? `Imprimir ${plural(q.data.items.length, "etiqueta", "etiquetas")}`
+              : "Imprimir"}
           </Button>
+        }
+      />
+      <Card label="Cómo se imprimen" className="gap-5 print:hidden">
+        <div className="grid gap-5 lg:grid-cols-[auto_1fr] lg:gap-10">
+          <fieldset className="pui-field m-0 border-0 p-0">
+            <legend className="pui-field__label mb-2">Qué productos</legend>
+            <div className="pui-chips">
+              {ids && (
+                <FilterChip active={source === "ids"} onClick={() => setSource("ids")}>
+                  Los elegidos
+                </FilterChip>
+              )}
+              <FilterChip active={source === "today"} onClick={() => setSource("today")}>
+                Los que cambiaron hoy
+              </FilterChip>
+            </div>
+          </fieldset>
+          <fieldset className="pui-field m-0 border-0 p-0">
+            <legend className="pui-field__label mb-2">Tamaño</legend>
+            <div className="pui-chips">
+              {(Object.keys(TEMPLATES) as Template[]).map((t) => (
+                <FilterChip key={t} active={template === t} onClick={() => setTemplate(t)}>
+                  {TEMPLATES[t].label}
+                </FilterChip>
+              ))}
+            </div>
+          </fieldset>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {ids && (
-            <FilterChip active={source === "ids"} onClick={() => setSource("ids")}>
-              Los elegidos
-            </FilterChip>
-          )}
-          <FilterChip active={source === "today"} onClick={() => setSource("today")}>
-            Los que cambiaron hoy
-          </FilterChip>
-          <span className="mx-2 w-px bg-borde" />
-          {(Object.keys(TEMPLATES) as Template[]).map((t) => (
-            <FilterChip key={t} active={template === t} onClick={() => setTemplate(t)}>
-              {TEMPLATES[t].label}
-            </FilterChip>
-          ))}
-        </div>
-        <div className="grid max-w-xl grid-cols-1 sm:grid-cols-2">
+        <div className="grid gap-x-10 sm:max-w-xl sm:grid-cols-2">
           <Toggle label="Código de barras" checked={showCode} onChange={setShowCode} />
           <Toggle label="Precio por kilo o litro" checked={showUnit} onChange={setShowUnit} />
         </div>
-      </div>
+      </Card>
       {q.isPending ? (
         <SkeletonList />
+      ) : q.isError ? (
+        <ErrorState onRetry={() => q.refetch()} />
       ) : !q.data?.items.length ? (
         <EmptyState
           title={source === "today" ? "Hoy no cambió ningún precio" : "No hay productos elegidos"}
@@ -152,6 +171,6 @@ export function ShelfLabelsPage() {
           ))}
         </section>
       )}
-    </div>
+    </Page>
   );
 }

@@ -1,14 +1,22 @@
-import { LogOut, Users } from "lucide-react";
+import { ChevronsUpDown, LogOut, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { credentials } from "../data/api";
+import { Avatar } from "../ui/Avatar";
+import { cx } from "../ui/cx";
+import { ThemePicker } from "../ui/ThemePicker";
 import { lockScreen } from "./lock";
-import { useSignOut } from "./session";
+import { usePinEnabled, useSignOut } from "./session";
 import { useShell } from "./shell";
 
-/** Avatar: cambio rápido de usuario (en dispositivos habilitados) y salir. */
-export function UserMenu() {
+/**
+ * Quién está adentro: cambio rápido de usuario (en dispositivos habilitados), aspecto y salir.
+ * `row` es la fila al pie de la barra lateral; suelto, el círculo de la barra de arriba, o el del
+ * pie de la barra angosta (`up`: el menú se abre hacia arriba y a la derecha).
+ */
+export function UserMenu({ row, up }: { row?: boolean; up?: boolean }) {
   const shell = useShell();
   const signOut = useSignOut();
+  const pinOn = usePinEnabled();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -25,24 +33,43 @@ export function UserMenu() {
       window.removeEventListener("keydown", k);
     };
   }, [open]);
-  const hasDevice = Boolean(credentials.get().deviceToken);
+  // Con el PIN apagado se cambia de usuario con contraseña en cualquier dispositivo.
+  const hasDevice = Boolean(credentials.get().deviceToken) || !pinOn;
+  const name = shell.user?.name ?? "";
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className={cx("relative", row && "w-full")}>
       <button
         type="button"
-        aria-label={`Usuario: ${shell.user?.name ?? ""}`}
+        aria-label={`Usuario: ${name}`}
+        aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="inline-flex size-9 items-center justify-center rounded-full bg-acento-suave text-sm font-semibold text-texto"
+        className={row ? "pui-account" : "pui-iconbtn"}
       >
-        {shell.user?.name.charAt(0).toUpperCase() ?? "?"}
+        <Avatar name={name} size={row ? "md" : "sm"} />
+        {row && (
+          <>
+            <span className="pui-account__body">
+              <span className="pui-account__name">{name}</span>
+              <span className="pui-account__sub">Cuenta y aspecto</span>
+            </span>
+            <ChevronsUpDown aria-hidden className="pui-side__wide" />
+          </>
+        )}
       </button>
       {open && (
         <div
           role="menu"
-          className="absolute top-11 right-0 z-30 flex w-56 flex-col rounded-card border border-borde bg-superficie p-1 shadow-lg"
+          className={cx(
+            "pui-menu pui-menu--anchored w-72",
+            row || up ? "pui-menu--up left-0" : "pui-menu--end",
+          )}
         >
-          <div className="px-3 py-2 text-[13px] text-texto-suave">{shell.user?.name}</div>
+          <div className="pui-menu__label truncate">{name}</div>
+          <div className="px-2 pt-1 pb-3">
+            <ThemePicker fill />
+          </div>
+          <div className="pui-menu__sep" />
           {hasDevice && (
             <button
               type="button"
@@ -51,18 +78,18 @@ export function UserMenu() {
                 setOpen(false);
                 lockScreen.open("switch");
               }}
-              className="flex h-10 items-center gap-2 rounded-lg px-3 text-left text-sm font-medium hover:bg-neutro-suave"
+              className="pui-option"
             >
-              <Users size={18} aria-hidden /> Cambiar de usuario
+              <Users aria-hidden /> Cambiar de usuario
             </button>
           )}
           <button
             type="button"
             role="menuitem"
             onClick={() => void signOut()}
-            className="flex h-10 items-center gap-2 rounded-lg px-3 text-left text-sm font-medium hover:bg-neutro-suave"
+            className="pui-option"
           >
-            <LogOut size={18} aria-hidden /> Salir
+            <LogOut aria-hidden /> Salir
           </button>
         </div>
       )}
