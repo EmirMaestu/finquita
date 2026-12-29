@@ -1,4 +1,11 @@
-import { newId, type PeriodPreset, periodRange, todayAR } from "@mostrador/shared";
+import {
+  newId,
+  type PeriodPreset,
+  periodRange,
+  todayAR,
+  writeCsv,
+  writeXlsx,
+} from "@mostrador/shared";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -6,7 +13,7 @@ import type { AppEnv } from "../app";
 import { actorOf, requireActor } from "../auth/actor";
 import { authorize, requireFull } from "../auth/permissions";
 import { fixedExpenses } from "../db/schema/index";
-import { REPORTS, type ReportKind } from "../domain/reports";
+import { REPORTS, type ReportKind, salesDetailRows } from "../domain/reports";
 import { ApiError, notFound } from "../lib/errors";
 import { validate } from "../lib/validate";
 
@@ -22,6 +29,38 @@ const query = z.object({
 const NEEDS_PROFIT: ReportKind[] = ["profitability", "result"];
 
 /** Un reporte: la respuesta, el gráfico y el detalle, para el período pedido y el anterior. */
+/** Exportar las ventas con el detalle de cada ítem (Excel o CSV). El cajero, solo las suyas. */
+reportRoutes.get(
+  "/sales-export",
+  requireActor(),
+  validate("query", query.extend({ format: z.enum(["csv", "xlsx"]).default("xlsx") })),
+  async (c) => {
+    const q = c.req.valid("query");
+    const a = await authorize(c, "reports");
+    if (a.grant !== "allow" && a.grant !== "own")
+      throw new ApiError(403, "forbidden", "No tenés permiso para exportar las ventas.");
+    const range = periodRange(
+      q.preset as PeriodPreset,
+      todayAR(),
+      q.from && q.to ? { from: q.from, to: q.to } : undefined,
+    );
+    const rows = await salesDetailRows(c.get("db"), {
+      range,
+      memberId: a.grant === "own" ? actorOf(c).member.id : null,
+    });
+    const name = `ventas-${range.from}-a-${range.to}`;
+    if (q.format === "csv")
+      return c.body(writeCsv(rows), 200, {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": `attachment; filename="${name}.csv"`,
+      });
+    return c.body(writeXlsx(rows, "Ventas") as unknown as ArrayBuffer, 200, {
+      "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "content-disposition": `attachment; filename="${name}.xlsx"`,
+    });
+  },
+);
+
 reportRoutes.get("/reports/:kind", requireActor(), validate("query", query), async (c) => {
   const kind = c.req.param("kind") as ReportKind;
   if (!(kind in REPORTS)) throw notFound("Ese reporte no existe.");

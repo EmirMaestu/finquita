@@ -9,12 +9,13 @@ import {
   readXlsx,
 } from "@mostrador/shared";
 import { useMutation } from "@tanstack/react-query";
-import { FileSpreadsheet, Upload } from "lucide-react";
+import { FileDown, FileSpreadsheet, Upload } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
 import { useCan } from "../../app/session";
 import { ApiError, api } from "../../data/api";
+import { downloadTemplate } from "../../lib/template";
 import { useSyncStatus } from "../../sync/status";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
@@ -123,6 +124,13 @@ export function ImportPage() {
         <h1 className="m-0 flex-1 text-2xl font-semibold">
           Importar productos{fileName ? ` · ${fileName}` : ""}
         </h1>
+        <Button
+          variant="secondary"
+          icon={<FileDown size={18} />}
+          onClick={() => downloadTemplate("products")}
+        >
+          Plantilla
+        </Button>
         <Steps steps={STEPS} current={step} />
       </div>
       {!online && (

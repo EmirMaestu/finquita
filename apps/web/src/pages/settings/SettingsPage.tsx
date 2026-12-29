@@ -3,16 +3,23 @@ import {
   ALERT_LABEL,
   ALL_PERMISSIONS,
   type AlertKindCode,
+  BUSINESS_KINDS,
+  catalogSlug,
   formatDate,
+  formatKg,
   formatTime,
   METHOD_LABEL,
+  MIN_PASSWORD,
   PERMISSIONS,
   type Permission,
+  PROVINCES,
   parseDecimal,
   parseDenominations,
   parseMoney,
+  pinByRole,
   type Role,
   type SettingsMap,
+  USERNAME_RE,
 } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -40,10 +47,11 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
-import { useCan } from "../../app/session";
+import { useCan, useMe, usePinEnabled } from "../../app/session";
 import { ApiError, api, credentials, downloadFile } from "../../data/api";
 import { guessDevice } from "../../lib/device";
 import { scanRouter } from "../../scan/GlobalScan";
+import { connectScale, readScale, scaleSupported } from "../../scan/scale";
 import { syncEngine } from "../../sync";
 import { Avatar, IconBubble } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
@@ -61,10 +69,12 @@ import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
 import { useWide } from "../../ui/useMedia";
 import { actionLabel, ENTITIES, subjectOf } from "./activity";
+import { ImportCard, ResetCard } from "./DataImport";
+import { PriceListsCard } from "./PriceListsCard";
 
 const SECTIONS = [
   ["negocio", "Negocio", "Nombre, dirección, CUIT, condición fiscal y horario"],
-  ["usuarios", "Usuarios", "Invitar, rol, PIN, qué puede hacer cada uno y desactivar"],
+  ["usuarios", "Usuarios", "Invitar, rol, contraseña, PIN, qué puede hacer cada uno y desactivar"],
   [
     "cajas",
     "Cajas",
@@ -75,13 +85,14 @@ const SECTIONS = [
   [
     "dispositivos",
     "Dispositivos",
-    "Habilitar este equipo, prueba de la pistola y planilla de códigos",
+    "Habilitar este equipo, balanza, prueba de la pistola y planilla de códigos",
   ],
   [
     "tickets",
     "Tickets",
     "Impresora, ancho del papel, encabezado, pie, impresión automática y copias",
   ],
+  ["catalogo", "Catálogo", "Tu página pública, con pedidos por WhatsApp"],
   ["avisos", "Avisos", "Qué aviso le llega a cada rol, en la app y como notificación del celular"],
   ["datos", "Datos", "Importar, exportar y copias de seguridad"],
   ["actividad", "Actividad", "Quién cambió qué y cuándo"],
@@ -103,6 +114,7 @@ const ICON: Record<SectionId, LucideIcon> = {
   dispositivos: MonitorSmartphone,
   tickets: Printer,
   avisos: Bell,
+  catalogo: Store,
   datos: Database,
   actividad: ActivityIcon,
   funciones: ToggleRight,
@@ -154,6 +166,11 @@ function useSave<K extends keyof SettingsMap>(key: K) {
     onSuccess: async () => {
       toast({ text: "Guardado" });
       await qc.invalidateQueries({ queryKey: ["settings-server"] });
+      // El PIN cambia lo que puede hacer cada uno y cómo se entra.
+      if (key === "features") {
+        await qc.invalidateQueries({ queryKey: ["me"] });
+        await qc.invalidateQueries({ queryKey: ["login-options"] });
+      }
       // Que la copia local (lo que usan Vender y la Caja) se entere enseguida.
       void syncEngine().kick();
     },
@@ -186,6 +203,8 @@ function Block({
 
 type Business = {
   name: string;
+  kind?: string | null;
+  province?: string | null;
   address: string | null;
   city: string | null;
   cuit: string | null;
@@ -224,6 +243,22 @@ function BusinessSection() {
     >
       <TextField label="Nombre" value={f.name} onChange={set("name")} />
       <div className="grid items-start gap-4 sm:grid-cols-2">
+        <SelectField label="Rubro" value={f.kind ?? ""} onChange={set("kind")}>
+          <option value="">Sin cargar</option>
+          {BUSINESS_KINDS.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.label}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField label="Provincia" value={f.province ?? ""} onChange={set("province")}>
+          <option value="">Sin cargar</option>
+          {PROVINCES.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </SelectField>
         <TextField label="Dirección" value={f.address ?? ""} onChange={set("address")} />
         <TextField label="Localidad" value={f.city ?? ""} onChange={set("city")} />
         <TextField
@@ -259,6 +294,7 @@ type Member = {
   name: string;
   role: Role;
   email: string | null;
+  username: string | null;
   phone: string | null;
   active: boolean;
   hasPin: boolean;
@@ -266,43 +302,78 @@ type Member = {
   overrides: Partial<Record<Permission, "allow" | "deny" | "pin">>;
 };
 
+const EMPTY_MEMBER = {
+  name: "",
+  role: "cashier" as Role,
+  email: "",
+  username: "",
+  password: "",
+  phone: "",
+  pin: "",
+};
+
+/** Lo que el rol hace por defecto, en palabras. */
+function baseLabel(role: Role, p: Permission, pinOn: boolean): string {
+  const base = PERMISSIONS[p].grants[role];
+  if (base === "allow") return "sí";
+  if (base === "pin") return pinOn ? "con PIN" : "sí, con aviso al dueño";
+  return "no";
+}
+
 function UsersSection() {
   const qc = useQueryClient();
+  const pinOn = usePinEnabled();
   const q = useQuery({ queryKey: ["members"], queryFn: () => api<Member[]>("/api/members") });
-  const [f, setF] = useState({ name: "", role: "cashier" as Role, email: "", phone: "", pin: "" });
+  const [f, setF] = useState(EMPTY_MEMBER);
   const [open, setOpen] = useState<string | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ["members"] });
-  const needsPin = f.role === "cashier" || f.role === "stocker";
-  const pinError = needsPin
-    ? f.pin.length === 0
+  const counter = f.role === "cashier" || f.role === "stocker";
+  // Cómo va a entrar cada uno: PIN (si está prendido), usuario y contraseña, o email.
+  const byUser = counter && !pinOn;
+  const pinError =
+    pinOn && counter && !f.pin
       ? "Cajeros y repositores entran con PIN: poné uno de 4 a 6 números."
-      : f.pin.length < 4
+      : pinOn && f.pin && f.pin.length < 4
         ? "El PIN tiene que tener de 4 a 6 números."
-        : null
-    : f.pin && f.pin.length < 4
-      ? "El PIN tiene que tener de 4 a 6 números."
+        : null;
+  const userError =
+    byUser && f.username && !USERNAME_RE.test(f.username)
+      ? "De 3 a 30 letras o números, sin espacios."
       : null;
+  const passwordError =
+    f.password && f.password.length < MIN_PASSWORD ? `Al menos ${MIN_PASSWORD} caracteres.` : null;
+  const canInvite =
+    Boolean(f.name.trim()) &&
+    !pinError &&
+    !userError &&
+    !passwordError &&
+    (byUser ? Boolean(f.username && f.password) : counter || Boolean(f.email.trim()));
   const invite = useMutation({
     mutationFn: () =>
       api("/api/members", {
         body: {
           name: f.name.trim(),
           role: f.role,
-          email: f.email || null,
+          email: (!counter && f.email.trim()) || null,
+          username: (byUser && f.username) || null,
           phone: f.phone || null,
-          ...(f.pin ? { pin: f.pin } : {}),
+          ...(f.password && !(counter && pinOn) ? { password: f.password } : {}),
+          ...(f.pin && pinOn ? { pin: f.pin } : {}),
         },
       }),
     onSuccess: async () => {
       toast({
-        text:
-          f.email && (f.role === "manager" || f.role === "owner")
+        text: f.password
+          ? `Listo: ya puede entrar con su ${byUser ? "usuario" : "email"} y contraseña`
+          : f.email && (f.role === "manager" || f.role === "owner")
             ? "Listo: que cree su cuenta con ese email desde el ingreso"
-            : credentials.get().deviceToken
-              ? "Listo: ya puede entrar con su PIN en este dispositivo"
-              : "Listo. Para que entre con su PIN, habilitá la Mac del mostrador en Ajustes › Dispositivos.",
+            : !pinOn
+              ? "Listo: ponele una contraseña para que pueda entrar"
+              : credentials.get().deviceToken
+                ? "Listo: ya puede entrar con su PIN en este dispositivo"
+                : "Listo. Para que entre con su PIN, habilitá la Mac del mostrador en Ajustes › Dispositivos.",
       });
-      setF({ name: "", role: "cashier", email: "", phone: "", pin: "" });
+      setF(EMPTY_MEMBER);
       await refresh();
     },
     onError: (e) =>
@@ -332,6 +403,18 @@ function UsersSection() {
     onError: (e) =>
       toast({ text: e instanceof ApiError ? e.message : "No se pudo cambiar.", tone: "error" }),
   });
+  const password = useMutation({
+    mutationFn: (a: { id: string; password: string }) =>
+      api(`/api/members/${a.id}/password`, { method: "PUT", body: { password: a.password } }),
+    onSuccess: async () => {
+      toast({ text: "Contraseña guardada" });
+      await refresh();
+    },
+    onError: (e) =>
+      toast({ text: e instanceof ApiError ? e.message : "No se pudo guardar.", tone: "error" }),
+  });
+  const fine = (role: Role) =>
+    ALL_PERMISSIONS.filter((p) => PERMISSIONS[p].optional?.includes(role) || pinByRole(role, p));
   return (
     <div className="flex flex-col gap-4">
       <Block title="Equipo">
@@ -355,12 +438,17 @@ function UsersSection() {
                   <span className={cx("pui-row__body", !m.active && "text-texto-suave")}>
                     <span className="pui-row__title">{m.name}</span>
                     <span className="pui-row__sub block truncate">
-                      {[m.email, m.phone].filter(Boolean).join(" · ") || "Sin email ni teléfono"}
+                      {[m.username && `Usuario: ${m.username}`, m.email, m.phone]
+                        .filter(Boolean)
+                        .join(" · ") || "Sin usuario ni email"}
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">
                     {!m.active && <Chip tone="neutro">Desactivado</Chip>}
-                    {m.active && !m.hasPin && <Chip tone="alerta">Sin PIN</Chip>}
+                    {m.active && pinOn && !m.hasPin && <Chip tone="alerta">Sin PIN</Chip>}
+                    {m.active && !pinOn && !m.hasAccount && (
+                      <Chip tone="alerta">Sin contraseña</Chip>
+                    )}
                     <Chip tone="marca">{ROLE_LABEL[m.role]}</Chip>
                   </span>
                   <ChevronDown
@@ -385,33 +473,36 @@ function UsersSection() {
                           </option>
                         ))}
                       </SelectField>
-                      <PinField onSave={(p) => pin.mutate({ id: m.id, pin: p })} />
+                      <PasswordField
+                        has={m.hasAccount}
+                        onSave={(p) => password.mutate({ id: m.id, password: p })}
+                      />
+                      {pinOn && <PinField onSave={(p) => pin.mutate({ id: m.id, pin: p })} />}
                     </div>
                     <div className="flex flex-col">
                       <GroupLabel as="h3">Qué más puede hacer</GroupLabel>
-                      {ALL_PERMISSIONS.filter((p) => PERMISSIONS[p].optional?.includes(m.role)).map(
-                        (p) => {
-                          const base = PERMISSIONS[p].grants[m.role];
-                          const value = m.overrides[p] ?? base;
-                          return (
-                            <Toggle
-                              key={p}
-                              label={PERMISSIONS[p].label}
-                              hint={`Por el rol: ${base === "allow" ? "sí" : base === "pin" ? "con PIN" : "no"}`}
-                              checked={value === "allow"}
-                              onChange={(v) =>
-                                perms.mutate({
-                                  id: m.id,
-                                  body: {
-                                    [p]: v === (base === "allow") ? null : v ? "allow" : "deny",
-                                  },
-                                })
-                              }
-                            />
-                          );
-                        },
-                      )}
-                      {!ALL_PERMISSIONS.some((p) => PERMISSIONS[p].optional?.includes(m.role)) && (
+                      {fine(m.role).map((p) => {
+                        const base = PERMISSIONS[p].grants[m.role];
+                        const value = m.overrides[p] ?? base;
+                        // Lo que pide PIN (o va con aviso) se puede quitar: "Pedile a un encargado".
+                        const byPin = base === "pin";
+                        const usual = byPin || base === "allow";
+                        return (
+                          <Toggle
+                            key={p}
+                            label={PERMISSIONS[p].label}
+                            hint={`Por el rol: ${baseLabel(m.role, p, pinOn)}`}
+                            checked={byPin ? value !== "deny" : value === "allow"}
+                            onChange={(v) =>
+                              perms.mutate({
+                                id: m.id,
+                                body: { [p]: v === usual ? null : v ? "allow" : "deny" },
+                              })
+                            }
+                          />
+                        );
+                      })}
+                      {!fine(m.role).length && (
                         <p className="text-texto-suave">Este rol no tiene permisos opcionales.</p>
                       )}
                     </div>
@@ -444,7 +535,7 @@ function UsersSection() {
         title="Invitar"
         footer={
           <Button
-            disabled={!f.name.trim() || Boolean(pinError)}
+            disabled={!canInvite}
             busy={invite.isPending}
             busyLabel="Invitando…"
             onClick={() => invite.mutate()}
@@ -470,29 +561,86 @@ function UsersSection() {
               </option>
             ))}
           </SelectField>
-          <TextField
-            label="Email"
-            type="email"
-            value={f.email}
-            onChange={(e) => setF({ ...f, email: e.target.value })}
-            hint="El encargado entra con su email: crea su cuenta desde el ingreso."
-          />
+          {byUser && (
+            <TextField
+              label="Usuario"
+              autoCapitalize="none"
+              autoComplete="off"
+              value={f.username}
+              onChange={(e) => setF({ ...f, username: e.target.value.toLowerCase().trim() })}
+              hint="Con esto entra, sin email. Por ejemplo: lucia."
+              error={userError}
+            />
+          )}
+          {!counter && (
+            <TextField
+              label="Email"
+              type="email"
+              value={f.email}
+              onChange={(e) => setF({ ...f, email: e.target.value })}
+              hint="Entra con su email."
+            />
+          )}
+          {!(counter && pinOn) && (
+            <TextField
+              label="Contraseña"
+              type="password"
+              autoComplete="new-password"
+              value={f.password}
+              onChange={(e) => setF({ ...f, password: e.target.value })}
+              hint={
+                byUser
+                  ? `Al menos ${MIN_PASSWORD} caracteres. La persona la puede cambiar después.`
+                  : "Si la dejás vacía, la crea la persona al entrar con ese email."
+              }
+              error={passwordError}
+            />
+          )}
+          {pinOn && (
+            <TextField
+              label="PIN"
+              inputMode="numeric"
+              value={f.pin}
+              onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })}
+              hint="De 4 a 6 números, para entrar en la Mac del mostrador."
+              error={f.pin || counter ? pinError : undefined}
+            />
+          )}
           <TextField
             label="Teléfono"
             inputMode="tel"
             value={f.phone}
             onChange={(e) => setF({ ...f, phone: e.target.value })}
           />
-          <TextField
-            label="PIN"
-            inputMode="numeric"
-            value={f.pin}
-            onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })}
-            hint="De 4 a 6 números, para entrar en la Mac del mostrador."
-            error={f.pin || needsPin ? pinError : undefined}
-          />
         </div>
       </Block>
+    </div>
+  );
+}
+
+function PasswordField({ has, onSave }: { has: boolean; onSave: (password: string) => void }) {
+  const [v, setV] = useState("");
+  return (
+    <div className="flex items-end gap-2">
+      <TextField
+        label={has ? "Contraseña nueva" : "Contraseña"}
+        type="password"
+        autoComplete="new-password"
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        className="flex-1"
+      />
+      <Button
+        variant="outline"
+        size="lg"
+        disabled={v.length < MIN_PASSWORD}
+        onClick={() => {
+          onSave(v);
+          setV("");
+        }}
+      >
+        {has ? "Cambiar" : "Poner"}
+      </Button>
     </div>
   );
 }
@@ -789,56 +937,89 @@ function PricingSection({ s }: { s: SettingsMap }) {
         ? badPct()
         : pctBp(e.target.value) !== p[k] && save.mutate({ [k]: pctBp(e.target.value) });
   return (
-    <Block>
-      <div className="grid items-start gap-4 sm:grid-cols-2">
-        <SelectField
-          label="Redondeo del precio"
-          value={String(p.roundingCents)}
-          onChange={(e) => save.mutate({ roundingCents: Number(e.target.value) })}
-        >
-          <option value="100">A $ 1</option>
-          <option value="1000">A $ 10</option>
-          <option value="5000">A $ 50</option>
-          <option value="10000">A $ 100</option>
-        </SelectField>
-        <TextField
-          label="Ganancia por defecto (%)"
-          inputMode="decimal"
-          defaultValue={pctText(p.defaultMarginBp)}
-          onBlur={blurPct("defaultMarginBp")}
-          hint="Cada categoría puede tener la suya."
-        />
-        <TextField
-          label="Ganancia mínima de alerta (%)"
-          inputMode="decimal"
-          defaultValue={pctText(p.minMarginBp)}
-          onBlur={blurPct("minMarginBp")}
-        />
-        <TextField
-          label="Tope de descuento sin PIN (%)"
-          inputMode="decimal"
-          defaultValue={pctText(p.discountCapBp)}
-          onBlur={blurPct("discountCapBp")}
-        />
-        <SelectField
-          label="Vender sin stock"
-          value={p.sellWithoutStock}
-          onChange={(e) => save.mutate({ sellWithoutStock: e.target.value })}
-        >
-          <option value="warn">Con aviso</option>
-          <option value="pin">Con PIN</option>
-        </SelectField>
-        <TextField
-          label="Días de reserva del pedido sugerido"
-          inputMode="numeric"
-          defaultValue={String(p.reserveDays)}
-          onBlur={(e) =>
-            Number(e.target.value) !== p.reserveDays &&
-            save.mutate({ reserveDays: Number(e.target.value) || 0 })
-          }
-        />
-      </div>
-    </Block>
+    <div className="flex flex-col gap-4">
+      <Block>
+        <div className="grid items-start gap-4 sm:grid-cols-2">
+          <SelectField
+            label="Redondeo del precio"
+            value={String(p.roundingCents)}
+            onChange={(e) => save.mutate({ roundingCents: Number(e.target.value) })}
+          >
+            <option value="100">A $ 1</option>
+            <option value="1000">A $ 10</option>
+            <option value="5000">A $ 50</option>
+            <option value="10000">A $ 100</option>
+          </SelectField>
+          <TextField
+            label="Ganancia por defecto (%)"
+            inputMode="decimal"
+            defaultValue={pctText(p.defaultMarginBp)}
+            onBlur={blurPct("defaultMarginBp")}
+            hint="Cada categoría puede tener la suya."
+          />
+          <TextField
+            label="Ganancia mínima de alerta (%)"
+            inputMode="decimal"
+            defaultValue={pctText(p.minMarginBp)}
+            onBlur={blurPct("minMarginBp")}
+          />
+          <TextField
+            label="Tope de descuento (%)"
+            inputMode="decimal"
+            defaultValue={pctText(p.discountCapBp)}
+            onBlur={blurPct("discountCapBp")}
+            hint={
+              s.features.pin
+                ? "Por encima, el cajero pide el PIN de un encargado."
+                : "Por encima, se hace igual y le llega un aviso al dueño."
+            }
+          />
+          <SelectField
+            label="Vender sin stock"
+            value={p.sellWithoutStock}
+            onChange={(e) => save.mutate({ sellWithoutStock: e.target.value })}
+          >
+            <option value="warn">Con aviso</option>
+            {(s.features.pin || p.sellWithoutStock === "pin") && (
+              <option value="pin">Con PIN</option>
+            )}
+          </SelectField>
+          <SelectField
+            label="Redondeo de pesables"
+            value={String(p.weighedRoundingCents)}
+            onChange={(e) => save.mutate({ weighedRoundingCents: Number(e.target.value) })}
+            hint="El subtotal de cada pesable en Vender: $ 3.375 a $ 50 da $ 3.400."
+          >
+            <option value="0">Sin redondeo</option>
+            <option value="1000">A $ 10</option>
+            <option value="5000">A $ 50</option>
+            <option value="10000">A $ 100</option>
+          </SelectField>
+          <TextField
+            label="Días de reserva del pedido sugerido"
+            inputMode="numeric"
+            defaultValue={String(p.reserveDays)}
+            onBlur={(e) =>
+              Number(e.target.value) !== p.reserveDays &&
+              save.mutate({ reserveDays: Number(e.target.value) || 0 })
+            }
+          />
+        </div>
+      </Block>
+      {s.features.priceLists && (
+        <>
+          <Block>
+            <Toggle
+              label="Recalcular al cambiar de lista"
+              hint="En Vender, al cambiar de lista (o al elegir un cliente con lista), lo ya cargado toma el precio nuevo."
+              checked={p.recalcOnListChange}
+              onChange={(v) => save.mutate({ recalcOnListChange: v })}
+            />
+          </Block>
+          <PriceListsCard />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -856,6 +1037,7 @@ type Device = {
 /** Habilitar este navegador (la Mac del mostrador o un celular): desde ahí se entra con PIN. */
 function ThisDevice() {
   const qc = useQueryClient();
+  const pinOn = usePinEnabled();
   const regs = useQuery({
     queryKey: ["registers"],
     queryFn: () => api<Register[]>("/api/registers"),
@@ -880,7 +1062,11 @@ function ThisDevice() {
     onSuccess: async (r) => {
       credentials.setDevice(r.token);
       setHas(true);
-      toast({ text: "Listo: en este dispositivo se entra con PIN" });
+      toast({
+        text: pinOn
+          ? "Listo: en este dispositivo se entra con PIN"
+          : "Listo: este dispositivo quedó habilitado",
+      });
       await qc.invalidateQueries({ queryKey: ["devices"] });
       await qc.invalidateQueries({ queryKey: ["me"] });
     },
@@ -891,8 +1077,9 @@ function ThisDevice() {
     return (
       <Block title="Este dispositivo">
         <Notice tone="ok">
-          Está habilitado: el equipo entra con su PIN y la sesión se bloquea sola a los 5 minutos
-          sin uso.
+          {pinOn
+            ? "Está habilitado: el equipo entra con su PIN y la sesión se bloquea sola a los 5 minutos sin uso."
+            : "Está habilitado: la sesión se bloquea sola a los 5 minutos sin uso y se vuelve con la contraseña."}
         </Notice>
       </Block>
     );
@@ -907,8 +1094,9 @@ function ThisDevice() {
       }
     >
       <p className="text-texto-suave">
-        Habilitalo para que el equipo entre con PIN (sin tu contraseña). Lo podés revocar cuando
-        quieras.
+        {pinOn
+          ? "Habilitalo para que el equipo entre con PIN (sin tu contraseña). Lo podés revocar cuando quieras."
+          : "Con el PIN apagado no hace falta: todos entran con usuario y contraseña. Habilitado, la sesión se bloquea sola a los 5 minutos sin uso."}
       </p>
       <div className="grid items-start gap-4 sm:grid-cols-3">
         <TextField
@@ -945,7 +1133,151 @@ function ThisDevice() {
   );
 }
 
-function DevicesSection() {
+/** Balanza por puerto serie (Web Serial) y etiquetas de balanza con peso o importe. */
+function ScaleCards({ s }: { s: SettingsMap }) {
+  const save = useSave("scale");
+  const sc = s.scale;
+  const [weight, setWeight] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast({ text: (e as Error).message, tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const [prefixes, setPrefixes] = useState(sc.labels.prefixes.join(", "));
+  return (
+    <>
+      <Card title="Balanza">
+        <p className="m-0 text-sm text-texto-suave">
+          Con una balanza conectada por USB o serie (Chrome en la Mac), el teclado de peso suma
+          "Leer balanza" (F8). Si no hay balanza, todo sigue igual.
+        </p>
+        <Toggle
+          label="Hay balanza conectada"
+          checked={sc.serial}
+          onChange={(v) => save.mutate({ serial: v })}
+        />
+        {sc.serial && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SelectField
+                label="Velocidad (baudios)"
+                value={String(sc.baudRate)}
+                onChange={(e) => save.mutate({ baudRate: Number(e.target.value) })}
+              >
+                {[1200, 2400, 4800, 9600, 19200, 38400].map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </SelectField>
+              <TextField
+                label="Comando para pedir el peso"
+                defaultValue={sc.command}
+                onBlur={(e) =>
+                  e.target.value !== sc.command && save.mutate({ command: e.target.value })
+                }
+                hint="Vacío si la balanza manda el peso sola (por ejemplo: P o W)."
+              />
+            </div>
+            {!scaleSupported() && (
+              <div className="text-sm text-peligro">
+                Este navegador no puede usar la balanza: abrí Mostrador en Chrome en la Mac.
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                disabled={busy || !scaleSupported()}
+                onClick={() => void run(() => connectScale(sc.baudRate))}
+              >
+                Conectar balanza
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={busy || !scaleSupported()}
+                onClick={() => void run(async () => setWeight(formatKg(await readScale(sc))))}
+              >
+                Probar
+              </Button>
+              {weight && (
+                <output aria-label="Peso de prueba" className="tnum text-lg font-semibold">
+                  {weight}
+                </output>
+              )}
+            </div>
+          </>
+        )}
+      </Card>
+      <Card title="Etiquetas de balanza">
+        <p className="m-0 text-sm text-texto-suave">
+          Para una balanza que imprime etiquetas con el peso o el importe en el código: prefijo +
+          PLU + valor + verificador. Los códigos internos de la planilla empiezan con 20: usá otro
+          prefijo (21 a 29).
+        </p>
+        <Toggle
+          label="Leer etiquetas de balanza"
+          checked={sc.labels.enabled}
+          onChange={(v) => save.mutate({ labels: { enabled: v } })}
+        />
+        {sc.labels.enabled && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField
+              label="Prefijos"
+              value={prefixes}
+              onChange={(e) => setPrefixes(e.target.value)}
+              onBlur={() =>
+                save.mutate({
+                  labels: {
+                    prefixes: prefixes
+                      .split(/[,\s]+/)
+                      .map((x) => x.trim())
+                      .filter(Boolean),
+                  },
+                })
+              }
+              hint="Por ejemplo: 21 o 21, 22."
+            />
+            <SelectField
+              label="Dígitos del PLU"
+              value={String(sc.labels.pluDigits)}
+              onChange={(e) => save.mutate({ labels: { pluDigits: Number(e.target.value) } })}
+            >
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+            </SelectField>
+            <SelectField
+              label="Qué trae la etiqueta"
+              value={sc.labels.value}
+              onChange={(e) => save.mutate({ labels: { value: e.target.value } })}
+            >
+              <option value="weight">El peso (en gramos)</option>
+              <option value="price">El importe</option>
+            </SelectField>
+            {sc.labels.value === "price" && (
+              <SelectField
+                label="Importe"
+                value={String(sc.labels.priceDecimals)}
+                onChange={(e) => save.mutate({ labels: { priceDecimals: Number(e.target.value) } })}
+              >
+                <option value="0">En pesos ($ 3375)</option>
+                <option value="2">Con centavos ($ 33,75)</option>
+              </SelectField>
+            )}
+          </div>
+        )}
+      </Card>
+    </>
+  );
+}
+
+function DevicesSection({ s }: { s: SettingsMap }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["devices"], queryFn: () => api<Device[]>("/api/devices") });
@@ -963,6 +1295,7 @@ function DevicesSection() {
   return (
     <div className="flex flex-col gap-4">
       <ThisDevice />
+      <ScaleCards s={s} />
       <Block title="Prueba de la pistola">
         <p>Escaneá cualquier código con la pistola: tiene que aparecer acá abajo, entero.</p>
         <output
@@ -1086,6 +1419,12 @@ function TicketsSection({ s }: { s: SettingsMap }) {
         hint="El ticket sale apenas se cobra, sin tocar Imprimir."
         checked={t.autoPrint}
         onChange={(v) => save.mutate({ autoPrint: v })}
+      />
+      <Toggle
+        label="Deuda en el ticket"
+        hint="El ticket de una venta fiada muestra el saldo total del cliente."
+        checked={t.showCustomerBalance}
+        onChange={(v) => save.mutate({ showCustomerBalance: v })}
       />
       <TextField label="Encabezado" value={header} onChange={(e) => setHeader(e.target.value)} />
       <TextField
@@ -1279,21 +1618,10 @@ const download = (path: string, name: string) =>
   );
 
 function DataSection() {
-  const navigate = useNavigate();
+  const me = useMe();
   return (
     <div className="flex flex-col gap-4">
-      <Block
-        title="Importar"
-        footer={
-          <Button variant="secondary" onClick={() => navigate("/productos/importar")}>
-            Importar productos desde Excel
-          </Button>
-        }
-      >
-        <p className="text-texto-suave">
-          Las listas de precios de proveedores se importan desde Compras.
-        </p>
-      </Block>
+      <ImportCard />
       <Block
         title="Exportar"
         footer={
@@ -1330,6 +1658,7 @@ function DataSection() {
           local (7 diarias, 4 semanales y 12 mensuales). Una vez por mes se prueba restaurar.
         </p>
       </Block>
+      {me?.member.role === "owner" && <ResetCard businessName={me.business.name} />}
     </div>
   );
 }
@@ -1421,6 +1750,80 @@ function ActivitySection() {
   );
 }
 
+/** Catálogo online: qué categorías se muestran, el WhatsApp y el texto de bienvenida. */
+function CatalogSection({ s }: { s: SettingsMap }) {
+  const save = useSave("catalog");
+  const me = useMe();
+  const c = s.catalog;
+  const cats = useQuery({
+    queryKey: ["categories"],
+    queryFn: () => api<{ id: string; name: string; parentId: string | null }[]>("/api/categories"),
+  });
+  const slug = c.slug || catalogSlug(me?.business.name ?? "");
+  const url = `${window.location.origin}/c/${slug}`;
+  const chosen = new Set(c.categoryIds);
+  return (
+    <div className="flex flex-col gap-4">
+      <Card>
+        <p className="m-0 text-sm text-texto-suave">
+          Una página pública con tus productos, el precio y si hay o no (sin cantidades). El cliente
+          arma el pedido y te lo manda por WhatsApp. No hay pago online.
+        </p>
+        <Toggle
+          label="Publicar el catálogo"
+          checked={c.enabled}
+          onChange={(v) => save.mutate({ enabled: v })}
+        />
+        <TextField
+          label="Dirección"
+          defaultValue={c.slug}
+          placeholder={catalogSlug(me?.business.name ?? "")}
+          onBlur={(e) => e.target.value !== c.slug && save.mutate({ slug: e.target.value })}
+          hint={url}
+        />
+        <TextField
+          label="WhatsApp del local"
+          inputMode="tel"
+          defaultValue={c.whatsapp}
+          placeholder="261 456-7890"
+          onBlur={(e) => e.target.value !== c.whatsapp && save.mutate({ whatsapp: e.target.value })}
+          hint="Ahí llegan los pedidos."
+        />
+        <TextField
+          label="Texto de bienvenida"
+          defaultValue={c.welcome}
+          placeholder="Hacé tu pedido y pasá a buscarlo"
+          onBlur={(e) => e.target.value !== c.welcome && save.mutate({ welcome: e.target.value })}
+        />
+        {c.enabled && (
+          <a href={`/c/${slug}`} target="_blank" rel="noreferrer" className="text-sm font-semibold">
+            Ver el catálogo
+          </a>
+        )}
+      </Card>
+      <Card title="Categorías que se muestran">
+        <p className="m-0 text-sm text-texto-suave">Sin marcar ninguna, se muestran todas.</p>
+        {(cats.data ?? [])
+          .filter((x) => !x.parentId)
+          .map((x) => (
+            <Toggle
+              key={x.id}
+              label={x.name}
+              checked={chosen.has(x.id)}
+              onChange={(v) =>
+                save.mutate({
+                  categoryIds: v
+                    ? [...c.categoryIds, x.id]
+                    : c.categoryIds.filter((id) => id !== x.id),
+                })
+              }
+            />
+          ))}
+      </Card>
+    </div>
+  );
+}
+
 function FeaturesSection({ s }: { s: SettingsMap }) {
   const save = useSave("features");
   const f = s.features;
@@ -1429,6 +1832,34 @@ function FeaturesSection({ s }: { s: SettingsMap }) {
       <p className="text-texto-suave">
         Mostrador arranca en modo simple. Prendé estas funciones cuando las necesites.
       </p>
+      <Toggle
+        label="PIN en el mostrador"
+        hint={
+          f.pin
+            ? "El equipo entra con PIN en los dispositivos habilitados y el cajero pide el PIN de un encargado para anular, devolver, retirar o fiar de más."
+            : "Apagado: todos entran con usuario y contraseña, y lo que pedía PIN se hace igual: queda en Actividad y le llega un aviso al dueño."
+        }
+        checked={f.pin}
+        onChange={(v) => save.mutate({ pin: v })}
+      />
+      <Toggle
+        label="Listas de precios"
+        hint="Además de la minorista, listas como Mayorista con precio propio o un % sobre la minorista. Cada cliente puede tener la suya. Se arman en Precios y stock."
+        checked={f.priceLists}
+        onChange={(v) => save.mutate({ priceLists: v })}
+      />
+      <Toggle
+        label="Variantes"
+        hint="Sabor, color o talle: cada variante con su stock y su código, al precio del producto. Al vender, se elige cuál."
+        checked={f.variants}
+        onChange={(v) => save.mutate({ variants: v })}
+      />
+      <Toggle
+        label="Motivo al quitar un ítem"
+        hint="Al quitar una línea de la venta se elige por qué: se arrepintió, error de escaneo, sin plata u otro. Queda en Actividad y en el reporte de caja."
+        checked={f.removeReason}
+        onChange={(v) => save.mutate({ removeReason: v })}
+      />
       <Toggle
         label="Promociones"
         hint="2×1, 3×2, segunda unidad, combos, % por categoría o por día."
@@ -1470,7 +1901,7 @@ function Section({ id, s }: { id: SectionId; s: SettingsMap }) {
     case "precios":
       return <PricingSection s={s} />;
     case "dispositivos":
-      return <DevicesSection />;
+      return <DevicesSection s={s} />;
     case "tickets":
       return <TicketsSection s={s} />;
     case "whatsapp":
@@ -1485,6 +1916,8 @@ function Section({ id, s }: { id: SectionId; s: SettingsMap }) {
       return <ActivitySection />;
     case "funciones":
       return <FeaturesSection s={s} />;
+    case "catalogo":
+      return <CatalogSection s={s} />;
   }
 }
 

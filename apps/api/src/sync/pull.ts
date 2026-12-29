@@ -5,8 +5,11 @@ import type { Db } from "../db/client";
 import {
   barcodes,
   categories,
+  comboItems,
   customers,
   members,
+  priceListItems,
+  priceLists,
   products,
   promotionProducts,
   promotions,
@@ -43,7 +46,21 @@ const COSTS = ["costCents", "avgCostCents", "marginBp"];
 /** Lo que baja a cada dispositivo. Lo que el rol no puede ver, no viaja. */
 const ENTITIES: Record<string, EntityDef> = {
   products: {
-    load: byIds(products),
+    // Con los componentes de los combos (Vender calcula cuántos hay).
+    load: async (db, ids) => {
+      const rows = (await db.select().from(products).where(inArray(products.id, ids))) as Row[];
+      const items = await db.select().from(comboItems).where(inArray(comboItems.comboId, ids));
+      return rows.map((r) =>
+        r.kind === "combo"
+          ? {
+              ...r,
+              comboItems: items
+                .filter((i) => i.comboId === r.id)
+                .map((i) => ({ productId: i.productId, qty: i.qty })),
+            }
+          : r,
+      );
+    },
     shape: (row, v) => {
       if (row.deletedAt) return null;
       if (effectiveGrant(v.role, "view_costs", v.overrides) === "allow") return row;
@@ -82,6 +99,7 @@ const ENTITIES: Record<string, EntityDef> = {
       role: r.role,
       active: r.active,
       hasPin: Boolean(r.pinHash),
+      hasPassword: Boolean(r.authUserId),
     }),
   },
   shifts: {
@@ -115,6 +133,23 @@ const ENTITIES: Record<string, EntityDef> = {
         products: items
           .filter((i) => i.promotionId === r.id)
           .map((i) => ({ productId: i.productId, qty: i.qty })),
+      }));
+    },
+    shape: notDeleted,
+  },
+  // Listas de precios de venta con sus precios propios (Vender sin conexión).
+  price_lists: {
+    load: async (db, ids) => {
+      const rows = (await db.select().from(priceLists).where(inArray(priceLists.id, ids))) as Row[];
+      const items = await db
+        .select()
+        .from(priceListItems)
+        .where(inArray(priceListItems.listId, ids));
+      return rows.map((r) => ({
+        ...r,
+        items: items
+          .filter((i) => i.listId === r.id)
+          .map((i) => ({ productId: i.productId, priceCents: i.priceCents })),
       }));
     },
     shape: notDeleted,

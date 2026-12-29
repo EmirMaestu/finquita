@@ -10,7 +10,7 @@ import {
 } from "@mostrador/shared";
 import { Banknote, CreditCard, HandCoins, QrCode, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useGrant } from "../../app/session";
+import { useGrant, usePinEnabled } from "../../app/session";
 import { useSettings } from "../../data/settings";
 import { Button } from "../../ui/Button";
 import { cx } from "../../ui/cx";
@@ -67,6 +67,7 @@ export function PaymentDialog({
   onPickCustomer?: () => void;
 }) {
   const settings = useSettings();
+  const pinOn = usePinEnabled();
   const methods = settings.payments.methods;
   const creditGrant = useGrant("credit_over_limit");
   const [payments, setPayments] = useState<Tender[]>([]);
@@ -472,8 +473,12 @@ export function PaymentDialog({
                   {(fiado.overdue ||
                     fiado.balanceCents + Math.min(base, remaining) > fiado.limitCents) && (
                     <span className="font-semibold text-peligro">
-                      {fiado.overdue ? "Tiene deuda vencida" : "Se pasa del límite"}
-                      {creditGrant === "allow" ? ": lo autorizás vos." : ": pide PIN."}
+                      {fiado.overdue ? "Tiene deuda vencida" : "Se pasa del límite"}:{" "}
+                      {creditGrant === "allow"
+                        ? "lo autorizás vos."
+                        : pinOn
+                          ? "pide PIN."
+                          : "se fía igual y le llega un aviso al dueño."}
                     </span>
                   )}
                 </div>

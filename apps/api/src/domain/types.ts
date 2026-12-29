@@ -31,7 +31,8 @@ export type OpContext = {
 };
 
 /**
- * Exige un permiso. Con "pin" alcanza el PIN de un encargado o el dueño.
+ * Exige un permiso. Con "pin" alcanza el PIN de un encargado o el dueño; "notice" (PIN apagado)
+ * pasa sin autorización y el servicio deja el aviso con `withNotice`.
  * Devuelve el grant efectivo ("allow", "approval" u "own").
  */
 export function need(ctx: OpContext, perm: Permission, what: string): "allow" | "approval" | "own" {
@@ -41,5 +42,6 @@ export function need(ctx: OpContext, perm: Permission, what: string): "allow" | 
     if (ctx.authorizedBy && ctx.canBeAuthorized(perm)) return "allow";
     throw new Rejection(`${what}: falta la autorización con PIN`);
   }
+  if (g === "notice") return "allow";
   return g;
 }

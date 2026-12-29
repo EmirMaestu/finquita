@@ -7,10 +7,12 @@ import { NoPermissionFor } from "../../app/guards";
 import { useCan, useGrant } from "../../app/session";
 import { ApiError, api } from "../../data/api";
 import { localDb } from "../../data/db";
+import { useLive } from "../../data/live";
 import { fetchCategories } from "../../data/products";
 import { useSettings } from "../../data/settings";
 import { beep } from "../../scan/beep";
 import { scanRouter } from "../../scan/GlobalScan";
+import { useSyncStatus } from "../../sync/status";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { Chip, FilterChip } from "../../ui/Chip";
@@ -70,10 +72,13 @@ const STATUS: Record<CountRow["status"], [string, "info" | "alerta" | "ok" | "ne
 
 function NewCount({ onClose }: { onClose: (id?: string) => void }) {
   const cats = useQuery({ queryKey: ["categories"], queryFn: fetchCategories });
-  const people = useQuery({
-    queryKey: ["people"],
-    queryFn: async () => (await localDb().members.toArray()).filter((m) => m.active !== false),
-  });
+  // De la copia local: se actualiza cuando termina de bajar (la primera vez puede tardar).
+  const { version } = useSyncStatus();
+  const people = useLive(
+    async () => (await localDb().members.toArray()).filter((m) => m.active !== false),
+    [version],
+    [],
+  );
   const [name, setName] = useState("");
   const [scope, setScope] = useState<"all" | "category" | "location">("category");
   const [categoryId, setCategoryId] = useState("");
@@ -160,7 +165,7 @@ function NewCount({ onClose }: { onClose: (id?: string) => void }) {
           onChange={(e) => setAssignedTo(e.target.value)}
         >
           <option value="">Sin asignar</option>
-          {(people.data ?? []).map((p) => (
+          {people.map((p) => (
             <option key={p.id} value={p.id}>
               {String(p.name)}
             </option>

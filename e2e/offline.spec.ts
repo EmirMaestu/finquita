@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiFromPage, ensureShiftOpen, loginWithPin, scanWithGun } from "./helpers";
+import { apiFromPage, ensureShiftOpen, loginAs, scanWithGun } from "./helpers";
 
 type Reg = { openShift: { id: string } | null; lastSaleNumber: number };
 type Sale = { id: string; number: number; totalCents: number };
@@ -8,7 +8,7 @@ test("venta sin conexión de punta a punta: 3 ventas quedan en el servidor una s
   page,
   context,
 }) => {
-  await loginWithPin(page, "Tomás", "4567");
+  await loginAs(page, "tomas");
   await page.goto("/vender");
   await ensureShiftOpen(page);
   // El catálogo, los clientes y el contador ya están en el dispositivo.

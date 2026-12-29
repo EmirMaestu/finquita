@@ -5,7 +5,7 @@ import { Avatar } from "../ui/Avatar";
 import { cx } from "../ui/cx";
 import { ThemePicker } from "../ui/ThemePicker";
 import { lockScreen } from "./lock";
-import { useSignOut } from "./session";
+import { usePinEnabled, useSignOut } from "./session";
 import { useShell } from "./shell";
 
 /**
@@ -15,6 +15,7 @@ import { useShell } from "./shell";
 export function UserMenu({ row }: { row?: boolean }) {
   const shell = useShell();
   const signOut = useSignOut();
+  const pinOn = usePinEnabled();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -31,7 +32,8 @@ export function UserMenu({ row }: { row?: boolean }) {
       window.removeEventListener("keydown", k);
     };
   }, [open]);
-  const hasDevice = Boolean(credentials.get().deviceToken);
+  // Con el PIN apagado se cambia de usuario con contraseña en cualquier dispositivo.
+  const hasDevice = Boolean(credentials.get().deviceToken) || !pinOn;
   const name = shell.user?.name ?? "";
   return (
     <div ref={ref} className={cx("relative", row && "w-full")}>

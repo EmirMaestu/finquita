@@ -1,6 +1,7 @@
 import { PgBoss } from "pg-boss";
 import { createDb, databaseUrl } from "./db/client";
 import { dispatchPush, runChecks } from "./domain/checks";
+import { claudeInvoiceReader, invoiceAiEnabled, processInvoiceScan } from "./domain/invoiceScan";
 import { log } from "./lib/log";
 import { webPushSender } from "./lib/push";
 
@@ -16,6 +17,15 @@ await boss.work("checks", async () => {
   const r = await runChecks(db);
   log.info("chequeos", r);
 });
+
+// Factura por foto: lee el comprobante con el modelo de visión (solo si hay clave).
+await boss.createQueue("invoice-scan");
+if (invoiceAiEnabled()) {
+  const reader = claudeInvoiceReader();
+  await boss.work<{ scanId: string }>("invoice-scan", async ([job]) => {
+    if (job) await processInvoiceScan(db, job.data.scanId, reader);
+  });
+} else log.warn('sin ANTHROPIC_API_KEY: "Cargar desde foto" no aparece');
 
 const send = webPushSender();
 if (!send) log.warn("sin claves VAPID: los avisos quedan solo en la campana");

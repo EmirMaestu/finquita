@@ -1,4 +1,4 @@
-import { formatDate, formatMoney, formatPercent, plural } from "@mostrador/shared";
+import { formatMoney, formatPercent, plural } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FileSpreadsheet,
@@ -56,10 +56,6 @@ const MORE_FILTERS: { id: ProductFilter; label: string; costs?: boolean; lots?: 
   { id: "no_cost", label: "Sin costo", costs: true },
   { id: "inactive", label: "Inactivos" },
 ];
-
-function shortDate(iso: string | null) {
-  return iso ? formatDate(new Date(iso)).slice(0, 5) : "—";
-}
 
 /** Catálogo vacío: los caminos para cargarlo, del más cómodo al más manual. */
 function EmptyCatalog({
@@ -333,7 +329,9 @@ export function ProductsPage() {
                 </th>
               )}
               <th className="is-num">Precio</th>
-              {full && <th className="is-num hidden min-[1200px]:table-cell">Último cambio</th>}
+              {full && seeCosts && (
+                <th className="is-num hidden min-[1200px]:table-cell">Plata en stock</th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -386,9 +384,9 @@ export function ProductsPage() {
                   </td>
                 )}
                 <td className="is-num text-base font-semibold">{formatMoney(p.priceCents)}</td>
-                {full && (
+                {full && seeCosts && (
                   <td className="is-num hidden text-texto-suave min-[1200px]:table-cell">
-                    {shortDate(p.priceUpdatedAt)}
+                    {p.stockValueCents ? formatMoney(p.stockValueCents) : "—"}
                   </td>
                 )}
               </tr>
@@ -425,6 +423,16 @@ export function ProductsPage() {
       <PageHeader
         root
         title="Productos"
+        detail={
+          seeCosts && list.data?.stockValueCents != null && !empty ? (
+            <>
+              <output aria-label="Plata en stock" className="tnum font-semibold text-texto">
+                {formatMoney(list.data.stockValueCents)}
+              </output>{" "}
+              en mercadería, a precio de costo
+            </>
+          ) : undefined
+        }
         actions={
           <>
             <Menu

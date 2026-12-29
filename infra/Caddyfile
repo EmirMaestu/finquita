@@ -11,6 +11,8 @@
 		}
 	}
 
+	# La app (PWA) y el catálogo online público (/c/<negocio>): los dos salen de index.html;
+	# el catálogo pide sus datos a /api/public/catalog/<negocio>, sin sesión.
 	handle {
 		root * /srv
 		# El service worker y el manifiesto no se cachean: así la app avisa "Hay una versión nueva".

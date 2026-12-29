@@ -37,7 +37,8 @@ export const products = pgTable(
     id: id(),
     name: text().notNull(),
     categoryId: uuid().references(() => categories.id),
-    kind: text().$type<"product" | "service">().notNull().default("product"),
+    /** combo: se vende como producto y descuenta stock de cada componente (combo_items). */
+    kind: text().$type<"product" | "service" | "combo">().notNull().default("product"),
     /** Código interno o PLU (pesables y botones rápidos). */
     internalCode: text(),
     saleUnit: text().$type<SaleUnit>().notNull().default("unit"),
@@ -46,6 +47,9 @@ export const products = pgTable(
     /** Presentación vinculada: comparte el stock de otro producto (maple × 30 → huevo suelto). */
     stockBaseId: uuid().references((): AnyPgColumn => products.id),
     stockBaseFactor: qty("stock_base_factor"),
+    /** Variante (sabor, color, talle): stock y código propios, el precio del producto padre. */
+    variantOfId: uuid().references((): AnyPgColumn => products.id),
+    variantName: text(),
     costCents: money("cost_cents"),
     avgCostCents: money("avg_cost_cents"),
     marginBp: integer(),
@@ -64,6 +68,8 @@ export const products = pgTable(
     commissionBp: integer(),
     photoUrl: text(),
     quickButton: boolean().notNull().default(false),
+    /** "Precio al cobrar": al agregarlo en Vender se tipea el importe. */
+    priceAtCheckout: boolean().notNull().default(false),
     /** "Completar ficha": alta rápida sin costo ni proveedor. */
     needsReview: boolean().notNull().default(false),
     /** "Revisar precio": cambió el costo en una recepción. */
@@ -195,4 +201,48 @@ export const promotionProducts = pgTable(
     qty: qty("qty").notNull().default(1),
   },
   (t) => [uniqueIndex("promotion_products_pk").on(t.promotionId, t.productId)],
+);
+
+/**
+ * Listas de precios de venta (Mayorista, etc.). La minorista es el precio del producto: no es
+ * una fila. Lo que no tiene precio propio en la lista sale de la minorista con el %.
+ */
+export const priceLists = pgTable("price_lists", {
+  id: id(),
+  name: text().notNull(),
+  /** % sobre la minorista, en puntos básicos (−1000 = 10 % menos). */
+  percentBp: integer().notNull().default(0),
+  active: boolean().notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  deletedAt: ts("deleted_at"),
+});
+
+export const priceListItems = pgTable(
+  "price_list_items",
+  {
+    listId: uuid()
+      .notNull()
+      .references(() => priceLists.id, { onDelete: "cascade" }),
+    productId: uuid()
+      .notNull()
+      .references(() => products.id),
+    priceCents: money("price_cents").notNull(),
+  },
+  (t) => [uniqueIndex("price_list_items_pk").on(t.listId, t.productId)],
+);
+
+/** Componentes de un combo: al venderlo, sale `qty` de cada uno por combo. */
+export const comboItems = pgTable(
+  "combo_items",
+  {
+    comboId: uuid()
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    productId: uuid()
+      .notNull()
+      .references(() => products.id),
+    qty: qty("qty").notNull().default(1),
+  },
+  (t) => [uniqueIndex("combo_items_pk").on(t.comboId, t.productId)],
 );

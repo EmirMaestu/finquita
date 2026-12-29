@@ -39,7 +39,7 @@ import { Notice, NoticeAction } from "../../ui/Notice";
 import { Page, PageHeader } from "../../ui/Page";
 import { Stat, Stats } from "../../ui/Stat";
 import { EmptyState, ErrorState, Skeleton, SkeletonList } from "../../ui/States";
-import { FirstSteps, useSetupStatus } from "./Setup";
+import { FirstSteps, useSetupStatus, Welcome } from "./Setup";
 
 export type Attention = {
   key: string;
@@ -391,6 +391,7 @@ export function HomePage() {
     return (
       <Page width="list">
         <Header />
+        {!setup.data.welcome && <Welcome />}
         <FirstSteps status={setup.data} />
       </Page>
     );

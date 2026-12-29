@@ -8,7 +8,11 @@ export type ProductItem = {
   categoryId: string | null;
   categoryName: string | null;
   supplierName: string | null;
-  kind: "product" | "service";
+  kind: "product" | "service" | "combo";
+  /** Plata en stock del producto (costo × stock): solo para quien ve costos. */
+  stockValueCents?: number | null;
+  variantOfId?: string | null;
+  variantName?: string | null;
   internalCode: string | null;
   saleUnit: "unit" | "kg" | "100g";
   priceCents: number;
@@ -27,6 +31,8 @@ export type ProductItem = {
   ageRestricted: boolean;
   tracksExpiry: boolean;
   quickButton: boolean;
+  /** Al agregarlo en Vender se tipea el importe. */
+  priceAtCheckout?: boolean;
   needsReview: boolean;
   priceReview: boolean;
   active: boolean;
@@ -93,6 +99,8 @@ export type ProductPage = {
   items: ProductItem[];
   total: number;
   hasMore: boolean;
+  /** Plata en stock (costo × stock) de todo lo filtrado: solo para quien ve costos. */
+  stockValueCents?: number;
   offline?: boolean;
 };
 

@@ -4,6 +4,7 @@ import type { AppEnv } from "../app";
 import type { Db } from "../db/client";
 import { devices, members, pinSessions } from "../db/schema/index";
 import { unauthorized } from "../lib/errors";
+import { pinEnabled } from "../lib/features";
 import { hashToken } from "../lib/tokens";
 import type { Member } from "./pin";
 
@@ -41,8 +42,9 @@ export function resolveActor(): MiddlewareHandler<AppEnv> {
     c.set("device", device);
     let actor: Actor | null = null;
 
+    // Con el PIN apagado, las sesiones con PIN que quedaron abiertas no valen.
     const pinToken = bearer(c);
-    if (pinToken && device) {
+    if (pinToken && device && (await pinEnabled(db))) {
       const [row] = await db
         .select({ member: members })
         .from(pinSessions)

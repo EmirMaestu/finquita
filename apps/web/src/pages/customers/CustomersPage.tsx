@@ -22,6 +22,8 @@ import { useRegister } from "../../cash/useRegister";
 import { ApiError, api, downloadFile } from "../../data/api";
 import { collectCreditLocal, saveCustomerLocal } from "../../data/customers";
 import { localDb } from "../../data/db";
+import { useLocalPriceLists } from "../../data/priceLists";
+import { useSettings } from "../../data/settings";
 import { Avatar } from "../../ui/Avatar";
 import { Button, IconButton, LinkButton } from "../../ui/Button";
 import { Card } from "../../ui/Card";
@@ -78,6 +80,7 @@ type Movement = {
   method: string | null;
 };
 type Detail = Customer & {
+  priceListId?: string | null;
   address: string | null;
   dni: string | null;
   terms: "weekly" | "biweekly" | "30d" | "month_end";
@@ -124,7 +127,10 @@ export function CustomerForm({
   const me = useMe();
   const qc = useQueryClient();
   const canLimit = useGrant("credit_over_limit") === "allow";
+  const canPrice = useGrant("change_prices") === "allow";
+  const lists = useLocalPriceLists(useSettings().features.priceLists);
   const [f, setF] = useState({
+    priceListId: customer?.priceListId ?? "",
     name: customer?.name ?? "",
     nickname: customer?.nickname ?? "",
     phone: customer?.phone ?? "",
@@ -148,6 +154,7 @@ export function CustomerForm({
         dni: f.dni.trim() || null,
         terms: f.terms as Detail["terms"],
         ...(canLimit ? { creditLimitCents: parseMoney(f.limit || "0") ?? 0 } : {}),
+        ...(canPrice && lists.length ? { priceListId: f.priceListId || null } : {}),
       });
     },
     onSuccess: async (id) => {
@@ -199,6 +206,26 @@ export function CustomerForm({
             ))}
           </SelectField>
         </div>
+        {lists.length > 0 && (
+          <SelectField
+            label="Lista de precios"
+            value={f.priceListId}
+            onChange={set("priceListId")}
+            disabled={!canPrice}
+            hint={
+              canPrice
+                ? "En Vender, al elegir este cliente la venta pasa a su lista."
+                : "La asigna un encargado o el dueño."
+            }
+          >
+            <option value="">Minorista</option>
+            {lists.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </SelectField>
+        )}
         <MoreFields open={Boolean(f.nickname || f.address || f.dni || error?.includes("DNI"))}>
           <TextField label="Apodo" value={f.nickname} onChange={set("nickname")} />
           <TextField label="Dirección" value={f.address} onChange={set("address")} />

@@ -11,6 +11,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { customerLedger, customers, ledgerAllocations } from "../db/schema/index";
 import { raiseAlert } from "./alerts";
 import { addCash, getShift } from "./cash";
+import { withNotice } from "./notice";
 import { type DbOrTx, need, type OpContext, Rejection } from "./types";
 
 export type Customer = typeof customers.$inferSelect;
@@ -85,10 +86,26 @@ export async function chargeCredit(
     const g = ctx.grant("credit_over_limit");
     const authorized =
       g === "allow" || (ctx.authorizedBy !== null && ctx.canBeAuthorized("credit_over_limit"));
-    if (!authorized && !ctx.offline) {
+    if (g === "notice") {
+      // PIN apagado: se fía igual y queda el aviso de "fiado sobre el límite".
+      await withNotice(tx, ctx, "credit_over_limit", {
+        action: "credit.over_limit",
+        entityType: "customer",
+        entityId: c.id,
+        after: { saleId: a.saleId, balanceAfter: after, limitCents: c.creditLimitCents },
+        alert: {
+          kind: "credit_over_limit",
+          title: `${c.name}: fiado sobre el límite`,
+          body: `Saldo después de la compra ${formatMoney(after)}, límite ${formatMoney(c.creditLimitCents)}${s.overdueCents > 0 ? ", con deuda vencida" : ""}.`,
+          refType: "customer",
+          refId: c.id,
+          data: { saleId: a.saleId, balanceAfter: after },
+        },
+      });
+    } else if (!authorized && !ctx.offline) {
       need(ctx, "credit_over_limit", "Fiado por encima del límite o con deuda vencida");
     }
-    if (!authorized) {
+    if (!authorized && g !== "notice") {
       await raiseAlert(tx, {
         kind: "credit_over_limit",
         title: `${c.name}: fiado por encima del límite sin autorización`,

@@ -1,44 +1,38 @@
 import { useSyncExternalStore } from "react";
 
-export type LockReason = "switch" | "idle";
-
-/** Pantalla de cambio rápido de usuario (PIN): abierta a pedido ("switch") o por inactividad ("idle"). */
-let state: { open: boolean; reason: LockReason } = { open: false, reason: "switch" };
+/**
+ * Pantalla de cambio de usuario abierta o cerrada. "idle": la abrió el bloqueo por
+ * inactividad (no se puede volver sin entrar); "switch": la pidió la persona.
+ */
+type LockState = null | "idle" | "switch";
+let state: LockState = null;
 const listeners = new Set<() => void>();
 const emit = () => {
   for (const l of listeners) l();
 };
 
 export const lockScreen = {
-  open(reason: LockReason = "switch") {
-    state = { open: true, reason };
+  open(reason: "idle" | "switch" = "switch") {
+    state = reason;
     emit();
   },
   close() {
-    state = { ...state, open: false };
+    state = null;
     emit();
   },
 };
 
-export function useLockScreen(): boolean {
+export function useLockState(): LockState {
   return useSyncExternalStore(
     (cb) => {
       listeners.add(cb);
       return () => listeners.delete(cb);
     },
-    () => state.open,
-    () => state.open,
+    () => state,
+    () => state,
   );
 }
 
-/** Por qué está abierta: por inactividad no se puede volver sin PIN. */
-export function useLockReason(): LockReason {
-  return useSyncExternalStore(
-    (cb) => {
-      listeners.add(cb);
-      return () => listeners.delete(cb);
-    },
-    () => state.reason,
-    () => state.reason,
-  );
+export function useLockScreen(): boolean {
+  return useLockState() !== null;
 }

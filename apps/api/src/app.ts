@@ -27,11 +27,14 @@ import { labelRoutes } from "./routes/labels";
 import { offRoutes } from "./routes/off";
 import { orderRoutes } from "./routes/orders";
 import { payableRoutes } from "./routes/payables";
+import { priceListRoutes } from "./routes/pricelists";
 import { priceRoutes } from "./routes/prices";
 import { promotionRoutes } from "./routes/promotions";
+import { publicRoutes } from "./routes/public";
 import { purchasingRoutes } from "./routes/purchasing";
 import { receiptRoutes } from "./routes/receipts";
 import { reportRoutes } from "./routes/reports";
+import { resetRoutes } from "./routes/reset";
 import { salesRoutes } from "./routes/sales";
 import { settingsRoutes } from "./routes/settings";
 import { setupRoutes } from "./routes/setup";
@@ -39,11 +42,15 @@ import { stockRoutes } from "./routes/stock";
 import { supplierRoutes } from "./routes/suppliers";
 import { syncRoutes } from "./routes/sync";
 
+/** Cola de trabajos (pg-boss): la API encola, el worker hace. */
+export type JobQueue = { send(queue: string, data: Record<string, unknown>): Promise<unknown> };
+
 export type AppDeps = {
   db: Db;
   auth?: AuthConfig;
   events?: EventHub;
   off?: Partial<OffConfig>;
+  jobs?: JobQueue;
   admin?: Partial<AdminConfig>;
 };
 
@@ -57,6 +64,7 @@ export type AppEnv = {
     authz: Authorization;
     events: EventHub;
     off: OffClient;
+    jobs: JobQueue | null;
   };
 };
 
@@ -80,6 +88,7 @@ export function createApp(deps: AppDeps) {
     c.set("auth", auth);
     c.set("events", events);
     c.set("off", off);
+    c.set("jobs", deps.jobs ?? null);
     const start = performance.now();
     await next();
     c.header("x-request-id", requestId);
@@ -153,6 +162,9 @@ export function createApp(deps: AppDeps) {
   app.route("/api", dashboardRoutes);
   app.route("/api", reportRoutes);
   app.route("/api", settingsRoutes);
+  app.route("/api", priceListRoutes);
+  app.route("/api", resetRoutes);
+  app.route("/api", publicRoutes);
   app.route("/api", setupRoutes);
   app.route("/api", eventRoutes());
 

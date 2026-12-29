@@ -4,6 +4,7 @@ import { Plus, Star, X } from "lucide-react";
 import { useState } from "react";
 import { useCan } from "../../app/session";
 import { fetchProduct, type ProductDetail } from "../../data/products";
+import { useSettings } from "../../data/settings";
 import { ADJUST_REASONS } from "../../data/stock";
 import { Button, IconButton } from "../../ui/Button";
 import { Card } from "../../ui/Card";
@@ -16,6 +17,7 @@ import { ErrorState, Skeleton } from "../../ui/States";
 import { useWide } from "../../ui/useMedia";
 import { AdjustStockSheet } from "./AdjustStockSheet";
 import { PriceChart } from "./PriceChart";
+import { ComboSummary, VariantsCard } from "./ProductExtras";
 import { ProductChips, StockChip } from "./StockChip";
 import {
   type SupplierLink,
@@ -85,6 +87,7 @@ export function ProductDetailView({
   const seeCosts = useCan("view_costs");
   const canEdit = useCan("change_prices");
   const canAdjust = useCan("adjust_stock");
+  const variantsOn = useSettings().features.variants;
   const [adjust, setAdjust] = useState(initialAdjust ?? false);
   const canLink = useCanLinkSuppliers();
   const actions = useSupplierLinkActions();
@@ -115,37 +118,50 @@ export function ProductDetailView({
 
   const sections: Record<Tab, React.ReactNode> = {
     general: (
-      <dl className="pui-dl">
-        <Fact label="Se vende">
-          {p.kind === "service" ? "Como servicio" : unit === "kg" ? "Por kilo" : "Por unidad"}
-        </Fact>
-        <Fact label={p.barcodes.length > 1 ? "Códigos de barras" : "Código de barras"}>
-          {p.barcodes.length ? p.barcodes.join(", ") : "Sin código"}
-        </Fact>
-        {/* Solo lo que tiene dato: las filas en "—" o "Ninguna" no suman. */}
-        {p.internalCode && <Fact label="Código interno">{p.internalCode}</Fact>}
-        {p.categoryName && <Fact label="Categoría">{p.categoryName}</Fact>}
-        {p.location && <Fact label="Ubicación">{p.location}</Fact>}
-        {p.ageRestricted && <Fact label="Restricción">Mayores de 18</Fact>}
-        {p.purchaseUnitName && (
-          <Fact label="Se compra por">
-            {p.purchaseUnitName} × {formatQty(p.purchaseUnitQty ?? 1)}
+      <>
+        <dl className="pui-dl">
+          <Fact label="Se vende">
+            {p.kind === "service"
+              ? "Como servicio"
+              : p.kind === "combo"
+                ? "Como combo"
+                : unit === "kg"
+                  ? "Por kilo"
+                  : "Por unidad"}
           </Fact>
-        )}
-        {p.linked.length > 0 && (
-          <Fact label="Presentaciones vinculadas">
-            {p.linked.map((l) => `${l.name} (× ${formatQty(l.factor)})`).join(", ")}
+          <Fact label={p.barcodes.length > 1 ? "Códigos de barras" : "Código de barras"}>
+            {p.barcodes.length ? p.barcodes.join(", ") : "Sin código"}
           </Fact>
+          {/* Solo lo que tiene dato: las filas en "—" o "Ninguna" no suman. */}
+          {p.internalCode && <Fact label="Código interno">{p.internalCode}</Fact>}
+          {p.categoryName && <Fact label="Categoría">{p.categoryName}</Fact>}
+          {p.location && <Fact label="Ubicación">{p.location}</Fact>}
+          {p.ageRestricted && <Fact label="Restricción">Mayores de 18</Fact>}
+          {p.purchaseUnitName && (
+            <Fact label="Se compra por">
+              {p.purchaseUnitName} × {formatQty(p.purchaseUnitQty ?? 1)}
+            </Fact>
+          )}
+          {p.linked.length > 0 && (
+            <Fact label="Presentaciones vinculadas">
+              {p.linked.map((l) => `${l.name} (× ${formatQty(l.factor)})`).join(", ")}
+            </Fact>
+          )}
+          {p.stockBaseId && (
+            <Fact label="Comparte stock">
+              Sí, con su producto base (× {formatQty(p.stockBaseFactor ?? 1)})
+            </Fact>
+          )}
+          {p.kind === "service" && p.commissionBp != null && (
+            <Fact label="Comisión">{formatPercent(p.commissionBp, { decimals: 1 })}</Fact>
+          )}
+          {p.variantOfId && <Fact label="Variante">{p.variantName}</Fact>}
+        </dl>
+        {p.kind === "combo" && <ComboSummary id={p.id} />}
+        {variantsOn && p.kind === "product" && !p.variantOfId && (
+          <VariantsCard product={p} canEdit={canEdit} />
         )}
-        {p.stockBaseId && (
-          <Fact label="Comparte stock">
-            Sí, con su producto base (× {formatQty(p.stockBaseFactor ?? 1)})
-          </Fact>
-        )}
-        {p.kind === "service" && p.commissionBp != null && (
-          <Fact label="Comisión">{formatPercent(p.commissionBp, { decimals: 1 })}</Fact>
-        )}
-      </dl>
+      </>
     ),
     precio: (
       <>

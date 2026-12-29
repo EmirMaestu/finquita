@@ -1,16 +1,63 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, request } from "@playwright/test";
 import { E2E } from "./env";
 
 /** El dueño entra con email y contraseña. */
 export async function loginOwner(page: Page) {
   await page.goto("/");
-  await page.getByLabel("Email").fill(E2E.owner.email);
+  await page.getByLabel("Usuario o email").fill(E2E.owner.email);
   await page.getByLabel("Contraseña").fill(E2E.owner.password);
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("navigation", { name: "Módulos" })).toBeVisible();
 }
 
-/** La Mac del mostrador ya está habilitada: entra alguien con su PIN. */
+const counterReady = (page: Page) =>
+  expect(
+    page
+      .getByRole("navigation", { name: "Módulos" })
+      .or(page.getByLabel("Escaneá o buscá por nombre"))
+      .or(page.getByRole("region", { name: "Abrir turno" }))
+      .first(),
+  ).toBeVisible();
+
+/** PIN apagado (por defecto): en la Mac del mostrador, alguien entra con usuario y contraseña. */
+export async function loginAs(page: Page, who: keyof typeof E2E.team) {
+  const u = E2E.team[who];
+  await page.addInitScript(
+    (token) => localStorage.setItem("mostrador.deviceToken", token),
+    E2E.macToken,
+  );
+  await page.goto("/");
+  await page.getByLabel("Usuario o email").fill(u.user);
+  await page.getByLabel("Contraseña").fill(u.password);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  // El cajero entra directo a Vender (modo mostrador, sin la barra de módulos).
+  await counterReady(page);
+}
+
+/** El dueño cambia una sección de Ajustes por la API (sin pasar por la pantalla). */
+export async function putSetting(key: string, value: Record<string, unknown>) {
+  const ctx = await request.newContext({
+    baseURL: E2E.webUrl,
+    extraHTTPHeaders: { origin: E2E.webUrl },
+  });
+  try {
+    const login = await ctx.post("/api/auth/sign-in/email", {
+      data: { email: E2E.owner.email, password: E2E.owner.password },
+    });
+    expect(login.ok()).toBe(true);
+    const r = await ctx.put(`/api/settings/${key}`, { data: value });
+    expect(r.ok()).toBe(true);
+  } finally {
+    await ctx.dispose();
+  }
+}
+
+/** El dueño prende o apaga "PIN en el mostrador" (Ajustes > Funciones) por la API. */
+export async function setPin(on: boolean) {
+  return putSetting("features", { pin: on });
+}
+
+/** Con el PIN prendido: la Mac del mostrador ya está habilitada y entra alguien con su PIN. */
 export async function loginWithPin(page: Page, name: string, pin: string) {
   await page.addInitScript(
     (token) => localStorage.setItem("mostrador.deviceToken", token),
@@ -19,15 +66,7 @@ export async function loginWithPin(page: Page, name: string, pin: string) {
   await page.goto("/");
   await page.getByRole("button", { name: new RegExp(`^${name.charAt(0)} ${name} `) }).click();
   for (const d of pin) await page.getByRole("button", { name: d, exact: true }).click();
-  // El cajero entra directo a Vender (modo mostrador, sin la barra de módulos); con la caja
-  // cerrada, Vender muestra "Abrir turno".
-  await expect(
-    page
-      .getByRole("navigation", { name: "Módulos" })
-      .or(page.getByLabel("Escaneá o buscá por nombre"))
-      .or(page.getByRole("region", { name: "Abrir turno" }))
-      .first(),
-  ).toBeVisible({ timeout: 20_000 });
+  await counterReady(page);
 }
 
 /**

@@ -3,6 +3,8 @@
 Una tarea por vez, en orden. `- [ ]` pendiente · `- [x]` hecha · `- [~]` trabada (ver `BLOCKERS.md`).
 Cada tarea dice qué secciones del spec leer (§) y cuándo está lista. Las tareas de pantallas siguen `docs/design/` si existe.
 
+**Antes de cada tarea, leé también `docs/spec-cambios.md`: complementa el spec y, si se contradicen, manda ese archivo.** Hoy cambia dos cosas: el PIN pasa a ser opcional y arranca apagado (C1, tarea T48) y se suman las funciones del Hito 11 (C2). El relevamiento que las origina está en `docs/benchmark-cobrando.md`.
+
 ## Hito 0 · Base del repo
 
 - [x] T01 · **Monorepo y herramientas.** Bun workspaces con `apps/web`, `apps/api` y `packages/shared`; TypeScript estricto; Biome; Vitest; scripts `dev`, `check`, `test`, `e2e`, `db:migrate` y `db:seed` en el `package.json` raíz; `.gitignore` y `.env.example`. §Arquitectura técnica.
@@ -178,6 +180,31 @@ Cinco usuarios nuevos recorrieron la app (docs/QA-USUARIOS.md). Las tareas agrup
 
 - [x] T69 · **CI en GitHub Actions.** Pedido del dueño el 02/11: ver los pipelines en GitHub. Un workflow que corre `bun run check` y `bun run e2e` con Postgres 16 en cada push y PR, y guarda las trazas si un e2e falla. El deploy sigue siendo manual (`bash infra/vps/deploy.sh`).
   Listo cuando: `.github/workflows/ci.yml` existe, el YAML es válido y check queda en verde.
+
+## Hito 11 · PIN opcional y paridad con Cobrando (ver `docs/spec-cambios.md`)
+
+Se hizo en paralelo al hito QA (del 10 al 11/10) y se sumó el 29/12: los números T48 a T57 se repiten con los de arriba, pero son otras tareas.
+
+- [x] T48 · **PIN opcional, apagado por defecto** (C1). Interruptor en Ajustes > Funciones; con el PIN apagado, todos entran con usuario y contraseña, las acciones con PIN pasan a "Sí, con aviso" (Actividad más aviso al dueño), la cola sin conexión no exige autorización y se ocultan las pantallas de PIN; con el PIN prendido, todo queda como hoy. Seed con el PIN apagado y contraseñas de ejemplo.
+  Listo cuando: un e2e entra como Tomás con contraseña, anula una venta sin PIN y el dueño ve el aviso; los tests de PIN existentes pasan con el interruptor prendido; `bun run check` y `bun run e2e` en verde.
+- [x] T49 · **Vender, extras:** Consultar precio (botón y F7), doble Enter con el buscador vacío como Cobrar, motivo al quitar un ítem (interruptor), producto con precio al cobrar, redondeo del subtotal de pesables y deuda del cliente en el ticket de fiado.
+  Listo cuando: hay tests del redondeo ($ 3.375 → $ 3.400 con múltiplo de 50) y un e2e cobra con doble Enter.
+- [x] T50 · **Listas de precios de venta:** Minorista por defecto, listas extra con precio por producto o % sobre la minorista, lista asignada al cliente, cambio de lista en Vender con o sin recálculo; funciona sin conexión.
+  Listo cuando: un test vende el mismo producto a dos clientes con listas distintas y da precios distintos.
+- [x] T51 · **Variantes y combos como producto:** variantes con stock y código propios; combos que descuentan stock de cada componente, aunque las promociones estén apagadas.
+  Listo cuando: hay tests de stock de un combo y de una variante.
+- [x] T52 · **Alta del negocio y bienvenida:** rubro, provincia y localidad en la pantalla de datos del negocio (T45), categorías precargadas por rubro, categoría no obligatoria y bienvenida con tutorial interactivo, videos u omitir, sin robar el foco de Vender.
+  Listo cuando: un e2e crea el negocio, elige Almacén, ve las categorías y escanea sin hacer clic.
+- [x] T53 · **Plantillas CSV y Restablecer negocio:** plantilla descargable en cada importación (productos, clientes, proveedores y categorías) y Restablecer negocio con confirmación escrita, solo para el dueño.
+  Listo cuando: un test importa la plantilla con dos filas y otro restablece sin borrar usuarios ni ajustes.
+- [x] T54 · **Balanza:** Web Serial en Ajustes > Dispositivos, "Leer balanza" (F8) en el teclado de peso y lectura de etiquetas de balanza con formato configurable que no choque con los códigos internos de T22.
+  Listo cuando: hay tests del parser (peso e importe) y del lector serie con un puerto simulado.
+- [x] T55 · **Factura por foto:** "Cargar desde foto" en Recepción; job en pg-boss que llama a un modelo de visión y devuelve proveedor, líneas y total para revisar; relación con productos por código del proveedor o nombre. Sin clave en `.env`, el botón no aparece.
+  Listo cuando: un test con la respuesta del modelo simulada arma la recepción y no confirma nada sola.
+- [x] T56 · **Catálogo online:** página pública por negocio con las categorías elegidas, precio minorista, "Hay" o "No hay", carrito y "Pedir por WhatsApp" (wa.me). Ajustes > Catálogo, apagado por defecto. Caddy sirve la ruta pública.
+  Listo cuando: un e2e abre el catálogo sin sesión, arma un carrito y el enlace wa.me trae el pedido escrito.
+- [x] T57 · **Reportes extra y repaso:** "Plata en stock" por producto en la lista, "Los que más ganancia dejan" en rentabilidad, exportar ventas con detalle; README y pendientes al día.
+  Listo cuando: hay tests de plata en stock y del orden por ganancia, y `bun run check` y `bun run e2e` salen con 0.
 
 ## Hito Rediseño · La cara de Patio, estilo Wise
 

@@ -7,7 +7,15 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!docs/design", "!agent", "!.claude", "!**/drizzle/meta", "!**/dev-dist", "!apps/web/src/patio-ui"]
+    "includes": [
+      "**",
+      "!docs/design",
+      "!agent",
+      "!.claude",
+      "!**/drizzle/meta",
+      "!**/dev-dist",
+      "!apps/web/src/patio-ui"
+    ]
   },
   "formatter": {
     "enabled": true,

@@ -25,7 +25,7 @@ Consumo esperado: menos de 2 GB de RAM entre todo (hay límites por servicio). L
 
 ## 2. Configurar
 
-1. Copiar `.env.example` a `.env` en el VPS y completar: `DOMAIN`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET` (largo y al azar), las claves VAPID (`bunx web-push generate-vapid-keys`), `REGISTRY` y `TAG`, y lo de restic (`RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`).
+1. Copiar `.env.example` a `.env` en el VPS y completar: `DOMAIN`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET` (largo y al azar), las claves VAPID (`bunx web-push generate-vapid-keys`), `REGISTRY` y `TAG`, y lo de restic (`RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`). Opcional: `ANTHROPIC_API_KEY` para "Cargar desde foto" en Recepción (sin clave, el botón no aparece).
 2. Guardar `RESTIC_PASSWORD` también fuera del servidor: sin ella, las copias no se pueden leer.
 3. `.env` nunca se sube al repo.
 

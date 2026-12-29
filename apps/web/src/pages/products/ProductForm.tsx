@@ -21,6 +21,7 @@ import { MoreFields } from "../../ui/MoreFields";
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/toast";
 import { CategoryOptions } from "./CategoryOptions";
+import { ComboEditor, type ComboItem, localComboItems } from "./ProductExtras";
 import { saveSupplierLink, useCanLinkSuppliers } from "./SupplierLinkSheet";
 
 type Props = {
@@ -78,6 +79,14 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
   const [fixedPrice, setFixedPrice] = useState(product?.fixedPrice ?? false);
   const [adult, setAdult] = useState(product?.ageRestricted ?? false);
   const [quick, setQuick] = useState(product?.quickButton ?? false);
+  const [askPrice, setAskPrice] = useState(product?.priceAtCheckout ?? false);
+  const [kind, setKind] = useState<"product" | "combo">(
+    product?.kind === "combo" ? "combo" : "product",
+  );
+  const [combo, setCombo] = useState<ComboItem[]>([]);
+  useEffect(() => {
+    if (product?.kind === "combo") void localComboItems(product.id).then(setCombo);
+  }, [product?.id, product?.kind]);
   const [error, setError] = useState<string | null>(null);
 
   const priceCents = parseMoney(price);
@@ -98,7 +107,11 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
         fixedPrice,
         ageRestricted: adult,
         quickButton: quick,
+        priceAtCheckout: askPrice,
       };
+      if (!product) changes.kind = kind;
+      const comboItems =
+        kind === "combo" ? combo.map((c) => ({ productId: c.productId, qty: c.qty })) : undefined;
       if (seeCosts) changes.costCents = costCents;
       const barcodes = codes
         .split(/[,\s]+/)
@@ -107,7 +120,12 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
       if (!product) {
         const stock = num(initialStock);
         const created = await api<ProductItem>("/api/products", {
-          body: { ...changes, barcodes, ...(stock ? { initialStock: stock } : {}) },
+          body: {
+            ...changes,
+            barcodes,
+            ...(stock && kind !== "combo" ? { initialStock: stock } : {}),
+            ...(comboItems ? { comboItems } : {}),
+          },
         });
         if (supplierId) {
           // El producto ya existe: si falla el vínculo, se avisa y se agrega desde la ficha.
@@ -131,7 +149,7 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
       }
       const updated = await api<ProductItem>(`/api/products/${product.id}`, {
         method: "PATCH",
-        body: { changes },
+        body: { changes, ...(comboItems ? { comboItems } : {}) },
       });
       const added = barcodes.filter((c) => !product.barcodes.includes(c));
       const removed = product.barcodes.filter((c) => !barcodes.includes(c));
@@ -156,6 +174,7 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
     setError(null);
     if (!name.trim()) return setError("Poné el nombre del producto.");
     if (priceCents === null) return setError("Poné un precio válido, por ejemplo 6900.");
+    if (kind === "combo" && !combo.length) return setError("Agregá los componentes del combo.");
     if (/[<>]/.test(name)) return setError("Nombre: no puede tener < ni >.");
     const badCode = codes
       .split(/[,\s]+/)
@@ -222,6 +241,19 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
               como si solo existiera "Sin categoría" (ronda 3). */}
           <CategoryOptions categories={cats.data} />
         </SelectField>
+        {(!editing || kind === "combo") && (
+          <SelectField
+            label="Tipo"
+            value={kind}
+            disabled={editing}
+            onChange={(e) => setKind(e.target.value as "product" | "combo")}
+            hint={kind === "combo" ? "Descuenta el stock de cada componente." : undefined}
+          >
+            <option value="product">Producto</option>
+            <option value="combo">Combo</option>
+          </SelectField>
+        )}
+        {kind === "combo" && <ComboEditor items={combo} onChange={setCombo} selfId={product?.id} />}
         <SelectField
           label="Se vende por"
           value={unit}
@@ -286,7 +318,7 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
           onChange={(e) => setMinStock(e.target.value)}
           placeholder="Ej.: 8"
         />
-        {!editing && (
+        {!editing && kind !== "combo" && (
           <TextField
             label="Stock inicial"
             inputMode="decimal"
@@ -307,7 +339,9 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
         )}
         <div className="lg:col-span-2">
           <MoreFields
-            open={Boolean(location || fixedPrice || adult || quick || (unit !== "kg" && plu))}
+            open={Boolean(
+              location || fixedPrice || adult || quick || askPrice || (unit !== "kg" && plu),
+            )}
           >
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {unit !== "kg" && (
@@ -367,6 +401,12 @@ export function ProductForm({ open, onClose, product, onSaved, initialCode }: Pr
                   hint="Acordate de pedir documento al vender."
                   checked={adult}
                   onChange={setAdult}
+                />
+                <Toggle
+                  label="Precio al cobrar"
+                  hint="Al agregarlo en Vender se tipea el importe. Descuenta stock igual."
+                  checked={askPrice}
+                  onChange={setAskPrice}
                 />
                 <Toggle
                   label="Botón rápido en Vender"
