@@ -1,5 +1,4 @@
 import { formatMoney, saleNumberLabel } from "@mostrador/shared";
-import { Check } from "lucide-react";
 import { useEffect } from "react";
 
 /** Venta lista: confirmación grande dos segundos; vuelve sola o con cualquier tecla. */
@@ -40,19 +39,21 @@ export function SaleDone({
       type="button"
       onClick={() => onDone()}
       aria-label="Venta lista"
-      className="fixed inset-0 z-[55] flex flex-col items-center justify-center gap-4 bg-primario px-6 text-center text-sobre-primario"
+      className="fixed inset-0 z-[55] flex cursor-pointer flex-col items-center justify-center gap-5 border-0 bg-primario px-6 text-center text-sobre-primario"
     >
-      <span className="inline-flex size-22 items-center justify-center rounded-full bg-white/20">
-        <Check size={48} strokeWidth={3} aria-hidden />
+      <span className="pui-done bg-sobre-primario text-primario">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} />
+        </svg>
       </span>
-      <span className="text-xl opacity-90 lg:text-2xl">
-        {saleNumberLabel(number)} · {formatMoney(totalCents)} · {method}
-      </span>
-      <span className="tnum text-5xl leading-none font-semibold tracking-[-.03em] lg:text-8xl">
+      <span className="tnum text-5xl leading-none font-semibold tracking-tight lg:text-8xl">
         {changeCents > 0 ? `Vuelto ${formatMoney(changeCents)}` : "Listo"}
       </span>
-      {ticket && <span className="text-base opacity-85">{ticket}</span>}
-      <span className="mt-10 text-sm opacity-75">
+      <span className="text-lg lg:text-2xl">
+        {saleNumberLabel(number)} · {formatMoney(totalCents)} · {method}
+      </span>
+      {ticket && <span>{ticket}</span>}
+      <span className="mt-8 text-sm">
         <span className="lg:hidden">Tocá para la próxima venta</span>
         <span className="hidden lg:inline">Cualquier tecla para la próxima venta</span>
       </span>

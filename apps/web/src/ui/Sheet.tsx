@@ -18,19 +18,25 @@ type SheetProps = {
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** El foco queda en la ventana (hay un teclado numérico) y no en el primer campo. */
+  focusBox?: boolean;
   /** Error del formulario: se muestra junto al pie, siempre a la vista (sin bajar hasta el final). */
   error?: string | null;
 };
 
-function OpenSheet({ onClose, title, children, footer, wide, error }: SheetProps) {
+function OpenSheet({ onClose, title, children, footer, wide, focusBox, error }: SheetProps) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // El foco va al primer campo solo al abrir.
+    if (focusBox) {
+      ref.current?.focus();
+      return;
+    }
     const first = ref.current?.querySelector<HTMLElement>(
       "input, select, textarea, button[data-autofocus]",
     );
     (first ?? ref.current)?.focus();
-  }, []);
+  }, [focusBox]);
   return (
     <Overlay
       label={title}
@@ -47,9 +53,10 @@ function OpenSheet({ onClose, title, children, footer, wide, error }: SheetProps
           e.key !== "Enter" ||
           e.defaultPrevented ||
           e.nativeEvent.isComposing ||
-          !(t instanceof HTMLInputElement) ||
-          ["checkbox", "radio", "file", "button"].includes(t.type) ||
-          t.closest("[data-keypad]")
+          (t !== ref.current &&
+            (!(t instanceof HTMLInputElement) ||
+              ["checkbox", "radio", "file", "button"].includes(t.type) ||
+              t.closest("[data-keypad]")))
         )
           return;
         // Solo la primaria (nunca "Sí, quitar" ni un secundario).

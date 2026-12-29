@@ -16,6 +16,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   ChevronLeft,
+  Download,
   FileSpreadsheet,
   HandCoins,
   type LucideIcon,
@@ -32,7 +33,7 @@ import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
 import { useGrant, useMe } from "../../app/session";
-import { ApiError, api } from "../../data/api";
+import { ApiError, api, downloadFile } from "../../data/api";
 import { IconBubble } from "../../ui/Avatar";
 import { BarChart } from "../../ui/BarChart";
 import { Button, IconButton } from "../../ui/Button";
@@ -534,6 +535,20 @@ function ExportButtons({ r, kind, title }: { r: Loaded; kind: Kind; title?: stri
       >
         Descargar Excel
       </Button>
+      {kind === "sales" && (
+        <Button
+          variant="ghost"
+          icon={<Download aria-hidden />}
+          onClick={() =>
+            downloadFile(
+              `/api/sales-export?preset=custom&from=${r.range.from}&to=${r.range.to}&format=xlsx`,
+              `ventas-${r.range.from}-a-${r.range.to}.xlsx`,
+            )
+          }
+        >
+          Ventas con detalle
+        </Button>
+      )}
       {/* Compartir solo donde el equipo comparte archivos (el celular); si no, sobra. */}
       {canShareFiles && (
         <Button

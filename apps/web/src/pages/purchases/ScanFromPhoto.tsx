@@ -6,6 +6,9 @@ import { ApiError, api } from "../../data/api";
 import { shrinkPhoto, upload } from "../../data/files";
 import type { LocalProduct } from "../../data/types";
 import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { List, Row } from "../../ui/List";
+import { Notice } from "../../ui/Notice";
 import { Sheet } from "../../ui/Sheet";
 import { QuickCreateForm } from "../products/QuickCreate";
 
@@ -101,20 +104,17 @@ export function ScanFromPhoto({ onResult }: { onResult: (r: ScanResult, fileId: 
       />
       <Button
         variant="secondary"
-        icon={<FileScan size={18} />}
-        disabled={state !== null}
+        icon={<FileScan />}
+        busy={state !== null}
+        busyLabel={state === "uploading" ? "Subiendo…" : "Leyendo la factura…"}
         onClick={() => input.current?.click()}
       >
-        {state === "uploading"
-          ? "Subiendo…"
-          : state === "reading"
-            ? "Leyendo la factura…"
-            : "Cargar desde foto"}
+        Cargar desde foto
       </Button>
       {error && (
-        <span role="alert" className="text-sm font-semibold text-peligro">
+        <Notice tone="error" role="alert" className="basis-full">
           {error}
-        </span>
+        </Notice>
       )}
     </>
   );
@@ -131,26 +131,31 @@ export function NewFromScan({
   const [creating, setCreating] = useState<ScanLine | null>(null);
   if (!items.length) return null;
   return (
-    <section
-      aria-label="Productos nuevos"
-      className="flex flex-col gap-2 rounded-card border border-alerta bg-alerta-suave/40 p-3"
+    <Card
+      label="Productos nuevos"
+      title="Productos nuevos de la factura"
+      detail="No los encontramos en tu lista. Dalos de alta para sumarlos a esta compra."
     >
-      <div className="text-sm font-semibold">Productos nuevos de la factura</div>
-      {items.map((i) => (
-        <div key={i.description} className="flex items-center gap-3 text-sm">
-          <span className="flex-1">
-            {i.description}
-            <span className="block text-xs text-texto-suave">
-              {formatQty(i.qty)} u
-              {i.unitCostCents != null ? ` · ${formatMoney(i.unitCostCents)} c/u` : ""}
-              {i.supplierCode ? ` · cód. ${i.supplierCode}` : ""}
-            </span>
-          </span>
-          <Button variant="secondary" onClick={() => setCreating(i)}>
-            Alta rápida
-          </Button>
-        </div>
-      ))}
+      <List divided label="Para dar de alta">
+        {items.map((i) => (
+          <Row
+            key={i.description}
+            title={i.description}
+            detail={[
+              `Cantidad ${formatQty(i.qty)}`,
+              i.unitCostCents != null && `${formatMoney(i.unitCostCents)} cada uno`,
+              i.supplierCode && `cód. ${i.supplierCode}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            actions={
+              <Button variant="secondary" size="sm" onClick={() => setCreating(i)}>
+                Alta rápida
+              </Button>
+            }
+          />
+        ))}
+      </List>
       {creating && (
         <Sheet open onClose={() => setCreating(null)} title={`Alta: ${creating.description}`}>
           <QuickCreateForm
@@ -165,6 +170,6 @@ export function NewFromScan({
           />
         </Sheet>
       )}
-    </section>
+    </Card>
   );
 }

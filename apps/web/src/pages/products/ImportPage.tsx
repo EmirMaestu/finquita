@@ -6,10 +6,11 @@ import {
   IMPORT_FIELDS,
   type ImportField,
   parseCsv,
+  plural,
   readXlsx,
 } from "@mostrador/shared";
 import { useMutation } from "@tanstack/react-query";
-import { FileDown, FileSpreadsheet, Upload } from "lucide-react";
+import { Check, FileDown } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
@@ -18,11 +19,13 @@ import { ApiError, api } from "../../data/api";
 import { downloadTemplate } from "../../lib/template";
 import { useSyncStatus } from "../../sync/status";
 import { Button } from "../../ui/Button";
-import { Chip } from "../../ui/Chip";
-import { cx } from "../../ui/cx";
+import { Card } from "../../ui/Card";
+import { FilterChip } from "../../ui/Chip";
 import { Toggle } from "../../ui/Field";
-import { Page } from "../../ui/Page";
-import { OfflineBanner } from "../../ui/States";
+import { FileField } from "../../ui/FileField";
+import { Notice } from "../../ui/Notice";
+import { Page, PageHeader } from "../../ui/Page";
+import { EmptyState, OfflineBanner } from "../../ui/States";
 import { Steps } from "../../ui/Steps";
 
 type Item = {
@@ -117,173 +120,172 @@ export function ImportPage() {
   const items = preview.data?.items.filter((i) => i.action === tab) ?? [];
   const renamed = preview.data?.items.filter((i) => i.changes?.name).length ?? 0;
 
+  const willImport = preview.data ? preview.data.summary.new + preview.data.summary.updated : 0;
+  const imported = confirm.data ? confirm.data.summary.new + confirm.data.summary.updated : 0;
+
   return (
-    <Page>
-      <div className="flex flex-wrap items-center gap-3">
-        <FileSpreadsheet size={24} className="text-marca" aria-hidden />
-        <h1 className="m-0 flex-1 text-2xl font-semibold">
-          Importar productos{fileName ? ` · ${fileName}` : ""}
-        </h1>
-        <Button
-          variant="secondary"
-          icon={<FileDown size={18} />}
-          onClick={() => downloadTemplate("products")}
-        >
-          Plantilla
-        </Button>
-        <Steps steps={STEPS} current={step} />
-      </div>
+    <Page width={step === 0 || step === 3 ? "list" : "full"}>
+      <PageHeader
+        title="Importar productos"
+        detail={fileName || "Desde un Excel o un CSV, en cuatro pasos"}
+        back={{ label: "Volver a Productos", to: "/productos" }}
+        actions={
+          step === 0 && (
+            <Button
+              variant="secondary"
+              icon={<FileDown aria-hidden />}
+              onClick={() => downloadTemplate("products")}
+            >
+              Plantilla
+            </Button>
+          )
+        }
+      />
+      <Steps steps={STEPS} current={step} />
       {!online && (
         <OfflineBanner>
           Importar necesita internet. Cuando vuelva la conexión, seguí desde acá.
         </OfflineBanner>
       )}
       {error && (
-        <div
-          role="alert"
-          className="rounded-ui bg-peligro-suave px-3 py-2 text-sm font-semibold text-peligro"
-        >
+        <Notice tone="error" role="alert">
           {error}
-        </div>
+        </Notice>
       )}
 
       {step === 0 && (
-        <label className="flex cursor-pointer flex-col items-center gap-3 rounded-card border-2 border-dashed border-borde bg-superficie px-6 py-14 text-center hover:border-marca">
-          <Upload size={32} className="text-marca" aria-hidden />
-          <span className="text-base font-semibold">Elegí tu Excel o CSV</span>
-          <span className="text-sm text-texto-suave">
-            Una fila por producto, con encabezados: nombre, código, costo, precio, categoría, stock…
-          </span>
-          <input
-            type="file"
+        <Card label="Subir archivo" className="gap-5">
+          <FileField
+            label="Elegí tu Excel o CSV"
+            inputLabel="Archivo para importar"
             accept=".xlsx,.csv,.txt"
-            aria-label="Archivo para importar"
-            className="sr-only"
-            onChange={(e) => void onFile(e.target.files?.[0])}
+            hint="Una fila por producto, con encabezados: nombre, código, costo, precio, categoría, stock…"
+            onFile={(file) => void onFile(file)}
           />
-        </label>
+          <p className="m-0 text-sm text-texto-suave">
+            Si arrancás de cero, bajá la plantilla: ya trae las columnas con ejemplos.
+          </p>
+        </Card>
       )}
 
       {step === 1 && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <section
-            className="flex flex-col gap-3 rounded-card border border-borde bg-superficie p-5"
-            aria-label="Relacionar columnas"
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <Card
+            label="Relacionar columnas"
+            title="Decinos qué es cada columna"
+            detail={`Reconocimos ${plural(recognized, "columna", "columnas")} por el encabezado: revisá el resto y seguí.`}
           >
-            <div>
-              <div className="text-base font-semibold">Decinos qué es cada columna</div>
-              <div className="text-sm text-texto-suave">
-                Reconocimos {recognized} {recognized === 1 ? "columna" : "columnas"} por el
-                encabezado; revisá el resto. Revisá y seguí.
-              </div>
-            </div>
-            {(Object.keys(IMPORT_FIELDS) as ImportField[]).map((f) => (
-              <label
-                key={f}
-                className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 border-t border-borde pt-2 text-sm"
-              >
-                <span className="font-medium">{IMPORT_FIELDS[f]}</span>
-                <select
-                  aria-label={IMPORT_FIELDS[f]}
-                  value={mapping[f] ?? ""}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setMapping((m) => {
-                      const next = { ...m };
-                      if (v === "") delete next[f];
-                      else next[f] = Number(v);
-                      return next;
-                    });
-                  }}
-                  className="h-10 rounded-ui border border-borde bg-superficie px-2"
+            <div className="flex flex-col">
+              {(Object.keys(IMPORT_FIELDS) as ImportField[]).map((f) => (
+                <label
+                  key={f}
+                  className="grid min-h-16 grid-cols-2 items-center gap-3 border-t border-borde py-2"
                 >
-                  <option value="">— no importar</option>
-                  {headers.map((h, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: las columnas del archivo son posiciones
-                    <option key={i} value={i}>
-                      {h || `Columna ${i + 1}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
+                  <span className="font-medium">
+                    {IMPORT_FIELDS[f]}
+                    {(f === "name" || f === "price") && mapping[f] === undefined && (
+                      <span className="block text-sm font-normal text-peligro">Hace falta</span>
+                    )}
+                  </span>
+                  <select
+                    aria-label={IMPORT_FIELDS[f]}
+                    value={mapping[f] ?? ""}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setMapping((m) => {
+                        const next = { ...m };
+                        if (v === "") delete next[f];
+                        else next[f] = Number(v);
+                        return next;
+                      });
+                    }}
+                    className="pui-input pui-select"
+                  >
+                    <option value="">No importar</option>
+                    {headers.map((h, i) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: las columnas del archivo son posiciones
+                      <option key={i} value={i}>
+                        {h || `Columna ${i + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
             <Toggle
               label="Actualizar precios de los que ya existen"
               hint="Si lo apagás, a los que ya existen solo se les actualiza costo y mínimo."
               checked={updatePrices}
               onChange={setUpdatePrices}
             />
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => setStep(0)}>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setStep(0)}>
                 Atrás
               </Button>
               <Button
-                onClick={() => preview.mutate()}
-                disabled={
-                  !online ||
-                  preview.isPending ||
-                  mapping.name === undefined ||
-                  mapping.price === undefined
-                }
+                onClick={() => {
+                  setError(null);
+                  preview.mutate();
+                }}
+                busy={preview.isPending}
+                busyLabel="Revisando…"
+                disabled={!online || mapping.name === undefined || mapping.price === undefined}
               >
                 Ver vista previa
               </Button>
             </div>
-          </section>
-          <aside className="flex flex-col gap-2 rounded-card border border-borde bg-superficie p-5 text-sm">
-            <span className="pui-label-group">Primeras filas del archivo</span>
-            {rows.slice(1, 4).map((r, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: filas de muestra
-              <div key={i} className="truncate rounded-ui bg-fondo px-2 py-1.5">
-                {r.filter(Boolean).join(" · ")}
-              </div>
-            ))}
-            <span className="text-texto-suave">
-              {rows.length - 1} filas · {headers.length} columnas
-            </span>
-          </aside>
+          </Card>
+          <Card
+            as="aside"
+            tone="soft"
+            label="Primeras filas"
+            title="Primeras filas del archivo"
+            detail={`${plural(rows.length - 1, "fila", "filas")} · ${plural(headers.length, "columna", "columnas")}`}
+          >
+            <div className="flex flex-col gap-2 text-sm">
+              {rows.slice(1, 4).map((r, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: filas de muestra
+                <div key={i} className="truncate rounded-ui bg-superficie px-3 py-2">
+                  {r.filter(Boolean).join(" · ")}
+                </div>
+              ))}
+            </div>
+          </Card>
         </div>
       )}
 
       {step === 2 && preview.data && (
-        <section
-          className="flex flex-col gap-3 rounded-card border border-borde bg-superficie p-5"
-          aria-label="Vista previa"
+        <Card
+          label="Vista previa"
+          title="Esto va a pasar"
+          detail="Los errores se muestran con su fila y no frenan al resto."
         >
-          <div className="flex flex-wrap gap-2">
+          <div className="pui-chips">
             {(
               [
-                ["new", `${preview.data.summary.new} nuevos`, "ok"],
-                [
-                  "update",
-                  `${preview.data.summary.updated} actualizados${renamed ? ` (${renamed} cambian de nombre)` : ""}`,
-                  renamed ? "alerta" : "info",
-                ],
-                ["unchanged", `${preview.data.summary.unchanged} sin cambios`, "neutro"],
-                ["error", `${preview.data.summary.errors} con error`, "peligro"],
+                ["new", "Nuevos", preview.data.summary.new],
+                ["update", "Actualizados", preview.data.summary.updated],
+                ["unchanged", "Sin cambios", preview.data.summary.unchanged],
+                ["error", "Con error", preview.data.summary.errors],
               ] as const
-            ).map(([id, label, tone]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                aria-pressed={tab === id}
-                className={cx("rounded-full", tab === id && "ring-2 ring-texto")}
-              >
-                <Chip tone={tone} size="md">
-                  {label}
-                </Chip>
-              </button>
+            ).map(([id, label, count]) => (
+              <FilterChip key={id} active={tab === id} count={count} onClick={() => setTab(id)}>
+                {label}
+              </FilterChip>
             ))}
           </div>
-          <p className="m-0 text-sm text-texto-suave">
-            Los errores se muestran con su fila y no frenan al resto.
-          </p>
+          {renamed > 0 && (
+            <Notice tone="warn">
+              {renamed === 1
+                ? "1 producto cambia de nombre: miralo en Actualizados."
+                : `${renamed} productos cambian de nombre: miralos en Actualizados.`}
+            </Notice>
+          )}
           <ul className="m-0 max-h-[50vh] list-none overflow-y-auto p-0">
             {items.map((i) => (
-              <li key={i.line} className="flex flex-col gap-0.5 border-t border-borde py-2 text-sm">
+              <li key={i.line} className="flex flex-col gap-0.5 border-t border-borde py-3">
                 <span className="font-medium">
-                  <span className="text-texto-suave">Fila {i.line} · </span>
+                  <span className="font-normal text-texto-suave">Fila {i.line} · </span>
                   {i.name
                     ? i.name.length > 80
                       ? `${i.name.slice(0, 80)}…`
@@ -291,7 +293,7 @@ export function ImportPage() {
                     : "(sin nombre)"}
                 </span>
                 {i.action === "new" && (
-                  <span className="text-texto-suave">
+                  <span className="text-sm text-texto-suave">
                     {i.priceCents != null ? `Precio ${formatMoney(i.priceCents)}` : "Sin precio"}
                     {i.costCents != null ? ` · costo ${formatMoney(i.costCents)}` : ""}
                     {i.stock != null
@@ -301,60 +303,61 @@ export function ImportPage() {
                   </span>
                 )}
                 {i.errors.map((e) => (
-                  <span key={e} className="text-peligro">
+                  <span key={e} className="text-sm text-peligro">
                     {e}
                   </span>
                 ))}
                 {Object.entries(i.changes ?? {}).map(([f, ch]) => (
-                  <span key={f} className="text-texto-suave">
+                  <span key={f} className="text-sm text-texto-suave">
                     {describeChange(f, ch)}
                   </span>
                 ))}
                 {i.warnings?.map((w) => (
-                  <span key={w} className="text-alerta">
+                  <span key={w} className="text-sm text-alerta">
                     {w}
                   </span>
                 ))}
               </li>
             ))}
             {!items.length && (
-              <li className="py-3 text-sm text-texto-suave">Nada en este grupo.</li>
+              <li className="border-t border-borde py-6 text-center text-texto-suave">
+                Nada en este grupo.
+              </li>
             )}
           </ul>
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => setStep(1)}>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setStep(1)}>
               Atrás
             </Button>
             <Button
               onClick={() => confirm.mutate()}
-              disabled={
-                !online ||
-                confirm.isPending ||
-                preview.data.summary.new + preview.data.summary.updated === 0
-              }
+              busy={confirm.isPending}
+              busyLabel="Importando…"
+              disabled={!online || willImport === 0}
             >
-              Importar {preview.data.summary.new + preview.data.summary.updated} productos
+              Importar {plural(willImport, "producto", "productos")}
             </Button>
           </div>
-        </section>
+        </Card>
       )}
 
       {step === 3 && confirm.data && (
-        <section
-          className="flex flex-col items-start gap-3 rounded-card border border-borde bg-superficie p-5"
-          aria-label="Listo"
-        >
-          <div className="text-lg font-semibold">
-            Listo: se importaron {confirm.data.summary.new + confirm.data.summary.updated} productos
-          </div>
-          <div className="text-sm text-texto-suave">
-            {confirm.data.summary.new} nuevos y {confirm.data.summary.updated} actualizados.{" "}
-            {confirm.data.summary.errors
-              ? `${confirm.data.summary.errors} filas con error quedaron afuera.`
-              : ""}
-          </div>
-          <Button onClick={() => navigate("/productos")}>Ver productos</Button>
-        </section>
+        <Card label="Listo">
+          <EmptyState
+            icon={<Check />}
+            title={
+              imported === 1
+                ? "Listo: se importó 1 producto"
+                : `Listo: se importaron ${imported} productos`
+            }
+            body={`${plural(confirm.data.summary.new, "nuevo", "nuevos")} y ${plural(confirm.data.summary.updated, "actualizado", "actualizados")}.${
+              confirm.data.summary.errors
+                ? ` ${confirm.data.summary.errors === 1 ? "1 fila con error quedó" : `${confirm.data.summary.errors} filas con error quedaron`} afuera.`
+                : ""
+            }`}
+            action={<Button onClick={() => navigate("/productos")}>Ver productos</Button>}
+          />
+        </Card>
       )}
     </Page>
   );

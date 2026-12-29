@@ -1,6 +1,7 @@
 import { Delete } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { cx } from "./cx";
+import { isFrontDialog } from "./Overlay";
 
 /** Teclado numérico: efectivo, peso, cantidad y PIN. Teclas de 60 en celular, 52 en compu. */
 export function NumPad({
@@ -18,10 +19,13 @@ export function NumPad({
   /** Escucha el teclado físico. */
   keyboard?: boolean;
 }) {
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!keyboard) return;
     const h = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const own = root.current?.closest('[role="dialog"]') ?? null;
+      if (own && !isFrontDialog(own)) return;
       // Ctrl+número es un atajo (efectivo rápido), no un dígito.
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (/^[0-9]$/.test(e.key)) onKey(e.key);
@@ -35,7 +39,7 @@ export function NumPad({
   }, [onKey, decimal, keyboard]);
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", decimal ? "," : "", "0", "back"];
   return (
-    <div className={cx("pui-pad", className)}>
+    <div ref={root} className={cx("pui-pad", className)}>
       {keys.map((k) =>
         k === "" ? (
           <span key="vacío" />

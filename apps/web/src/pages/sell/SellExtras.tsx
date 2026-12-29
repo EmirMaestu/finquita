@@ -5,6 +5,7 @@ import {
   REMOVE_REASONS,
   type RemoveReason,
 } from "@mostrador/shared";
+import { GraduationCap } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { findByCode, localStock } from "../../data/catalog";
 import { localDb } from "../../data/db";
@@ -12,7 +13,11 @@ import { useLive } from "../../data/live";
 import type { LocalProduct } from "../../data/types";
 import { productIndex } from "../../sell/searchIndex";
 import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
 import { TextField } from "../../ui/Field";
+import { Key } from "../../ui/Key";
+import { List, Row } from "../../ui/List";
+import { Notice } from "../../ui/Notice";
 import { Sheet } from "../../ui/Sheet";
 
 type Found = {
@@ -87,8 +92,17 @@ export function PriceCheckDialog({
     p.saleUnit === "unit" ? "" : p.saleUnit === "100g" ? " los 100 g" : " el kilo";
 
   return (
-    <Sheet open onClose={onClose} title="Consultar precio">
-      <div className="flex flex-col gap-3">
+    <Sheet
+      open
+      onClose={onClose}
+      title="Consultar precio"
+      footer={
+        <Button variant="outline" onClick={onClose}>
+          Volver a la venta <Key>Esc</Key>
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-4">
         <TextField
           label="Escaneá o buscá"
           autoFocus
@@ -103,56 +117,52 @@ export function PriceCheckDialog({
           hint="No cambia la venta en curso."
         />
         {results.length > 0 && (
-          <ul aria-label="Resultados de la consulta" className="m-0 flex list-none flex-col p-0">
+          <List card label="Resultados de la consulta">
             {results.map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  onClick={() => void pick(p)}
-                  className="flex min-h-11 w-full items-center gap-3 border-b border-borde text-left text-sm"
-                >
-                  <span className="flex-1">{p.name}</span>
-                  <span className="tnum font-semibold">{formatMoney(p.priceCents)}</span>
-                </button>
-              </li>
+              <Row
+                key={p.id}
+                dense
+                title={p.name}
+                trailing={formatMoney(p.priceCents)}
+                onClick={() => void pick(p)}
+              />
             ))}
-          </ul>
+          </List>
         )}
         {missing && (
-          <div role="status" className="rounded-lg bg-neutro-suave px-3 py-2.5 text-sm">
+          <Notice tone="warn" role="status">
             El código {missing} no está cargado.
-          </div>
+          </Notice>
         )}
         {found && (
-          <section
-            aria-label="Precio consultado"
-            className="flex flex-col gap-1 rounded-card border border-borde p-4"
-          >
-            <span className="text-base font-semibold">{found.product.name}</span>
-            <span className="tnum text-[32px] leading-none font-semibold tracking-[-.02em]">
-              {formatMoney(found.product.priceCents)}
-              <span className="text-base font-normal text-texto-suave">{unit(found.product)}</span>
-            </span>
-            {found.product.kind !== "service" && (
-              <span className="text-sm text-texto-suave">
-                Stock: {formatQty(found.stock, found.product.saleUnit === "unit" ? "unit" : "kg")}
+          <Card label="Precio consultado" tone="brand">
+            <div className="flex flex-col gap-1">
+              <span className="font-semibold">{found.product.name}</span>
+              <span className="tnum text-4xl leading-tight font-semibold tracking-tight">
+                {formatMoney(found.product.priceCents)}
+                <span className="text-base font-medium">{unit(found.product)}</span>
               </span>
-            )}
+              {found.product.kind !== "service" && (
+                <span className="pui-text">
+                  Stock: {formatQty(found.stock, found.product.saleUnit === "unit" ? "unit" : "kg")}
+                </span>
+              )}
+            </div>
             {found.presentations.length > 0 && (
-              <ul className="m-0 mt-2 list-none p-0 text-sm">
+              <ul className="m-0 list-none p-0">
                 {found.presentations.map((x) => (
-                  <li key={x.id} className="flex justify-between border-t border-borde py-1.5">
+                  <li
+                    key={x.id}
+                    className="flex justify-between gap-3 border-t border-borde py-2.5"
+                  >
                     <span>{x.name}</span>
                     <span className="tnum font-semibold">{formatMoney(x.priceCents)}</span>
                   </li>
                 ))}
               </ul>
             )}
-          </section>
+          </Card>
         )}
-        <Button variant="secondary" onClick={onClose}>
-          Volver a la venta · Esc
-        </Button>
       </div>
     </Sheet>
   );
@@ -170,20 +180,21 @@ export function RemoveReasonDialog({
 }) {
   return (
     <Sheet open onClose={onClose} title={`Quitar ${description}`}>
-      <div className="flex flex-col gap-2">
-        <p className="m-0 text-sm text-texto-suave">¿Por qué se quita?</p>
+      <p className="pui-text mb-3 text-texto-suave">¿Por qué se quita?</p>
+      <List card label="Motivos">
         {(Object.entries(REMOVE_REASONS) as [RemoveReason, string][]).map(([k, label], i) => (
-          <Button
-            key={k}
-            variant="secondary"
-            size="lg"
-            autoFocus={i === 0}
-            onClick={() => onPick(k)}
-          >
-            {label}
-          </Button>
+          <li key={k}>
+            <button
+              type="button"
+              className="pui-row"
+              data-autofocus={i === 0 || undefined}
+              onClick={() => onPick(k)}
+            >
+              <span className="pui-row__title">{label}</span>
+            </button>
+          </li>
         ))}
-      </div>
+      </List>
     </Sheet>
   );
 }
@@ -206,7 +217,7 @@ export function PriceAtCheckoutDialog({
   };
   return (
     <Sheet open onClose={onClose} title={product.name}>
-      <form onSubmit={submit} className="flex flex-col gap-3">
+      <form onSubmit={submit} className="flex flex-col gap-5">
         <TextField
           label="Importe"
           inputMode="decimal"
@@ -217,7 +228,7 @@ export function PriceAtCheckoutDialog({
           hint={cents ? formatMoney(cents) : "Este producto se cobra con el precio del momento."}
         />
         <Button type="submit" size="lg" disabled={!cents}>
-          Agregar · Enter
+          Agregar <Key>Enter</Key>
         </Button>
       </form>
     </Sheet>
@@ -238,23 +249,24 @@ export function VariantPickerDialog({
 }) {
   return (
     <Sheet open onClose={onClose} title={product.name}>
-      <div className="flex flex-col gap-2">
-        <p className="m-0 text-sm text-texto-suave">¿Cuál?</p>
+      <p className="pui-text mb-3 text-texto-suave">¿Cuál lleva?</p>
+      <List card label="Variantes">
         {variants.map((v, i) => (
-          <Button
-            key={v.product.id}
-            variant="secondary"
-            size="lg"
-            autoFocus={i === 0}
-            onClick={() => onPick(v.product)}
-          >
-            {v.product.variantName ?? v.product.name}
-            <span className="ml-2 text-sm font-normal text-texto-suave">
-              {formatQty(v.stock)} en stock
-            </span>
-          </Button>
+          <li key={v.product.id}>
+            <button
+              type="button"
+              className="pui-row"
+              data-autofocus={i === 0 || undefined}
+              onClick={() => onPick(v.product)}
+            >
+              <span className="pui-row__body">
+                <span className="pui-row__title">{v.product.variantName ?? v.product.name}</span>
+              </span>
+              <span className="text-texto-suave">{formatQty(v.stock)} en stock</span>
+            </button>
+          </li>
         ))}
-      </div>
+      </List>
     </Sheet>
   );
 }
@@ -307,15 +319,23 @@ export function TutorialBanner({
         ? "Paso 2 de 3 · Cobrá: F12, o Enter dos veces con el buscador vacío."
         : "Paso 3 de 3 · ¡Listo, primera venta hecha! Seguí con los primeros pasos en Inicio.";
   return (
-    <div
+    <Notice
       role="status"
       aria-label="Tutorial"
-      className="flex items-center gap-3 rounded-lg border border-primario bg-primario-suave px-3.5 py-2.5 text-[13px] font-medium"
+      tone="ok"
+      icon={GraduationCap}
+      action={
+        <button
+          type="button"
+          tabIndex={-1}
+          className="pui-btn pui-btn--ghost pui-btn--sm"
+          onClick={finish}
+        >
+          {step === 3 ? "Terminar" : "Salir del tutorial"}
+        </button>
+      }
     >
-      <span className="flex-1">{text}</span>
-      <button type="button" tabIndex={-1} className="font-semibold" onClick={finish}>
-        {step === 3 ? "Terminar" : "Salir del tutorial"}
-      </button>
-    </div>
+      {text}
+    </Notice>
   );
 }

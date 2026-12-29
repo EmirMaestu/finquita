@@ -10,7 +10,11 @@ import type { LocalProduct } from "../../data/types";
 import { beep } from "../../scan/beep";
 import { scanRouter } from "../../scan/GlobalScan";
 import { Button } from "../../ui/Button";
-import { Page } from "../../ui/Page";
+import { Card } from "../../ui/Card";
+import { List, Row } from "../../ui/List";
+import { Notice } from "../../ui/Notice";
+import { Page, PageHeader } from "../../ui/Page";
+import { EmptyState } from "../../ui/States";
 import { toast } from "../../ui/toast";
 import { QuickCreateForm } from "./QuickCreate";
 
@@ -55,32 +59,28 @@ export function LoadModePage() {
   if (!canCreate) return <NoPermissionFor perm="change_prices" />;
   return (
     <Page width="list">
-      <div className="flex items-center gap-3">
-        <div className="flex-1">
-          <h1 className="pui-title pui-title--screen">Modo carga</h1>
-          <p className="m-0 text-sm text-texto-suave">
-            {phone
-              ? "Escaneá con la cámara, poné nombre y precio, y seguí con el próximo."
-              : "Escaneá con la pistola: el código aparece solo. Nombre, precio, Enter y el siguiente."}
-          </p>
-        </div>
-        <Button variant="secondary" onClick={() => navigate("/productos")}>
-          Terminar
-        </Button>
-      </div>
+      <PageHeader
+        title="Modo carga"
+        detail={
+          phone
+            ? "Escaneá con la cámara, poné nombre y precio, y seguí con el próximo."
+            : "Escaneá con la pistola: el código aparece solo. Nombre, precio, Enter y el siguiente."
+        }
+        actions={
+          <Button variant="outline" onClick={() => navigate("/productos")}>
+            Terminar
+          </Button>
+        }
+      />
 
-      <section
-        className="rounded-card border border-borde bg-superficie p-4 lg:p-5"
-        aria-label="Producto a cargar"
-      >
+      <Card label="Producto a cargar">
         {existing ? (
-          <div className="flex flex-col gap-3">
-            <div className="text-base">
-              Ese código ya está cargado: <strong>{existing.name}</strong> ·{" "}
-              {formatMoney(existing.priceCents)}
-            </div>
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => navigate(`/productos/${existing.id}`)}>
+          <div className="flex flex-col gap-4">
+            <Notice tone="warn" title="Ese código ya está cargado">
+              {existing.name} · {formatMoney(existing.priceCents)}
+            </Notice>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => navigate(`/productos/${existing.id}`)}>
                 Ver ficha
               </Button>
               <Button
@@ -93,9 +93,9 @@ export function LoadModePage() {
               </Button>
             </div>
           </div>
-        ) : code ? (
+        ) : code !== null ? (
           <QuickCreateForm
-            code={code}
+            code={code || null}
             submitLabel={phone ? "Guardar y escanear otro" : "Guardar · Enter"}
             onCancel={() => setCode(null)}
             onCreated={(p) => {
@@ -106,50 +106,43 @@ export function LoadModePage() {
             }}
           />
         ) : (
-          <div className="flex flex-col items-center gap-3 py-8 text-center">
-            <ScanBarcode size={40} className="text-marca" aria-hidden />
-            <div className="text-base font-semibold">Escaneá el próximo producto</div>
-            {phone ? (
-              <Button size="lg" icon={<Camera size={20} />} onClick={() => scanRouter.openCamera()}>
-                Abrir la cámara
-              </Button>
-            ) : (
-              <div className="text-sm text-texto-suave">La pistola escanea sin tocar nada.</div>
-            )}
-            <button
-              type="button"
-              className="min-h-12 text-sm font-semibold text-marca lg:min-h-10"
-              onClick={() => setCode("")}
-            >
-              Cargar sin código
-            </button>
-          </div>
+          <EmptyState
+            icon={<ScanBarcode />}
+            title="Escaneá el próximo producto"
+            body={phone ? undefined : "La pistola escanea sin tocar nada."}
+            action={
+              <>
+                {phone && (
+                  <Button
+                    size="lg"
+                    icon={<Camera aria-hidden />}
+                    onClick={() => scanRouter.openCamera()}
+                  >
+                    Abrir la cámara
+                  </Button>
+                )}
+                <Button variant={phone ? "ghost" : "secondary"} onClick={() => setCode("")}>
+                  Cargar sin código
+                </Button>
+              </>
+            }
+          />
         )}
-      </section>
+      </Card>
 
       {loaded.length > 0 && (
-        <section
-          aria-label="Cargados ahora"
-          className="rounded-card border border-borde bg-superficie"
-        >
-          <div className="pui-label-group border-b border-borde px-4 py-2.5">
-            Cargados ahora · {loaded.length}
-          </div>
-          <ul className="m-0 list-none p-0">
+        <Card flush label="Cargados ahora" title={`Cargados ahora · ${loaded.length}`}>
+          <List divided className="border-t border-borde px-2">
             {loaded.map((l) => (
-              <li
+              <Row
                 key={l.id}
-                className="flex items-center justify-between gap-3 border-b border-borde px-4 py-2.5 last:border-b-0"
-              >
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate font-medium">{l.name}</span>
-                  <span className="text-xs text-texto-suave">{l.code || "Sin código"}</span>
-                </div>
-                <span className="tnum font-semibold">{formatMoney(l.priceCents)}</span>
-              </li>
+                title={l.name}
+                detail={l.code || "Sin código"}
+                trailing={formatMoney(l.priceCents)}
+              />
             ))}
-          </ul>
-        </section>
+          </List>
+        </Card>
       )}
     </Page>
   );

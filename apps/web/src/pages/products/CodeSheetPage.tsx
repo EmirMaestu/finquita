@@ -2,9 +2,9 @@ import { formatMoney } from "@mostrador/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Printer } from "lucide-react";
 import { api } from "../../data/api";
-import { Button } from "../../ui/Button";
+import { Button, LinkButton } from "../../ui/Button";
 import { Ean13 } from "../../ui/Ean13";
-import { Page } from "../../ui/Page";
+import { Page, PageHeader } from "../../ui/Page";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 
 type Item = {
@@ -25,26 +25,31 @@ export function CodeSheetPage() {
   const q = useQuery({ queryKey: ["code-sheet"], queryFn: () => api<Item[]>("/api/labels/codes") });
   return (
     <Page className="print:max-w-none print:p-0">
-      <div className="flex flex-wrap items-center gap-3 print:hidden">
-        <div className="flex-1">
-          <h1 className="pui-title pui-title--screen">Planilla de códigos</h1>
-          <p className="m-0 text-sm text-texto-suave">
-            Lo que no tiene código de barras, con su código interno (empieza con 2). Pegala cerca de
-            la caja.
-          </p>
-        </div>
-        <a
-          href="/api/labels/codes.pdf"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex h-10 items-center gap-2 rounded-ui border border-borde bg-superficie px-4 text-sm font-semibold text-texto no-underline"
-        >
-          <Download size={18} aria-hidden /> Descargar PDF
-        </a>
-        <Button icon={<Printer size={18} />} onClick={() => window.print()}>
-          Imprimir
-        </Button>
-      </div>
+      <PageHeader
+        title="Planilla de códigos"
+        back={{ label: "Volver a Productos", to: "/productos" }}
+        detail="Lo que no tiene código de barras, con su código interno (empieza con 2). Pegala cerca de la caja."
+        actions={
+          <>
+            <LinkButton
+              variant="outline"
+              href="/api/labels/codes.pdf"
+              target="_blank"
+              rel="noreferrer"
+              icon={<Download aria-hidden />}
+            >
+              Descargar PDF
+            </LinkButton>
+            <Button
+              icon={<Printer aria-hidden />}
+              onClick={() => window.print()}
+              disabled={!q.data?.length}
+            >
+              Imprimir
+            </Button>
+          </>
+        }
+      />
       {q.isPending ? (
         <SkeletonList />
       ) : q.isError ? (

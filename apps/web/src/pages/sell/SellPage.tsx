@@ -26,7 +26,15 @@ import {
   todayAR,
   updateLine,
 } from "@mostrador/shared";
-import { Pause, ShieldAlert, User } from "lucide-react";
+import {
+  Check,
+  CloudDownload,
+  CloudOff,
+  Pause,
+  ScanBarcode,
+  ShieldAlert,
+  User,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
@@ -54,13 +62,18 @@ import { heldSales, sale, useHeldSales, useSale } from "../../sell/store";
 import { printTicket, shareTicket, ticketFromSale } from "../../sell/ticket";
 import { syncEngine } from "../../sync";
 import { useSyncStatus } from "../../sync/status";
+import { Avatar, IconBubble } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
+import { GroupLabel } from "../../ui/Card";
 import { cx } from "../../ui/cx";
 import { TextField } from "../../ui/Field";
 import { Key } from "../../ui/Key";
+import { List, Row } from "../../ui/List";
 import { Menu } from "../../ui/Menu";
+import { Notice, NoticeAction } from "../../ui/Notice";
 import { NumPad } from "../../ui/NumPad";
 import { Sheet } from "../../ui/Sheet";
+import { EmptyState, OfflineBanner, Skeleton } from "../../ui/States";
 import { toast } from "../../ui/toast";
 import { MovementSheet } from "../cash/MovementSheet";
 import { OpenShift } from "../cash/OpenShift";
@@ -118,6 +131,9 @@ type Done = {
  * Tocar una línea: cantidad (con el teclado), descuento a ese producto, precio (con permiso) y
  * nota (§ Vender, "Tocar una línea abre cantidad, descuento por ítem, precio y nota").
  */
+/** Dos Enter seguidos cobran; uno solo abre la línea elegida cuando pasa este tiempo. */
+const DOUBLE_ENTER_MS = 450;
+
 /** Hora de la última tecla de un carácter: un Enter pegado a ella es el final de un escaneo. */
 let lastCharAt = 0;
 
@@ -165,20 +181,33 @@ function QtyDialog({
       note: note.trim() || null,
     });
   return (
-    <Sheet open onClose={onClose} title={line.description}>
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-4" data-keypad>
-          <output aria-label="Cantidad" className="tnum text-center text-[40px] font-semibold">
-            {typed || formatQty(line.qty, line.unit)}
-          </output>
-          {line.unit === "unit" && (
+    <Sheet
+      open
+      onClose={onClose}
+      title={line.description}
+      focusBox={line.unit === "unit"}
+      error={error}
+      footer={
+        <Button size="lg" disabled={Boolean(error)} onClick={apply} className="flex-1">
+          {n === 0 ? "Quitar de la venta" : "Listo"}
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-5">
+        {line.unit === "unit" && (
+          <div className="flex flex-col gap-3" data-keypad>
+            <output
+              aria-label="Cantidad"
+              className="tnum text-center text-5xl leading-none font-semibold tracking-tight"
+            >
+              {typed || formatQty(line.qty, line.unit)}
+            </output>
             <NumPad
-              big
               onKey={(k) => setTyped((t) => (k === "back" ? t.slice(0, -1) : (t + k).slice(0, 3)))}
             />
-          )}
-        </div>
-        <div className="grid grid-cols-2 gap-3">
+          </div>
+        )}
+        <div className="grid grid-cols-2 items-end gap-4">
           <TextField
             label="Descuento a este producto ($)"
             inputMode="decimal"
@@ -201,14 +230,6 @@ function QtyDialog({
           onChange={(e) => setNote(e.target.value)}
           placeholder="Ej.: sin cortar"
         />
-        {error && (
-          <div role="alert" className="text-sm font-semibold text-peligro">
-            {error}
-          </div>
-        )}
-        <Button size="xl" disabled={Boolean(error)} onClick={apply}>
-          {n === 0 ? "Quitar de la venta" : "Listo"}
-        </Button>
       </div>
     </Sheet>
   );
@@ -247,7 +268,7 @@ function DiscountDialog({
   return (
     <Sheet open onClose={onClose} title="Descuento">
       <form
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-5"
         onSubmit={(e) => {
           e.preventDefault();
           if (valid) onApply(cents);
@@ -295,6 +316,8 @@ export function SellPage() {
   const [busy, setBusy] = useState(false);
   const [priceCode, setPriceCode] = useState<{ value: string; at: number } | null>(null);
   const lastEmptyEnter = useRef(0);
+  const openLine = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(openLine.current), []);
   const search = useRef<HTMLInputElement>(null);
   const totals = cartTotals(cart);
   const creditGrant = useGrant("credit_over_limit");
@@ -724,12 +747,16 @@ export function SellPage() {
       if (k === "Enter" && !searching && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
         const now = Date.now();
         if (e.defaultPrevented) lastEmptyEnter.current = 0;
-        else if (now - lastEmptyEnter.current < 700) {
+        else if (now - lastEmptyEnter.current < DOUBLE_ENTER_MS) {
           lastEmptyEnter.current = 0;
+          clearTimeout(openLine.current);
           stop();
           return openPay();
         } else lastEmptyEnter.current = now;
-      } else if (k !== "Enter") lastEmptyEnter.current = 0;
+      } else if (k !== "Enter") {
+        lastEmptyEnter.current = 0;
+        clearTimeout(openLine.current);
+      }
       if (k === "F1") return setDialog({ kind: "help" });
       if (k === "F2") return focusSearch();
       if (k === "F3") return setDialog({ kind: "misc" });
@@ -817,7 +844,13 @@ export function SellPage() {
       if (k === "Enter" && s.selected && !query.trim() && e.timeStamp - lastCharAt > 150) {
         stop();
         const sel = s.selected;
-        return setDialog({ kind: "qty", lineId: sel });
+        // Se espera un instante: el segundo Enter seguido no abre la línea, cobra.
+        clearTimeout(openLine.current);
+        openLine.current = window.setTimeout(() => {
+          if (!dialogRef.current && sale.get().selected === sel)
+            setDialog({ kind: "qty", lineId: sel });
+        }, DOUBLE_ENTER_MS);
+        return;
       }
       if (k === "ArrowDown" || k === "ArrowUp") {
         stop();
@@ -982,26 +1015,30 @@ export function SellPage() {
       )}
       {dialog?.kind === "list" && (
         <Sheet open onClose={() => setDialog(null)} title="Lista de precios">
-          <div className="flex flex-col gap-2">
-            <p className="m-0 text-sm text-texto-suave">
+          <div className="flex flex-col gap-4">
+            <p className="pui-text text-texto-suave">
               {settings.pricing.recalcOnListChange
                 ? "Lo ya cargado toma el precio de la lista nueva."
                 : "Lo ya cargado queda con su precio; lo que agregues va con la lista nueva."}
             </p>
-            {[{ id: null, name: RETAIL_LIST_NAME }, ...lists].map((l) => (
-              <Button
-                key={l.id ?? "retail"}
-                variant={(cart.priceListId ?? null) === l.id ? "primary" : "secondary"}
-                size="lg"
-                onClick={() => {
-                  void switchList(l.id);
-                  setDialog(null);
-                  focusSearch();
-                }}
-              >
-                {l.name}
-              </Button>
-            ))}
+            <List card label="Listas de precios">
+              {[{ id: null, name: RETAIL_LIST_NAME }, ...lists].map((l) => {
+                const on = (cart.priceListId ?? null) === l.id;
+                return (
+                  <Row
+                    key={l.id ?? "retail"}
+                    title={l.name}
+                    selected={on}
+                    trailing={on ? <Check size={20} aria-label="Elegida" /> : undefined}
+                    onClick={() => {
+                      void switchList(l.id);
+                      setDialog(null);
+                      focusSearch();
+                    }}
+                  />
+                );
+              })}
+            </List>
           </div>
         </Sheet>
       )}
@@ -1132,8 +1169,9 @@ export function SellPage() {
 
   if (!reg.ready) {
     return (
-      <div className="p-6" role="status" aria-label="Cargando la caja">
-        <div className="h-12 animate-pulse rounded-ui bg-neutro" />
+      <div className="flex flex-col gap-4 p-6" role="status" aria-label="Cargando la caja">
+        <Skeleton className="h-13 rounded-full" />
+        <Skeleton className="h-40 rounded-card" />
       </div>
     );
   }
@@ -1145,16 +1183,20 @@ export function SellPage() {
         {reg.registerId ? (
           <OpenShift registerId={reg.registerId} registerName={reg.registerName} />
         ) : (
-          <div className="flex flex-col items-center gap-3 text-center text-texto-suave">
-            <span>
-              {online
-                ? "Bajando la configuración de las cajas…"
-                : "Sin internet y todavía no bajó la configuración de las cajas: conectate una vez para poder vender."}
-            </span>
-            <Button variant="secondary" onClick={() => void syncEngine().kick()}>
-              Reintentar
-            </Button>
-          </div>
+          <EmptyState
+            icon={online ? <CloudDownload /> : <CloudOff />}
+            title={online ? "Bajando la configuración de las cajas…" : "Sin internet"}
+            body={
+              online
+                ? undefined
+                : "Todavía no bajó la configuración de las cajas: conectate una vez para poder vender."
+            }
+            action={
+              <Button variant="secondary" onClick={() => void syncEngine().kick()}>
+                Reintentar
+              </Button>
+            }
+          />
         )}
       </div>
     );
@@ -1165,101 +1207,153 @@ export function SellPage() {
       <OtherShiftNotice />
       <TutorialBanner version={version} hasLines={cart.lines.length > 0} sold={!!done} />
       {adultNotice && (
-        <div className="flex items-center gap-2.5 rounded-ui bg-alerta-suave px-3.5 py-2.5 text-sm font-medium text-alerta">
-          <ShieldAlert size={16} aria-hidden />
-          <span className="flex-1">{adultNotice}</span>
-          <button
-            type="button"
-            className="inline-flex h-11 items-center rounded-ui px-3 font-semibold lg:h-9"
-            onClick={() => setAdultNotice(null)}
-          >
-            Entendido
-          </button>
-        </div>
+        <Notice
+          tone="warn"
+          icon={ShieldAlert}
+          action={<NoticeAction onClick={() => setAdultNotice(null)}>Entendido</NoticeAction>}
+        >
+          {adultNotice}
+        </Notice>
       )}
       {!online && (
-        <div
-          role="status"
-          className="rounded-ui bg-alerta-suave px-3.5 py-2.5 text-sm font-medium text-alerta"
-        >
+        <OfflineBanner>
           Sin internet: podés seguir vendiendo. Las ventas se guardan acá y se sincronizan solas al
           volver{pendingSales ? ` (${pendingSales} por sincronizar)` : ""}.
-        </div>
+        </OfflineBanner>
       )}
     </>
   );
+  const empty = (
+    <EmptyState
+      small
+      icon={<ScanBarcode />}
+      title="Escaneá el primer producto"
+      body={
+        desktop
+          ? "O buscalo por nombre. Lo que no tiene código está acá abajo."
+          : "Con la cámara o por nombre. Lo que no tiene código está acá abajo."
+      }
+    />
+  );
+  const customerText = customer && (
+    <>
+      Saldo {formatMoney(customer.balance)} · límite {formatMoney(customer.creditLimitCents)}
+      {customer.overdueCents ? (
+        <span className="font-semibold text-peligro">
+          {" "}
+          · vencido {formatMoney(customer.overdueCents)}
+        </span>
+      ) : null}
+    </>
+  );
+  const savings = [
+    { label: "Subtotal", cents: totals.subtotalCents, sign: "" },
+    { label: "Promociones", cents: promoTotal, sign: "−" },
+    { label: "Descuento", cents: totals.discountCents, sign: "−" },
+  ].filter((x) => x.cents > 0);
 
   if (!desktop) {
     return (
-      <div className="flex min-h-full flex-col pb-24">
-        <div className="flex gap-2 border-b border-borde bg-superficie px-4 py-3">
-          <SearchBox
-            ref={search}
-            value={query}
-            onChange={setQuery}
-            results={results}
-            active={active}
-            onPick={(p) => void addToSale(p)}
-            multiplier={multiplier}
-            onCamera={() => scanRouter.openCamera()}
-          />
-        </div>
-        <div className="flex flex-col gap-2 px-4 pt-2 empty:hidden">{notices}</div>
-        <SaleList
-          lines={cart.lines}
-          warnings={warnings}
-          onQty={(id, dir) => sale.setCart(bumpQty(cart, id, dir))}
-          onEditQty={(id) => setDialog({ kind: "qty", lineId: id })}
-          onRemove={removeItem}
-          onDismissWarning={(id) => setWarnings((w) => w.filter((x) => x.lineId !== id))}
+      <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-4 px-4 pt-3 pb-4 sm:px-6">
+        <SearchBox
+          ref={search}
+          value={query}
+          onChange={setQuery}
+          results={results}
+          active={active}
+          onPick={(p) => void addToSale(p)}
+          multiplier={multiplier}
+          onCamera={() => scanRouter.openCamera()}
         />
-        <div className="pui-label-group px-4 pt-3.5 pb-1.5">Sin código</div>
-        <QuickButtons row products={quick} onPick={(p) => void addToSale(p)} />
-        <div className="flex gap-2 px-4 pt-3">
+        <div className="flex flex-col gap-2 empty:hidden">{notices}</div>
+        {customer && (
+          <List card label="Cliente de la venta">
+            <Row
+              leading={<Avatar name={customer.name} />}
+              title={customer.name}
+              detail={customerText}
+              chevron
+              onClick={() => setDialog({ kind: "customer" })}
+            />
+          </List>
+        )}
+        {cart.lines.length ? (
+          <SaleList
+            lines={cart.lines}
+            warnings={warnings}
+            onQty={(id, dir) => sale.setCart(bumpQty(cart, id, dir))}
+            onEditQty={(id) => setDialog({ kind: "qty", lineId: id })}
+            onRemove={removeItem}
+            onDismissWarning={(id) => setWarnings((w) => w.filter((x) => x.lineId !== id))}
+          />
+        ) : (
+          empty
+        )}
+        {quick.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <GroupLabel>Sin código</GroupLabel>
+            <QuickButtons row products={quick} onPick={(p) => void addToSale(p)} />
+          </div>
+        )}
+        <div className="flex gap-2">
           <Button
-            variant="secondary"
-            size="lg"
+            variant="outline"
             className="flex-1"
             onClick={() => setDialog({ kind: "held" })}
-            icon={<Pause size={18} />}
+            icon={<Pause aria-hidden />}
           >
             Espera{held.length ? ` · ${held.length}` : ""}
           </Button>
-          <Button
-            variant="secondary"
-            size="lg"
-            className="flex-1"
-            onClick={() => setDialog({ kind: "misc" })}
-          >
+          <Button variant="outline" className="flex-1" onClick={() => setDialog({ kind: "misc" })}>
             Varios
           </Button>
           <Menu
             label="Más"
-            className="flex-1 [&>button]:h-12 [&>button]:w-full [&>button]:justify-center [&>button]:text-base"
+            up
+            className="flex-1 [&>button]:w-full"
             items={[
               { label: "Consultar precio", onSelect: () => setDialog({ kind: "price-check" }) },
               { label: "Asignar cliente o fiado", onSelect: () => setDialog({ kind: "customer" }) },
               {
+                label: `Lista de precios: ${currentList?.name ?? RETAIL_LIST_NAME}`,
+                hidden: !lists.length,
+                onSelect: () => setDialog({ kind: "list" }),
+              },
+              {
                 label: "Descuento",
-                onSelect: () => cart.lines.length && setDialog({ kind: "discount" }),
+                hidden: !cart.lines.length,
+                onSelect: () => setDialog({ kind: "discount" }),
               },
               { label: "Historial de ventas", onSelect: () => navigate("/vender/historial") },
               { label: "Ventas en espera", onSelect: () => setDialog({ kind: "held" }) },
             ]}
           />
         </div>
-        <div className="fixed inset-x-0 bottom-[76px] z-20 border-t border-borde bg-superficie px-4 py-3">
-          <button
-            type="button"
+        <div className="sticky bottom-[calc(var(--pui-tab-h)+env(safe-area-inset-bottom)+12px)] z-10 mt-auto flex flex-col gap-2 md:bottom-4">
+          {savings.length > 1 && (
+            <div className="flex flex-wrap justify-end gap-x-4 rounded-ui bg-superficie px-3 text-sm text-texto-suave">
+              {savings.map((x) => (
+                <span key={x.label}>
+                  {x.label}{" "}
+                  <span className="tnum font-semibold text-texto">
+                    {x.sign}
+                    {formatMoney(x.cents)}
+                  </span>
+                </span>
+              ))}
+            </div>
+          )}
+          <Button
+            size="xl"
             onClick={openPay}
             disabled={!cart.lines.length}
-            className="flex h-[60px] w-full items-center justify-between rounded-ui bg-primario px-5 text-lg font-semibold text-sobre-primario disabled:bg-deshabilitado disabled:text-texto-apagado"
+            className="w-full justify-between shadow-flota disabled:shadow-none"
           >
-            <span className="text-base font-medium">
+            <span className="font-medium">
               {plural(totals.itemCount, "ítem", "ítems")} · {formatMoney(totals.totalCents)}
             </span>
             <span>Cobrar</span>
-          </button>
+          </Button>
         </div>
         {dialogs}
       </div>
@@ -1267,9 +1361,9 @@ export function SellPage() {
   }
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-[65fr_35fr]">
-      <div className="flex min-h-0 flex-col border-r border-borde">
-        <div className="flex items-center gap-2.5 px-5 pt-4 pb-3">
+    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_26rem]">
+      <div className="flex min-h-0 flex-col">
+        <div className="relative z-20 flex items-center gap-3 px-6 pt-5 pb-4">
           <SearchBox
             ref={search}
             value={query}
@@ -1279,142 +1373,120 @@ export function SellPage() {
             onPick={(p) => void addToSale(p)}
             multiplier={multiplier}
           />
-          <Button variant="secondary" size="lg" onClick={() => setDialog({ kind: "misc" })}>
-            Varios · F3
+          <Button variant="outline" size="lg" onClick={() => setDialog({ kind: "misc" })}>
+            Varios <Key>F3</Key>
           </Button>
         </div>
-        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-5">
-          <SaleTable
-            lines={cart.lines}
-            selected={selected}
-            // Tocar la línea ya elegida la abre (como Enter).
-            onSelect={(id) =>
-              sale.get().selected === id
-                ? setDialog({ kind: "qty", lineId: id })
-                : sale.set({ selected: id })
-            }
-            warnings={warnings}
-            onDismissWarning={(id) => setWarnings((w) => w.filter((x) => x.lineId !== id))}
-            onQty={(id, dir) => sale.setCart(bumpQty(cart, id, dir))}
-            onRemove={removeItem}
-          />
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-4">
+          {cart.lines.length ? (
+            <SaleTable
+              lines={cart.lines}
+              selected={selected}
+              // Tocar la línea ya elegida la abre (como Enter).
+              onSelect={(id) =>
+                sale.get().selected === id
+                  ? setDialog({ kind: "qty", lineId: id })
+                  : sale.set({ selected: id })
+              }
+              warnings={warnings}
+              onDismissWarning={(id) => setWarnings((w) => w.filter((x) => x.lineId !== id))}
+              onQty={(id, dir) => sale.setCart(bumpQty(cart, id, dir))}
+              onRemove={removeItem}
+            />
+          ) : (
+            empty
+          )}
           {notices}
           {quick.length > 0 && (
-            <>
-              <div className="pui-label-group pt-1">Sin código · pesables y sueltos</div>
+            <div className="flex flex-col gap-2">
+              <GroupLabel>Sin código · pesables y sueltos</GroupLabel>
               <QuickButtons products={quick} onPick={(p) => void addToSale(p)} />
-            </>
+            </div>
           )}
         </div>
-        <div className="flex-1" />
-        <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-borde bg-superficie px-5 py-2.5 text-sm">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-borde px-6 py-3 text-xs text-texto-suave">
           {SHORTCUTS_BAR.map(([k, v]) => (
-            <span key={k} className="inline-flex h-6 items-center gap-1.5">
-              <kbd className="min-w-7 rounded border border-borde bg-fondo px-1.5 py-0.5 text-center text-xs font-semibold">
-                {k}
-              </kbd>
-              <span className="text-texto-suave">{v}</span>
+            <span key={k} className="inline-flex items-center gap-1.5">
+              <kbd className="pui-kbd">{k}</kbd>
+              {v}
             </span>
           ))}
-          <span className="flex-1" />
-          <span className="text-texto-suave">F1 todos los atajos</span>
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={() => setDialog({ kind: "help" })}
+            className="pui-link ml-auto text-xs"
+          >
+            Atajos (F1)
+          </button>
         </div>
       </div>
-      <aside aria-label="Total" className="flex flex-col gap-3.5 bg-superficie p-5">
-        <div className="flex justify-between text-sm text-texto-suave">
+      <aside
+        aria-label="Total"
+        className="m-3 ml-0 flex min-h-0 flex-col gap-4 overflow-y-auto rounded-panel bg-fondo-suave p-5 min-[1440px]:p-7"
+      >
+        <div className="flex justify-between gap-3 text-texto-suave">
           <span>Venta en curso</span>
           <span>{plural(totals.itemCount, "ítem", "ítems")}</span>
         </div>
-        {/* Subtotal, promociones y descuento solo cuando hay algo que restar. */}
-        {(promoTotal > 0 || totals.discountCents > 0) && (
-          <div className="flex flex-col gap-1.5 text-sm">
-            <div className="flex justify-between">
-              <span className="text-texto-suave">Subtotal</span>
-              <span className="tnum">{formatMoney(totals.subtotalCents)}</span>
-            </div>
-            {promoTotal > 0 && (
-              <div className="flex justify-between">
-                <span className="text-texto-suave">Promociones</span>
-                <span className="tnum text-exito">−{formatMoney(promoTotal)}</span>
-              </div>
-            )}
-            {totals.discountCents > 0 && (
-              <div className="flex justify-between">
-                <span className="text-texto-suave">Descuento</span>
-                <span className="tnum text-exito">−{formatMoney(totals.discountCents)}</span>
-              </div>
-            )}
-          </div>
-        )}
-        <div className="flex flex-col gap-0.5 border-t border-borde pt-3">
-          <span className="text-sm text-texto-suave">Total</span>
-          <output
-            className="tnum text-[64px] leading-none font-semibold tracking-[-.02em]"
-            aria-label="Total"
-          >
-            {formatMoney(totals.totalCents)}
-          </output>
-        </div>
-        <button
-          type="button"
-          onClick={() => setDialog({ kind: "customer" })}
-          className={cx(
-            "flex items-center gap-2.5 rounded-ui border px-3 py-2.5 text-left text-sm font-medium",
-            customer
-              ? customer.overdueCents
-                ? "border-peligro bg-peligro-suave text-peligro"
-                : "border-borde text-texto"
-              : "border-dashed border-borde text-texto-suave",
-          )}
+        <output
+          className="tnum block text-5xl leading-none font-semibold tracking-tight min-[1440px]:text-6xl"
+          aria-label="Total"
         >
-          <User size={20} aria-hidden />
-          <span className="flex-1">
-            {customer ? (
-              <>
-                <span className="font-semibold">{customer.name}</span>
-                <span className="block text-xs">
-                  Saldo {formatMoney(customer.balance)} · límite{" "}
-                  {formatMoney(customer.creditLimitCents)}
-                  {customer.overdueCents ? ` · vencido ${formatMoney(customer.overdueCents)}` : ""}
-                </span>
-              </>
-            ) : (
-              "Asignar cliente o fiado"
-            )}
-          </span>
-          <kbd className="rounded border border-borde px-1.5 py-0.5 text-xs font-semibold">F5</kbd>
-        </button>
-        {lists.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setDialog({ kind: "list" })}
-            className="flex items-center justify-between rounded-lg border border-borde px-3 py-2 text-left text-sm"
-          >
-            <span className="text-texto-suave">Lista de precios</span>
-            <span className="font-semibold">{currentList?.name ?? RETAIL_LIST_NAME}</span>
-          </button>
+          {formatMoney(totals.totalCents)}
+        </output>
+        {/* Subtotal, promociones y descuento solo cuando hay algo que restar. */}
+        {savings.length > 1 && (
+          <dl className="m-0 flex flex-col gap-1.5">
+            {savings.map((x) => (
+              <div key={x.label} className="flex justify-between gap-3">
+                <dt className="text-texto-suave">{x.label}</dt>
+                <dd className={cx("tnum m-0", x.sign && "font-semibold text-exito")}>
+                  {x.sign}
+                  {formatMoney(x.cents)}
+                </dd>
+              </div>
+            ))}
+          </dl>
         )}
+        <List card label="Cliente y lista" className="bg-superficie">
+          <Row
+            leading={
+              customer ? <Avatar name={customer.name} /> : <IconBubble icon={User} tone="neutro" />
+            }
+            title={customer ? customer.name : "Asignar cliente o fiado"}
+            detail={customerText || undefined}
+            trailing={<Key>F5</Key>}
+            onClick={() => setDialog({ kind: "customer" })}
+          />
+          {lists.length > 0 && (
+            <Row
+              title="Lista de precios"
+              trailing={currentList?.name ?? RETAIL_LIST_NAME}
+              chevron
+              onClick={() => setDialog({ kind: "list" })}
+            />
+          )}
+        </List>
         <div className="flex-1" />
-        <Button onClick={openPay} disabled={!cart.lines.length} className="h-[72px] text-2xl">
-          Cobrar <kbd className="rounded bg-white/20 px-1.5 py-0.5 text-xs">F12</kbd>
+        <Button size="xl" onClick={openPay} disabled={!cart.lines.length} className="shrink-0">
+          Cobrar <Key>F12</Key>
         </Button>
         {/* Modo simple: Cobrar domina; espera a mano y lo demás en Más (las teclas F siguen). */}
         <div className="flex gap-2">
-          <Button
-            variant="secondary"
-            className="h-11 flex-1 text-sm"
-            onClick={() => setDialog({ kind: "held" })}
-          >
-            Espera · F6{held.length ? ` (${held.length})` : ""}
+          <Button variant="outline" className="flex-1" onClick={() => setDialog({ kind: "held" })}>
+            Espera{held.length ? ` · ${held.length}` : ""} <Key>F6</Key>
           </Button>
           <Menu
             label="Más"
             up
-            className="flex-1 [&>button]:h-11 [&>button]:w-full [&>button]:justify-center"
+            align="right"
+            className="flex-1 [&>button]:w-full"
             items={[
               {
                 label: "Descuento · F4",
-                onSelect: () => cart.lines.length && setDialog({ kind: "discount" }),
+                hidden: !cart.lines.length,
+                onSelect: () => setDialog({ kind: "discount" }),
               },
               {
                 label: "Consultar precio · F7",

@@ -1,12 +1,14 @@
 import { formatMoney, formatTime, MAX_CENTS, parseMoney } from "@mostrador/shared";
-import { TriangleAlert } from "lucide-react";
+import { Pause } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import type { LocalProduct } from "../../data/types";
 import type { HeldSale } from "../../sell/store";
 import { Button } from "../../ui/Button";
 import { TextField } from "../../ui/Field";
 import { Key } from "../../ui/Key";
+import { List, Row } from "../../ui/List";
 import { Sheet } from "../../ui/Sheet";
+import { EmptyState } from "../../ui/States";
 import { QuickCreateForm } from "../products/QuickCreate";
 
 /** F3: producto varios a precio libre. */
@@ -29,7 +31,7 @@ export function MiscDialog({
   };
   return (
     <Sheet open onClose={onClose} title="Producto varios">
-      <form onSubmit={submit} className="flex flex-col gap-3">
+      <form onSubmit={submit} className="flex flex-col gap-5">
         <TextField
           label="Monto"
           inputMode="decimal"
@@ -91,21 +93,16 @@ export function UnknownCodeDialog({
   return (
     <Sheet open onClose={onClose} title={`El código ${code} no está cargado`}>
       <div className="flex flex-col gap-4">
-        <div className="flex items-start gap-3">
-          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-ui bg-alerta-suave text-alerta">
-            <TriangleAlert size={22} aria-hidden />
-          </span>
-          <p className="m-0 text-texto-suave">
-            Cargalo en diez segundos y seguí la venta. Después completás costo y proveedor.
-          </p>
-        </div>
+        <p className="pui-text text-texto-suave">
+          Cargalo en diez segundos y seguí la venta. Después completás costo y proveedor.
+        </p>
         <QuickCreateForm
           code={code}
           submitLabel="Crear y sumar a la venta"
           onCreated={onCreated}
           withStock
         />
-        <Button variant="secondary" onClick={onMisc}>
+        <Button variant="ghost" onClick={onMisc}>
           Vender como varios <Key>F3</Key>
         </Button>
       </div>
@@ -128,42 +125,45 @@ export function HeldSalesSheet({
   onClose: () => void;
 }) {
   return (
-    <Sheet open onClose={onClose} title="Ventas en espera">
-      <div className="flex flex-col gap-3">
-        {canHold && (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Ventas en espera"
+      footer={
+        canHold ? (
           <Button onClick={onHoldCurrent} data-autofocus>
             Poner en espera la venta actual
           </Button>
-        )}
-        {list.length === 0 ? (
-          <div className="py-4 text-center text-sm text-texto-suave">No hay ventas esperando.</div>
-        ) : (
-          <p className="m-0 text-sm text-texto-suave">
-            Las ventas en espera se guardan en este dispositivo hasta cerrar el turno.
+        ) : undefined
+      }
+    >
+      {list.length === 0 ? (
+        <EmptyState
+          small
+          icon={<Pause />}
+          title="No hay ventas esperando"
+          body="Si alguien vuelve a buscar algo, dejá su venta en espera y atendé al siguiente."
+        />
+      ) : (
+        <div className="flex flex-col gap-4">
+          <p className="pui-text text-texto-suave">
+            Se guardan en este dispositivo hasta cerrar el turno.
             {canHold ? " Al recuperar una, la que tenés ahora queda en espera." : ""}
           </p>
-        )}
-        <ul className="m-0 list-none p-0">
-          {list.map((h) => (
-            <li key={h.id}>
-              <button
-                type="button"
+          <List card label="En espera">
+            {list.map((h) => (
+              <Row
+                key={h.id}
+                title={h.label}
+                detail={formatTime(new Date(h.at))}
+                trailing={formatMoney(h.totalCents)}
+                trailingDetail={<span className="font-semibold text-marca">Recuperar</span>}
                 onClick={() => onTake(h.id)}
-                className="flex min-h-14 w-full items-center gap-3 border-b border-borde text-left"
-              >
-                <span className="flex-1">
-                  <span className="font-semibold">{h.label}</span>
-                  <span className="block text-sm text-texto-suave">
-                    {formatTime(new Date(h.at))}
-                  </span>
-                </span>
-                <span className="tnum font-semibold">{formatMoney(h.totalCents)}</span>
-                <span className="font-semibold text-marca">Recuperar</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
+              />
+            ))}
+          </List>
+        </div>
+      )}
     </Sheet>
   );
 }
@@ -205,12 +205,12 @@ export const SHORTCUTS_BAR: [string, string][] = [
 export function ShortcutsHelp({ onClose }: { onClose: () => void }) {
   return (
     <Sheet open onClose={onClose} title="Atajos de teclado">
-      <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0">
+      <ul className="m-0 list-none divide-y divide-borde p-0">
         {SHORTCUTS.map(([k, v]) => (
-          <li key={k} className="flex items-center gap-3">
-            <kbd className="min-w-12 rounded border border-borde bg-fondo px-2 py-1 text-center text-xs font-semibold">
-              {k}
-            </kbd>
+          <li key={k} className="flex items-center gap-4 py-2.5">
+            <span className="w-20 shrink-0">
+              <kbd className="pui-kbd h-7 px-2 text-xs">{k}</kbd>
+            </span>
             <span>{v}</span>
           </li>
         ))}

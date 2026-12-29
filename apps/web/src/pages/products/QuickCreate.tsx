@@ -166,13 +166,13 @@ export function QuickCreateForm({
           {error}
         </Notice>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-col-reverse gap-2 sm:flex-row">
         {onCancel && (
-          <Button variant="outline" size="lg" onClick={onCancel} className="flex-1">
+          <Button variant="outline" size="lg" onClick={onCancel} className="sm:flex-1">
             Cancelar
           </Button>
         )}
-        <Button type="submit" disabled={busy} className="flex-1" size="lg">
+        <Button type="submit" busy={busy} busyLabel="Guardando…" className="sm:flex-1" size="lg">
           {submitLabel}
         </Button>
       </div>

@@ -7,19 +7,24 @@ import {
   todayAR,
 } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BadgePercent, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
 import { useCan } from "../../app/session";
 import { ApiError, api } from "../../data/api";
-import { fetchCategories, fetchProduct, fetchProducts } from "../../data/products";
+import { fetchCategories, fetchProduct } from "../../data/products";
 import { Button } from "../../ui/Button";
 import { Chip, FilterChip } from "../../ui/Chip";
 import { SelectField, TextField } from "../../ui/Field";
+import { List, Row } from "../../ui/List";
 import { MoreFields } from "../../ui/MoreFields";
-import { Page } from "../../ui/Page";
+import { Notice } from "../../ui/Notice";
+import { Page, PageHeader } from "../../ui/Page";
+import { ProductPicker } from "../../ui/ProductPicker";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
+import { CategoryOptions } from "./CategoryOptions";
 
 type Promo = {
   id: string;
@@ -53,7 +58,6 @@ function PromoForm({
   const cats = useQuery({ queryKey: ["categories"], queryFn: fetchCategories });
   const [kind, setKind] = useState<PromotionKind>("two_for_one");
   const [name, setName] = useState("");
-  const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<{ productId: string; name: string; qty: number }[]>(
     initial ? [{ ...initial, qty: 1 }] : [],
   );
@@ -65,11 +69,6 @@ function PromoForm({
   const [endsOn, setEndsOn] = useState("");
   const [days, setDays] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const found = useQuery({
-    queryKey: ["promo-search", search],
-    queryFn: () => fetchProducts({ q: search, limit: 6 }),
-    enabled: search.length > 1,
-  });
   const usesCategory = kind === "category_percent" || kind === "weekday";
   const save = useMutation({
     mutationFn: () =>
@@ -104,17 +103,19 @@ function PromoForm({
     onError: (e) => setError(e instanceof ApiError ? e.message : "No se pudo guardar."),
   });
   const daysField = (
-    <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0">
-      <legend className="mb-1.5 w-full text-sm font-semibold">Días de la semana</legend>
-      {DAYS.map((d, i) => (
-        <FilterChip
-          key={d}
-          active={days.includes(i)}
-          onClick={() => setDays((x) => (x.includes(i) ? x.filter((y) => y !== i) : [...x, i]))}
-        >
-          {d}
-        </FilterChip>
-      ))}
+    <fieldset className="pui-field m-0 border-0 p-0">
+      <legend className="pui-field__label mb-2">Días de la semana</legend>
+      <div className="pui-chips">
+        {DAYS.map((d, i) => (
+          <FilterChip
+            key={d}
+            active={days.includes(i)}
+            onClick={() => setDays((x) => (x.includes(i) ? x.filter((y) => y !== i) : [...x, i]))}
+          >
+            {d}
+          </FilterChip>
+        ))}
+      </div>
     </fieldset>
   );
   return (
@@ -124,13 +125,18 @@ function PromoForm({
       onClose={onClose}
       title="Nueva promoción"
       footer={
-        <Button className="flex-1" onClick={() => save.mutate()} disabled={save.isPending}>
+        <Button
+          className="flex-1"
+          onClick={() => save.mutate()}
+          busy={save.isPending}
+          busyLabel="Guardando…"
+        >
           Guardar
         </Button>
       }
     >
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-5">
+        <div className="pui-chips">
           {(Object.keys(PROMO_LABEL) as PromotionKind[]).map((k) => (
             <FilterChip key={k} active={kind === k} onClick={() => setKind(k)}>
               {PROMO_LABEL[k]}
@@ -162,16 +168,7 @@ function PromoForm({
               onChange={(e) => setCategoryId(e.target.value)}
             >
               <option value="">Solo los productos elegidos</option>
-              {(cats.data ?? []).flatMap((c) => [
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>,
-                ...c.children.map((ch) => (
-                  <option key={ch.id} value={ch.id}>
-                    {c.name} › {ch.name}
-                  </option>
-                )),
-              ])}
+              <CategoryOptions categories={cats.data} />
             </SelectField>
             <TextField
               label="Descuento %"
@@ -190,44 +187,32 @@ function PromoForm({
             placeholder="5900"
           />
         )}
-        <TextField
+        <ProductPicker
           label="Agregar producto"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Nombre o código"
+          keep={(p) => !picked.some((x) => x.productId === p.id)}
+          onPick={(p) =>
+            setPicked((x) => [
+              ...x.filter((y) => y.productId !== p.id),
+              { productId: p.id, name: p.name, qty: 1 },
+            ])
+          }
         />
-        {(found.data?.items ?? []).length > 0 && search.length > 1 && (
-          <ul className="m-0 list-none rounded-ui border border-borde p-1">
-            {found.data?.items.map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  className="min-h-12 w-full rounded-md px-2 py-2 text-left hover:bg-paso lg:min-h-10"
-                  onClick={() => {
-                    setPicked((x) => [
-                      ...x.filter((y) => y.productId !== p.id),
-                      { productId: p.id, name: p.name, qty: 1 },
-                    ]);
-                    setSearch("");
-                  }}
-                >
-                  {p.name}
-                </button>
-              </li>
+        {picked.length > 0 && (
+          <div className="pui-chips">
+            {picked.map((p) => (
+              <button
+                key={p.productId}
+                type="button"
+                aria-label={`Quitar ${p.name}`}
+                className="pui-chip"
+                onClick={() => setPicked((x) => x.filter((y) => y.productId !== p.productId))}
+              >
+                {p.name}
+                <X aria-hidden />
+              </button>
             ))}
-          </ul>
+          </div>
         )}
-        <div className="flex flex-wrap gap-2">
-          {picked.map((p) => (
-            <button
-              key={p.productId}
-              type="button"
-              onClick={() => setPicked((x) => x.filter((y) => y.productId !== p.productId))}
-            >
-              <Chip size="md">{p.name} ✕</Chip>
-            </button>
-          ))}
-        </div>
         {/* "Día de la semana" necesita los días a la vista; el resto es opcional y va plegado. */}
         {kind === "weekday" && daysField}
         <MoreFields label="Nombre y fechas (opcional)" open={Boolean(name || startsOn || endsOn)}>
@@ -254,9 +239,9 @@ function PromoForm({
           {kind !== "weekday" && daysField}
         </MoreFields>
         {error && (
-          <div role="alert" className="text-sm font-semibold text-peligro">
+          <Notice tone="error" role="alert">
             {error}
-          </div>
+          </Notice>
         )}
       </div>
     </Sheet>
@@ -281,41 +266,45 @@ export function PromotionsPage() {
   if (!can) return <NoPermissionFor perm="change_prices" />;
   return (
     <Page width="list">
-      <div className="flex items-center gap-3">
-        <h1 className="m-0 flex-1 text-2xl font-semibold">Promociones</h1>
-        <Button onClick={() => setCreating(true)}>Nueva promoción</Button>
-      </div>
+      <PageHeader
+        title="Promociones"
+        back={{ label: "Volver a Productos", to: "/productos" }}
+        actions={
+          <Button icon={<Plus aria-hidden />} onClick={() => setCreating(true)}>
+            Nueva promoción
+          </Button>
+        }
+      />
       {q.isPending ? (
         <SkeletonList />
       ) : q.isError ? (
         <ErrorState onRetry={() => q.refetch()} />
       ) : !q.data.length ? (
         <EmptyState
+          icon={<BadgePercent />}
           title="No hay promociones"
           body="2×1, 3×2, segunda al 50 %, combos, % por categoría o por día."
         />
       ) : (
-        <ul className="m-0 list-none overflow-hidden rounded-card border border-borde bg-superficie p-0">
+        <List card label="Promociones">
           {q.data.map((p) => {
             const st = promoStatus({ ...p, products: p.products }, today);
             return (
-              <li
+              <Row
                 key={p.id}
-                className="flex items-center gap-3 border-b border-borde px-4 py-3 last:border-b-0"
-              >
-                <span className="flex-1">
-                  <span className="font-semibold">{p.name}</span>
-                  <span className="block text-sm text-texto-suave">
-                    {PROMO_LABEL[p.kind]}
-                    {p.endsOn ? ` · hasta ${formatDate(p.endsOn).slice(0, 5)}` : ""}
-                    {p.weekdays?.length ? ` · ${p.weekdays.map((d) => DAYS[d]).join(" y ")}` : ""}
-                  </span>
-                </span>
-                <Chip tone={STATUS_LABEL[st][1]}>{STATUS_LABEL[st][0]}</Chip>
-              </li>
+                title={p.name}
+                detail={[
+                  PROMO_LABEL[p.kind],
+                  p.endsOn ? `hasta ${formatDate(p.endsOn).slice(0, 5)}` : null,
+                  p.weekdays?.length ? p.weekdays.map((d) => DAYS[d]).join(", ") : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                trailing={<Chip tone={STATUS_LABEL[st][1]}>{STATUS_LABEL[st][0]}</Chip>}
+              />
             );
           })}
-        </ul>
+        </List>
       )}
       {open && (
         <PromoForm

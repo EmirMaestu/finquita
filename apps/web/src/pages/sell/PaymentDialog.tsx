@@ -12,11 +12,18 @@ import { Banknote, CreditCard, HandCoins, QrCode, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGrant, usePinEnabled } from "../../app/session";
 import { useSettings } from "../../data/settings";
-import { Button } from "../../ui/Button";
+import { Avatar } from "../../ui/Avatar";
+import { Button, IconButton } from "../../ui/Button";
+import { GroupLabel } from "../../ui/Card";
+import { Checkbox } from "../../ui/Checkbox";
 import { cx } from "../../ui/cx";
 import { Key } from "../../ui/Key";
+import { Notice } from "../../ui/Notice";
 import { NumPad } from "../../ui/NumPad";
+import { isFrontDialog, Overlay } from "../../ui/Overlay";
+import { Segmented } from "../../ui/Segmented";
 import { toast } from "../../ui/toast";
+import { useWide } from "../../ui/useMedia";
 
 type Tab = "cash" | "card" | "transfer" | "account";
 
@@ -114,9 +121,9 @@ export function PaymentDialog({
 
   const blocked =
     tab === "transfer" && !verified
-      ? 'Para confirmar, tildá "Verificada en el banco" (tecla V).'
+      ? 'Para confirmar, tildá "Verificada en el banco"'
       : tab === "account" && !fiado
-        ? "Elegí el cliente para fiar (F5)."
+        ? "Elegí el cliente para fiar"
         : null;
   /** "crédito", "débito", pero "QR o billetera" (la sigla no se baja). */
   const lower = (label: string) => (/^[A-Z]{2}/.test(label) ? label : label.toLowerCase());
@@ -151,11 +158,8 @@ export function PaymentDialog({
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const k = e.key;
-      if (k === "Escape") {
-        e.preventDefault();
-        onClose();
-        return;
-      }
+      // Con el PIN abierto encima, las teclas son del PIN. (Esc lo maneja la ventana.)
+      if (!isFrontDialog(box.current)) return;
       if (k === "F5") {
         e.preventDefault();
         onPickCustomer?.();
@@ -209,7 +213,7 @@ export function PaymentDialog({
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [confirm, onClose, onPickCustomer, pickTab, tab]);
+  }, [confirm, onPickCustomer, pickTab, tab]);
 
   const onKey = useCallback((k: string) => {
     setTyped((t) => {
@@ -225,110 +229,104 @@ export function PaymentDialog({
     [payments],
   );
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(31,27,22,.45)] lg:items-center">
-      <div
-        ref={box}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Cobrar"
-        data-keypad
-        className="outline-none grid max-h-[96vh] w-full overflow-y-auto rounded-t-2xl bg-superficie shadow-xl lg:max-w-[960px] lg:grid-cols-[400px_1fr] lg:rounded-card"
+  const wide = useWide();
+  const quickCash = (
+    <>
+      <button
+        type="button"
+        aria-pressed={typed === null}
+        onClick={() => setTyped(null)}
+        className="pui-chip min-h-11 shrink-0 justify-center"
       >
-        <div className="flex flex-col gap-4 border-borde bg-fondo p-5 lg:border-r lg:p-7">
-          <div className="flex items-center justify-between text-sm text-texto-suave">
+        Justo
+      </button>
+      {BILLS.map((b) => (
+        <button
+          key={b}
+          type="button"
+          onClick={() => setTyped((t) => String((Number(t ?? "0") || 0) + b / 100))}
+          className="pui-chip tnum min-h-11 shrink-0 justify-center"
+        >
+          {formatMoney(b)}
+        </button>
+      ))}
+    </>
+  );
+  const adding = remaining > 0 && current < remaining;
+  return (
+    <Overlay
+      label="Cobrar"
+      size="xl"
+      boxRef={box}
+      tabIndex={-1}
+      onEscape={onClose}
+      data-keypad
+      className="max-h-[calc(100dvh-0.75rem)]"
+    >
+      {/* En la compu, el resumen a la izquierda; en el celular, arriba (y el ticket al final). */}
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto lg:grid-cols-[21rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+        <div className="flex flex-col gap-3 bg-fondo-suave px-5 pt-3 pb-4 lg:gap-4 lg:p-7">
+          <div className="flex min-h-11 items-center justify-between gap-3 text-texto-suave">
             <span>
               {saleLabel} · {plural(itemCount, "ítem", "ítems")}
             </span>
-            <button
-              type="button"
-              aria-label="Volver a la venta"
+            <IconButton
+              label="Volver a la venta"
+              tone="soft"
               onClick={onClose}
-              className="inline-flex size-12 items-center justify-center rounded-ui lg:hidden"
+              className="-mr-2 lg:hidden"
             >
-              <X size={20} />
-            </button>
+              <X aria-hidden />
+            </IconButton>
           </div>
           <output
-            className="block tnum text-5xl leading-none font-semibold tracking-[-.02em] lg:text-[56px]"
+            className="tnum block text-5xl leading-none font-semibold tracking-tight"
             aria-label="Total a cobrar"
           >
             {formatMoney(due + (remaining > 0 ? extra : 0))}
           </output>
           {(surcharge > 0 || extra > 0) && (
-            <div className="text-sm text-texto-suave">
+            <div className="text-texto-suave">
               Incluye recargo {lower(METHOD_LABEL[method])}{" "}
               {formatMoney(surcharge + (remaining > 0 ? extra : 0))}
             </div>
           )}
-          <div className="flex flex-col gap-2">
-            {/* Sin pagos cargados, el rótulo solo no dice nada (ronda 3: "PAGOS" vacío). */}
-            {summary.length > 0 && <div className="pui-label-group">Pagos</div>}
-            {summary.map((p) => (
-              <div
-                key={p.key}
-                className="flex items-center justify-between rounded-ui border border-borde bg-superficie px-3 py-2.5"
-              >
-                <span>{METHOD_LABEL[p.method]}</span>
-                <span className="tnum font-semibold">{formatMoney(p.amountCents)}</span>
-              </div>
-            ))}
-            {!showDue ? null : stillDue > 0 ? (
-              <div className="flex justify-between rounded-ui bg-alerta-suave px-3 py-2.5 font-semibold text-alerta">
-                <span>Falta</span>
-                <span className="tnum">{formatMoney(stillDue)}</span>
-              </div>
-            ) : (
-              <div className="flex justify-between rounded-ui bg-exito-suave px-3 py-2.5 font-semibold text-exito">
-                <span>Falta</span>
-                <span className="tnum">{formatMoney(0)}</span>
-              </div>
-            )}
-          </div>
-          <div className="mt-auto flex flex-col gap-2">
-            <div className="pui-label-group">Comprobante</div>
-            <div className="flex gap-2">
-              <span className="flex h-10 flex-1 items-center justify-center rounded-ui border-2 border-marca bg-superficie text-sm font-semibold">
-                Ticket no fiscal
-              </span>
-              <span className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-ui border border-deshabilitado bg-fondo text-sm font-semibold text-texto-apagado">
-                Factura{" "}
-                <span className="rounded-full bg-deshabilitado px-1.5 text-xs">Próximamente</span>
-              </span>
+          {/* Sin pagos cargados, el rótulo solo no dice nada (ronda 3: "PAGOS" vacío). */}
+          {summary.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <GroupLabel>Pagos</GroupLabel>
+              <ul className="m-0 list-none p-0">
+                {summary.map((p) => (
+                  <li key={p.key} className="flex justify-between gap-3 py-1.5">
+                    <span>{METHOD_LABEL[p.method]}</span>
+                    <span className="tnum font-semibold">{formatMoney(p.amountCents)}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <fieldset className="m-0 flex gap-2 border-0 p-0" aria-label="Ticket">
-              {(
-                [
-                  ["print", "Imprimir"],
-                  ["share", "Compartir"],
-                  ["none", "Sin ticket"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={output === id}
-                  onClick={() => setOutput(id)}
-                  className={cx(
-                    "h-11 flex-1 rounded-ui border text-sm font-semibold lg:h-9",
-                    output === id
-                      ? "border-marca bg-marca-suave text-marca"
-                      : "border-borde bg-superficie",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </fieldset>
-          </div>
+          )}
+          {showDue && (
+            <div
+              className={cx(
+                "flex justify-between rounded-ui px-4 py-3 font-semibold",
+                stillDue > 0 ? "bg-alerta-suave text-alerta" : "bg-exito-suave text-exito",
+              )}
+            >
+              <span>Falta</span>
+              <span className="tnum">{formatMoney(stillDue)}</span>
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-col gap-4 p-5 lg:p-7">
-          {/* Título arriba y la ayuda debajo: en la misma línea se encimaban (ronda 3). */}
-          <div className="hidden flex-col gap-0.5 lg:flex">
-            <span className="text-xl font-semibold">Cobrar</span>
-            <span className="text-sm text-texto-suave">Enter cobra · Esc vuelve</span>
+        <div className="flex min-w-0 flex-col gap-4 p-5 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:p-7">
+          <div className="hidden items-start justify-between gap-3 lg:flex">
+            <div>
+              <h2 className="pui-title">Cobrar</h2>
+              <p className="pui-text pui-text--sm text-texto-suave">Enter cobra · Esc vuelve</p>
+            </div>
+            <IconButton label="Volver a la venta" tone="soft" onClick={onClose}>
+              <X aria-hidden />
+            </IconButton>
           </div>
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             {TABS.map((t) => (
@@ -345,88 +343,80 @@ export function PaymentDialog({
                 }
                 onClick={() => pickTab(t.id)}
                 className={cx(
-                  "flex h-14 items-center justify-center gap-2 rounded-ui text-sm font-semibold lg:h-[60px]",
+                  "relative flex min-h-13 items-center justify-center gap-2 rounded-ui border px-2 lg:min-h-18 lg:flex-col lg:gap-1.5 text-sm leading-tight font-semibold transition-colors disabled:border-transparent disabled:bg-deshabilitado disabled:text-texto-apagado",
                   tab === t.id
-                    ? "border-2 border-marca bg-marca-suave"
-                    : "border border-borde bg-superficie",
+                    ? "border-marca bg-marca text-sobre-marca"
+                    : "border-borde-fuerte bg-superficie enabled:hover:bg-paso",
                 )}
               >
-                <t.icon size={20} aria-hidden />
+                <t.icon size={20} aria-hidden className="shrink-0" />
                 {t.label}
-                <Key>{t.key}</Key>
+                <Key className="absolute top-1.5 right-1.5">{t.key}</Key>
               </button>
             ))}
           </div>
 
           {tab === "card" && (
-            <div className="flex flex-wrap items-center gap-2 rounded-ui bg-neutro px-3 py-2.5 text-sm">
-              <span className="font-semibold">Tarjeta:</span>
-              {(["debit", "credit"] as const).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={card === c}
-                  onClick={() => {
-                    setCard(c);
-                    // El foco vuelve al cobro: el Enter siguiente cobra.
-                    box.current?.focus();
-                  }}
-                  className={cx(
-                    "h-12 rounded-full px-3 text-xs font-semibold lg:h-8",
-                    card === c ? "bg-texto text-fondo" : "border border-borde bg-superficie",
-                  )}
-                >
-                  {METHOD_LABEL[c]}
-                  {methods[c].surchargeBp ? ` +${methods[c].surchargeBp / 100} %` : ""}
-                  <span className="ml-1 hidden opacity-70 lg:inline">
-                    ({c === "debit" ? "D" : "C"})
-                  </span>
-                </button>
-              ))}
-              <span className="ml-auto text-texto-suave">
-                El cobro en el posnet se confirma a mano
-              </span>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Segmented
+                label="Tipo de tarjeta"
+                value={card}
+                options={(["debit", "credit"] as const).map((c) => ({
+                  id: c,
+                  label: `${METHOD_LABEL[c]}${methods[c].surchargeBp ? ` +${methods[c].surchargeBp / 100} %` : ""}`,
+                  hint: c === "debit" ? "D" : "C",
+                }))}
+                onChange={(c) => {
+                  setCard(c);
+                  // El foco vuelve al cobro: el Enter siguiente cobra.
+                  box.current?.focus();
+                }}
+              />
+              <span className="text-sm text-texto-suave">Cobrá en el posnet y confirmá acá.</span>
             </div>
           )}
           {tab === "transfer" && (
             <div className="flex flex-col gap-3">
-              <div className="flex gap-2">
-                {(["qr", "transfer"] as const).map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    aria-pressed={transfer === c}
-                    onClick={() => setTransfer(c)}
-                    className={cx(
-                      "h-12 rounded-full px-3 text-xs font-semibold lg:h-8",
-                      transfer === c ? "bg-texto text-fondo" : "border border-borde bg-superficie",
-                    )}
-                  >
-                    {METHOD_LABEL[c]}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-3.5 rounded-card border border-borde p-3.5">
+              <Segmented
+                label="QR o transferencia"
+                value={transfer}
+                options={(["qr", "transfer"] as const).map((c) => ({
+                  id: c,
+                  label: METHOD_LABEL[c],
+                }))}
+                onChange={(c) => {
+                  setTransfer(c);
+                  box.current?.focus();
+                }}
+              />
+              <div className="flex items-center gap-4 rounded-card bg-fondo-suave p-4">
                 {settings.payments.qrImage ? (
                   <img
                     src={settings.payments.qrImage}
                     alt="QR del local"
-                    className="size-28 rounded-ui"
+                    className="size-28 rounded-ui bg-white p-1"
                   />
                 ) : (
-                  <div className="flex size-28 shrink-0 items-center justify-center rounded-ui border border-borde text-center text-xs text-texto-suave">
+                  <div className="flex size-24 shrink-0 flex-col items-center justify-center gap-1 rounded-ui bg-neutro p-2 text-center text-xs text-texto-suave">
+                    <QrCode size={24} aria-hidden />
                     Cargá el QR en Ajustes
                   </div>
                 )}
-                <div className="flex min-w-0 flex-col gap-1 text-sm">
-                  <span className="text-xs text-texto-suave">QR fijo del local</span>
-                  <span className="font-semibold">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <span className="text-sm text-texto-suave">Alias del local</span>
+                  <span className="font-semibold break-words">
                     {settings.payments.alias || "Sin alias cargado"}
                   </span>
+                  {settings.payments.cvu && (
+                    <span className="text-sm break-all text-texto-suave">
+                      CVU {settings.payments.cvu}
+                    </span>
+                  )}
                   {settings.payments.alias && (
-                    <button
-                      type="button"
-                      className="h-11 self-start rounded-ui border border-borde px-3 text-sm font-semibold lg:h-9"
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-1 self-start"
                       onClick={() =>
                         navigator.clipboard
                           ?.writeText(settings.payments.alias)
@@ -435,145 +425,160 @@ export function PaymentDialog({
                       }
                     >
                       Copiar alias
-                    </button>
-                  )}
-                  {settings.payments.cvu && (
-                    <span className="text-sm break-all text-texto-suave">
-                      CVU {settings.payments.cvu}
-                    </span>
+                    </Button>
                   )}
                 </div>
               </div>
-              <label className="flex min-h-12 cursor-pointer items-center gap-3">
-                <input
-                  type="checkbox"
-                  checked={verified}
-                  onChange={(e) => setVerified(e.target.checked)}
-                  className="size-6 accent-marca"
-                />
-                <span className="flex-1">
-                  Verificada en el banco
-                  <span className="block text-sm text-texto-suave">
-                    No entregues contra una captura.
-                  </span>
-                </span>
-                <Key>V</Key>
-              </label>
+              <Checkbox
+                showLabel
+                label="Verificada en el banco"
+                detail="No entregues contra una captura."
+                checked={verified}
+                onChange={setVerified}
+                trailing={<Key>V</Key>}
+              />
             </div>
           )}
-          {tab === "account" && (
-            <div className="rounded-ui bg-neutro px-3 py-2.5 text-sm">
-              {fiado ? (
-                <div className="flex flex-col gap-1">
-                  <span className="font-semibold">{fiado.customerName}</span>
-                  <span>
-                    Saldo {formatMoney(fiado.balanceCents)} · límite {formatMoney(fiado.limitCents)}{" "}
-                    · después {formatMoney(fiado.balanceCents + Math.min(base, remaining))}
-                  </span>
-                  {(fiado.overdue ||
-                    fiado.balanceCents + Math.min(base, remaining) > fiado.limitCents) && (
-                    <span className="font-semibold text-peligro">
-                      {fiado.overdue ? "Tiene deuda vencida" : "Se pasa del límite"}:{" "}
-                      {creditGrant === "allow"
-                        ? "lo autorizás vos."
-                        : pinOn
-                          ? "pide PIN."
-                          : "se fía igual y le llega un aviso al dueño."}
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span>Para fiar hace falta un cliente.</span>
-                  <Button variant="secondary" onClick={() => onPickCustomer?.()}>
-                    Elegir cliente
-                    <Key>F5</Key>
+          {tab === "account" &&
+            (fiado ? (
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center gap-3 rounded-card bg-fondo-suave p-4">
+                  <Avatar name={fiado.customerName} />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold">{fiado.customerName}</div>
+                    <div className="text-sm text-texto-suave">
+                      Saldo {formatMoney(fiado.balanceCents)} · límite{" "}
+                      {formatMoney(fiado.limitCents)} · después{" "}
+                      {formatMoney(fiado.balanceCents + Math.min(base, remaining))}
+                    </div>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => onPickCustomer?.()}>
+                    Cambiar
                   </Button>
                 </div>
-              )}
-            </div>
-          )}
+                {(fiado.overdue ||
+                  fiado.balanceCents + Math.min(base, remaining) > fiado.limitCents) && (
+                  <Notice tone="warn">
+                    {fiado.overdue ? "Tiene deuda vencida" : "Se pasa del límite"}:{" "}
+                    {creditGrant === "allow"
+                      ? "lo autorizás vos."
+                      : pinOn
+                        ? "pide PIN."
+                        : "se fía igual y le llega un aviso al dueño."}
+                  </Notice>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-fondo-suave p-4">
+                <span>Para fiar hace falta un cliente.</span>
+                <Button variant="secondary" onClick={() => onPickCustomer?.()}>
+                  Elegir cliente
+                  <Key>F5</Key>
+                </Button>
+              </div>
+            ))}
 
-          <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[1fr_240px]">
-            <div className="flex flex-col gap-2.5">
-              <div className="flex min-h-[72px] flex-col justify-center rounded-ui border border-borde bg-fondo px-3.5 py-2.5">
-                <div className="text-xs text-texto-suave">
+          <div
+            className={cx(
+              "grid grid-cols-[minmax(0,1fr)] gap-4",
+              tab === "cash" && "lg:grid-cols-[minmax(0,1fr)_11rem]",
+            )}
+          >
+            <div className="flex min-w-0 flex-col gap-3">
+              <div className="flex flex-col gap-0.5 rounded-ui bg-fondo-suave px-4 py-3">
+                <span className="text-sm text-texto-suave">
                   {tab === "cash"
                     ? typed === null
                       ? "Recibido en efectivo · justo"
                       : "Recibido en efectivo"
                     : `Cobrá con ${lower(METHOD_LABEL[method])}${extra > 0 ? ` · incluye recargo ${formatMoney(extra)}` : ""}`}
-                </div>
+                </span>
                 <output
-                  className="block tnum text-[32px] font-semibold tracking-[-.02em]"
+                  className="tnum block text-3xl font-semibold tracking-tight"
                   aria-label="Monto"
                 >
                   {formatMoney(shown)}
                 </output>
               </div>
+              {tab === "cash" && !wide && (
+                <div className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none]">
+                  {quickCash}
+                </div>
+              )}
               <NumPad onKey={onKey} keyboard />
             </div>
-            <div className="flex flex-col gap-2">
-              {tab === "cash" && (
-                <>
-                  <div className="pui-label-group">Efectivo rápido</div>
-                  {/* Ctrl+1 a Ctrl+4 siguen andando; la lista de atajos (F1) los explica. */}
-                  {BILLS.map((b) => (
-                    <button
-                      key={b}
-                      type="button"
-                      onClick={() => setTyped((t) => String((Number(t ?? "0") || 0) + b / 100))}
-                      className="flex h-14 items-center justify-center gap-2 rounded-ui border border-borde bg-superficie text-base font-semibold hover:bg-paso"
-                    >
-                      {formatMoney(b)}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setTyped(null)}
-                    className="h-12 rounded-ui border border-marca bg-marca-suave text-base font-semibold text-marca"
-                  >
-                    Justo
-                  </button>
-                </>
-              )}
-              <div className="mt-auto flex flex-col gap-0.5 rounded-ui bg-exito-suave p-3 text-exito">
-                <span className="text-xs font-semibold">Vuelto</span>
-                <output
-                  className="tnum text-[40px] leading-none font-semibold tracking-[-.02em]"
-                  aria-label="Vuelto"
-                >
-                  {formatMoney(projectedChange)}
-                </output>
-              </div>
-            </div>
-          </div>
-          <div className="sticky -mx-5 -mb-5 bottom-0 bg-superficie px-5 pt-2 pb-5 lg:-mx-7 lg:-mb-7 lg:px-7 lg:pb-7">
-            {blocked && remaining > 0 && (
-              <div role="alert" className="mb-2 text-sm font-semibold text-alerta">
-                {blocked}
+            {tab === "cash" && wide && (
+              <div className="flex flex-col gap-2">
+                {/* Ctrl+1 a Ctrl+4 siguen andando; la lista de atajos (F1) los explica. */}
+                <GroupLabel>Efectivo rápido</GroupLabel>
+                {quickCash}
               </div>
             )}
-            <Button
-              // "Agregar pago" y "Confirmar cobro" son dos botones distintos: el freno al doble
-              // clic de cada uno no se come el clic del otro.
-              key={remaining > 0 && current < remaining ? "add" : "confirm"}
-              size="xl"
-              onClick={confirm}
-              disabled={busy || (remaining > 0 && Boolean(blocked))}
-              className="h-16 w-full text-xl"
-            >
-              {remaining > 0 && current < remaining ? "Agregar pago" : "Confirmar cobro"}
-              <kbd
-                aria-hidden
-                className="hidden rounded bg-white/20 px-1.5 py-0.5 text-xs lg:inline"
-              >
-                Ctrl ⏎
-              </kbd>
-            </Button>
           </div>
         </div>
+
+        <div className="flex flex-col gap-2 bg-fondo-suave px-5 pt-4 pb-5 lg:col-start-1 lg:row-start-2 lg:justify-end lg:p-7">
+          <GroupLabel>Ticket</GroupLabel>
+          <Segmented
+            fill
+            label="Ticket"
+            value={output}
+            options={[
+              { id: "print", label: "Imprimir" },
+              { id: "share", label: "Compartir" },
+              { id: "none", label: "Sin ticket" },
+            ]}
+            onChange={(o) => {
+              setOutput(o);
+              box.current?.focus();
+            }}
+          />
+          <p className="pui-text pui-text--sm text-texto-suave">
+            Es un ticket no fiscal. La factura electrónica llega más adelante.
+          </p>
+        </div>
       </div>
-    </div>
+
+      <div className="flex flex-col gap-3 border-t border-borde bg-superficie px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] lg:flex-row lg:items-center lg:gap-7 lg:px-7 lg:py-4">
+        <div className="flex items-baseline justify-between gap-3 lg:w-[17.5rem] lg:shrink-0 lg:flex-col lg:gap-0">
+          <span className="text-texto-suave">Vuelto</span>
+          <output
+            className={cx(
+              "tnum text-3xl leading-tight font-semibold tracking-tight lg:text-4xl",
+              projectedChange > 0 ? "text-exito" : "text-texto-apagado",
+            )}
+            aria-label="Vuelto"
+          >
+            {formatMoney(projectedChange)}
+          </output>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          {blocked && remaining > 0 && (
+            <div role="alert" className="text-sm font-semibold text-alerta">
+              {blocked}
+              {/* En el celular no hay teclas que nombrar. */}
+              <span className="hidden lg:inline">
+                {tab === "transfer" ? " (tecla V)" : " (F5)"}
+              </span>
+              .
+            </div>
+          )}
+          <Button
+            // "Agregar pago" y "Confirmar cobro" son dos botones distintos: el freno al doble
+            // clic de cada uno no se come el clic del otro.
+            key={adding ? "add" : "confirm"}
+            size="xl"
+            onClick={confirm}
+            busy={busy}
+            busyLabel="Cobrando…"
+            disabled={remaining > 0 && Boolean(blocked)}
+            className="w-full"
+          >
+            {adding ? "Agregar pago" : "Confirmar cobro"}
+            <Key>Ctrl ⏎</Key>
+          </Button>
+        </div>
+      </div>
+    </Overlay>
   );
 }

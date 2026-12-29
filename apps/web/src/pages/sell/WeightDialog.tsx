@@ -7,13 +7,18 @@ import {
   typedGramsToKg,
   WEIGHT_SHORTCUTS,
 } from "@mostrador/shared";
+import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LocalProduct } from "../../data/types";
 import { readScale } from "../../scan/scale";
-import { Button } from "../../ui/Button";
+import { Button, IconButton } from "../../ui/Button";
 import { cx } from "../../ui/cx";
 import { Key } from "../../ui/Key";
+import { Notice } from "../../ui/Notice";
 import { NumPad } from "../../ui/NumPad";
+import { isFrontDialog, Overlay } from "../../ui/Overlay";
+import { ProductThumb } from "../../ui/ProductThumb";
+import { Segmented } from "../../ui/Segmented";
 
 /** Gramos tipeados a kilos: "235" → 0,235 kg. */
 export const gramsToKg = typedGramsToKg;
@@ -94,6 +99,7 @@ export function WeightDialog({
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
+      if (!isFrontDialog(box.current)) return;
       if (e.key === "F8") {
         e.preventDefault();
         void readFromScale();
@@ -119,84 +125,74 @@ export function WeightDialog({
           return;
         e.preventDefault();
         next();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
       }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [next, onClose, readFromScale]);
+  }, [next, readFromScale]);
 
   const amount = priceForWeight(product.priceCents, kg);
+  const boxClass = (on: boolean) =>
+    cx(
+      "flex w-full flex-col gap-1 rounded-ui border bg-superficie px-4 py-3 text-left",
+      on ? "border-marca shadow-[inset_0_0_0_1px_var(--pui-ink)]" : "border-borde-fuerte",
+    );
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(31,27,22,.45)] lg:items-center">
-      <div
-        ref={box}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Peso de ${product.name}`}
-        data-keypad
-        className="grid max-h-[94vh] w-full gap-6 overflow-y-auto rounded-t-2xl bg-superficie p-5 shadow-xl outline-none lg:max-w-[720px] lg:grid-cols-[1fr_300px] lg:rounded-card lg:p-7"
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center gap-3">
-            <div
-              aria-hidden
-              className="size-14 shrink-0 rounded-ui bg-[repeating-linear-gradient(135deg,var(--neutro-suave)_0_6px,var(--borde)_6px_12px)]"
-            />
-            <div>
-              <div className="text-xl font-semibold">{product.name}</div>
-              <div className="text-texto-suave">
-                {formatMoney(product.priceCents)} / kg
-                {product.internalCode ? ` · código ${product.internalCode}` : ""}
-              </div>
-            </div>
-          </div>
-          <div className="inline-flex w-max overflow-hidden rounded-ui border border-borde text-sm font-semibold">
-            {(
-              [
-                ["weight", "Por peso (K)"],
-                ["money", "Por plata (P)"],
-              ] as const
-            ).map(([m, label]) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={mode === m}
-                onClick={() => {
-                  setMode(m);
-                  setField(m === "money" ? "money" : "grams");
-                }}
-                className={cx("h-9 px-4", mode === m ? "bg-texto text-fondo" : "bg-superficie")}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+    <Overlay
+      label={`Peso de ${product.name}`}
+      size="lg"
+      boxRef={box}
+      tabIndex={-1}
+      onEscape={onClose}
+      data-keypad
+    >
+      <div className="pui-modal__head">
+        <ProductThumb src={product.photoUrl} className="size-12" />
+        <div className="min-w-0 flex-1">
+          <h2 className="pui-modal__title">{product.name}</h2>
+          <p className="pui-text pui-text--sm text-texto-suave">
+            {formatMoney(product.priceCents)} el kilo
+            {product.internalCode ? ` · código ${product.internalCode}` : ""}
+          </p>
+        </div>
+        <IconButton label="Cerrar" tone="soft" onClick={onClose}>
+          <X aria-hidden />
+        </IconButton>
+      </div>
+      <div className="pui-modal__body grid content-start gap-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className="flex flex-col gap-3">
+          <Segmented
+            fill
+            label="Cómo lo pide"
+            value={mode}
+            options={[
+              { id: "weight", label: "Por peso", hint: "K" },
+              { id: "money", label: "Por plata", hint: "P" },
+            ]}
+            onChange={(m) => {
+              setMode(m);
+              setField(m === "money" ? "money" : "grams");
+            }}
+          />
           {mode === "money" && (
             <>
               <button
                 type="button"
                 onClick={() => setField("money")}
-                className={cx(
-                  "flex flex-col gap-1 rounded-ui border bg-fondo px-4 py-3.5 text-left",
-                  field === "money" ? "border-2 border-marca" : "border-borde",
-                )}
+                className={boxClass(field === "money")}
               >
-                <span className="text-xs text-texto-suave">Plata pedida</span>
+                <span className="text-sm text-texto-suave">Plata pedida</span>
                 <output
-                  className="tnum text-[40px] leading-none font-semibold tracking-[-.02em]"
+                  className="tnum text-4xl leading-tight font-semibold tracking-tight"
                   aria-label="Plata pedida"
                 >
                   {formatMoney(moneyCents)}
                 </output>
               </button>
-              <div className="flex flex-col gap-1 rounded-ui bg-marca-suave p-4">
-                <span className="text-xs font-semibold text-texto-suave">Para el fiambrero</span>
+              <div className="flex flex-col gap-1 rounded-ui bg-marca-suave px-4 py-3 text-sobre-marca-suave">
+                <span className="text-sm font-semibold">Para el fiambrero</span>
                 <output
-                  className="tnum text-[40px] leading-none font-semibold tracking-[-.02em]"
+                  className="tnum text-4xl leading-tight font-semibold tracking-tight"
                   aria-label="Para cortar"
                 >
                   {moneyCents ? cutLabel(suggested) : "—"}
@@ -207,20 +203,16 @@ export function WeightDialog({
           <button
             type="button"
             onClick={() => setField("grams")}
-            className={cx(
-              "flex flex-col gap-1 rounded-ui border bg-fondo px-4 py-3.5 text-left",
-              field === "grams" ? "border-2 border-marca" : "border-borde",
-            )}
+            className={boxClass(field === "grams")}
           >
-            <span className="text-xs text-texto-suave">
+            <span className="text-sm text-texto-suave">
               {mode === "money" ? "Peso real que marca la balanza" : "Peso que marca la balanza"}
-              {" · en gramos: 350 = 0,350 kg"}
             </span>
-            <span className="flex items-baseline justify-between">
+            <span className="flex w-full items-baseline justify-between gap-3">
               <output
                 className={cx(
-                  "tnum leading-none font-semibold tracking-[-.02em]",
-                  mode === "money" ? "text-2xl" : "text-[40px]",
+                  "tnum leading-tight font-semibold tracking-tight",
+                  mode === "money" ? "text-2xl" : "text-4xl",
                 )}
                 aria-label="Peso"
               >
@@ -229,31 +221,29 @@ export function WeightDialog({
               <span className="tnum text-lg font-semibold">{formatMoney(amount)}</span>
             </span>
           </button>
-          {mode === "money" && (
-            <div className="text-xs text-texto-suave">
-              Se cobra el peso real, no la plata pedida.
-            </div>
+          <p className="pui-text pui-text--sm text-texto-suave">
+            {mode === "money"
+              ? "Se cobra el peso real, no la plata pedida."
+              : "Tipealo en gramos: 350 es 0,350 kg."}
+          </p>
+          {scale && (
+            <Button
+              variant="secondary"
+              onClick={() => void readFromScale()}
+              busy={reading}
+              busyLabel="Leyendo la balanza…"
+            >
+              Leer balanza <Key>F8</Key>
+            </Button>
+          )}
+          {scaleError && (
+            <Notice tone="error" role="alert">
+              {scaleError}
+            </Notice>
           )}
         </div>
-        <div className="flex flex-col gap-2">
-          {scale && (
-            <>
-              <Button
-                variant="secondary"
-                size="lg"
-                onClick={() => void readFromScale()}
-                disabled={reading}
-              >
-                {reading ? "Leyendo la balanza…" : "Leer balanza · F8"}
-              </Button>
-              {scaleError && (
-                <div role="alert" className="text-xs font-semibold text-peligro">
-                  {scaleError}
-                </div>
-              )}
-            </>
-          )}
-          <div className="flex gap-1.5">
+        <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-3 gap-2">
             {WEIGHT_SHORTCUTS.map(([label, g]) => (
               <button
                 key={label}
@@ -262,27 +252,27 @@ export function WeightDialog({
                   setGrams(String(g));
                   setField("grams");
                 }}
-                className="h-9 flex-1 rounded-ui border border-borde bg-superficie text-sm font-semibold hover:bg-paso"
+                className="pui-chip min-h-11 justify-center"
               >
                 {label}
               </button>
             ))}
           </div>
-          <NumPad onKey={onKey} big />
-          <Button
-            size="xl"
-            disabled={mode === "money" && field === "money" ? !moneyCents : kg <= 0}
-            onClick={next}
-            className="mt-auto"
-          >
-            {mode === "money" && field === "money" ? "Ya corté" : `Agregar ${formatMoney(amount)}`}
-            <Key>⏎</Key>
-          </Button>
-          <Button variant="ghost" onClick={onClose}>
-            Cancelar <Key>Esc</Key>
-          </Button>
+          <NumPad onKey={onKey} />
         </div>
       </div>
-    </div>
+      <div className="pui-modal__foot">
+        <Button variant="outline" onClick={onClose}>
+          Cancelar <Key>Esc</Key>
+        </Button>
+        <Button
+          disabled={mode === "money" && field === "money" ? !moneyCents : kg <= 0}
+          onClick={next}
+        >
+          {mode === "money" && field === "money" ? "Ya corté" : `Agregar ${formatMoney(amount)}`}
+          <Key>Enter</Key>
+        </Button>
+      </div>
+    </Overlay>
   );
 }

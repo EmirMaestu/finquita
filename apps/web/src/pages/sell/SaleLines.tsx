@@ -1,13 +1,50 @@
 import { type CartLine, formatMoney, formatQty, lineAmount } from "@mostrador/shared";
-import { CircleAlert, Minus, Plus, Trash2 } from "lucide-react";
+import { Minus, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { IconButton } from "../../ui/Button";
 import { cx } from "../../ui/cx";
+import { Key } from "../../ui/Key";
 
 export type LineWarning = { lineId: string; text: string };
 
 // Tailwind necesita ver las clases completas en el código: no armarlas por partes.
-const COLS = "grid-cols-[minmax(0,1fr)_136px_100px_110px_36px]";
-const STEP =
-  "inline-flex size-8 items-center justify-center rounded-md border border-borde text-texto-suave hover:bg-fondo hover:text-texto";
+const COLS = "grid-cols-[minmax(0,1fr)_8.5rem_6rem_6.75rem_2.5rem]";
+const STEP = "pui-iconbtn size-9 min-h-9 min-w-9 text-texto-medio disabled:opacity-30";
+
+/** Vende sin stock según el sistema: no frena la venta, pide que se decida. */
+function StockWarning({
+  text,
+  keys,
+  onKeep,
+  onRemove,
+}: {
+  text: string;
+  keys: boolean;
+  onKeep: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="mx-3 mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-ui bg-alerta-suave px-4 py-3 text-sm text-alerta">
+      <TriangleAlert size={18} aria-hidden className="shrink-0 self-start" />
+      <span className="min-w-0 flex-1 basis-56">{text}</span>
+      <span className="flex gap-2">
+        <button
+          type="button"
+          onClick={onKeep}
+          className="pui-btn pui-btn--outline pui-btn--sm border-current text-current"
+        >
+          Vender igual {keys && <Key>Enter</Key>}
+        </button>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="pui-btn pui-btn--ghost pui-btn--sm text-current"
+        >
+          Quitar {keys && <Key>Supr</Key>}
+        </button>
+      </span>
+    </div>
+  );
+}
 
 /** Líneas del ticket en la Mac: producto, cantidad con − / +, unitario, subtotal y quitar (44 px). */
 export function SaleTable({
@@ -28,53 +65,52 @@ export function SaleTable({
   onRemove: (lineId: string) => void;
 }) {
   return (
-    <div className="overflow-hidden rounded-ui border border-borde bg-superficie">
+    <div className="overflow-hidden rounded-card border border-borde">
       <div
-        className={`grid h-8 ${COLS} items-center gap-2 border-b border-borde bg-fondo pr-1.5 pl-3.5 text-xs font-semibold text-texto-suave`}
+        className={cx(
+          "grid min-h-10 items-center gap-2 border-b border-borde bg-fondo-suave pr-2 pl-4 text-sm font-medium text-texto-suave",
+          COLS,
+        )}
       >
         <span>Producto</span>
-        <span className="text-right">Cantidad</span>
+        <span className="text-center">Cantidad</span>
         <span className="text-right">Unitario</span>
         <span className="text-right">Subtotal</span>
         <span className="sr-only">Quitar</span>
       </div>
-      <ul className="m-0 list-none p-0" aria-label="Líneas de la venta">
-        {lines.length === 0 && (
-          <li className="px-3.5 py-6 text-center text-sm text-texto-suave">
-            Escaneá un producto o buscalo por nombre.
-          </li>
-        )}
+      <ul className="m-0 list-none divide-y divide-borde p-0" aria-label="Líneas de la venta">
         {lines.map((l) => {
           const w = warnings.find((x) => x.lineId === l.id);
+          const on = l.id === selected;
           return (
-            <li key={l.id} data-selected={l.id === selected || undefined}>
-              <div
-                className={cx(
-                  `grid h-11 w-full ${COLS} items-center gap-2 border-b border-borde pr-1.5 pl-3.5 text-base`,
-                  l.id === selected && "bg-marca-suave shadow-[inset_3px_0_0_var(--pui-ink)]",
-                )}
-              >
+            <li
+              key={l.id}
+              data-selected={on || undefined}
+              className={cx(on && "bg-marca-suave text-sobre-marca-suave")}
+            >
+              <div className={cx("grid min-h-13 items-center gap-2 pr-2 pl-4", COLS)}>
                 <button
                   type="button"
                   onClick={() => onSelect(l.id)}
-                  className={cx("h-full truncate text-left", l.id === selected && "font-semibold")}
+                  className="flex h-full min-w-0 flex-col justify-center border-0 bg-transparent p-0 text-left"
                 >
-                  {l.description}
-                  {l.priceListName && (
-                    <span className="ml-2 text-xs font-semibold text-primario">
-                      {l.priceListName}
-                    </span>
-                  )}
-                  {l.discountCents > 0 && (
-                    <span className="ml-2 text-xs font-semibold text-exito">
-                      −{formatMoney(l.discountCents)}
+                  <span className="w-full truncate font-semibold">{l.description}</span>
+                  {(l.priceListName || l.discountCents > 0 || l.note) && (
+                    <span className="w-full truncate text-xs text-texto-medio">
+                      {[
+                        l.priceListName,
+                        l.discountCents > 0 && `Descuento −${formatMoney(l.discountCents)}`,
+                        l.note,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                   )}
                 </button>
                 {l.kind === "promo" ? (
-                  <span className="tnum text-right">{formatQty(l.qty, l.unit)}</span>
+                  <span className="tnum text-center">{formatQty(l.qty, l.unit)}</span>
                 ) : (
-                  <span className="inline-flex items-center justify-end gap-1">
+                  <span className="flex items-center justify-between">
                     <button
                       type="button"
                       aria-label={`Restar ${l.description}`}
@@ -82,11 +118,11 @@ export function SaleTable({
                       // Con una sola unidad, "−" no borra la línea: para eso está Quitar (ronda 3).
                       disabled={l.qty <= 1}
                       title={l.qty <= 1 ? "Para sacarlo, Quitar o Supr" : undefined}
-                      className={cx(STEP, "disabled:opacity-30")}
+                      className={STEP}
                     >
-                      <Minus size={16} />
+                      <Minus aria-hidden />
                     </button>
-                    <span className="tnum min-w-12 whitespace-nowrap text-center">
+                    <span className="tnum text-center font-semibold">
                       {formatQty(l.qty, l.unit)}
                     </span>
                     <button
@@ -95,11 +131,11 @@ export function SaleTable({
                       onClick={() => onQty(l.id, 1)}
                       className={STEP}
                     >
-                      <Plus size={16} />
+                      <Plus aria-hidden />
                     </button>
                   </span>
                 )}
-                <span className="tnum text-right text-texto-suave">
+                <span className="tnum text-right text-texto-medio">
                   {formatMoney(l.unitPriceCents)}
                 </span>
                 <span className="tnum text-right font-semibold">{formatMoney(lineAmount(l))}</span>
@@ -110,31 +146,19 @@ export function SaleTable({
                     type="button"
                     aria-label={`Quitar ${l.description}`}
                     onClick={() => onRemove(l.id)}
-                    className="inline-flex size-8 items-center justify-center rounded-md text-texto-suave hover:bg-peligro-suave hover:text-peligro"
+                    className="pui-iconbtn size-9 min-h-9 min-w-9 text-texto-suave hover:bg-peligro-suave hover:text-peligro"
                   >
-                    <Trash2 size={16} />
+                    <Trash2 aria-hidden />
                   </button>
                 )}
               </div>
               {w && (
-                <div className="flex items-center gap-2.5 border-b border-borde bg-peligro-suave px-3.5 py-2 text-sm font-medium text-peligro">
-                  <CircleAlert size={16} aria-hidden />
-                  <span className="flex-1">{w.text}</span>
-                  <button
-                    type="button"
-                    onClick={() => onDismissWarning(l.id)}
-                    className="h-7 rounded-md border border-current px-2.5 font-semibold"
-                  >
-                    Vender igual{selected === l.id ? " · Enter" : ""}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRemove(l.id)}
-                    className="h-7 px-2.5 font-semibold"
-                  >
-                    Quitar{selected === l.id ? " · Supr" : ""}
-                  </button>
-                </div>
+                <StockWarning
+                  text={w.text}
+                  keys={on}
+                  onKeep={() => onDismissWarning(l.id)}
+                  onRemove={() => onRemove(l.id)}
+                />
               )}
             </li>
           );
@@ -162,79 +186,70 @@ export function SaleList({
   onDismissWarning: (lineId: string) => void;
 }) {
   return (
-    <ul className="m-0 list-none bg-superficie p-0" aria-label="Líneas de la venta">
+    <ul className="m-0 list-none divide-y divide-borde p-0" aria-label="Líneas de la venta">
       {lines.map((l) => {
         const w = warnings.find((x) => x.lineId === l.id);
         return (
-          <li key={l.id} className="border-b border-borde">
-            <div className="flex min-h-16 items-center gap-2.5 px-4">
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate font-semibold">{l.description}</span>
-                <span className="text-sm text-texto-suave">
-                  {formatQty(l.qty, l.unit)} × {formatMoney(l.unitPriceCents)}
-                  {l.priceListName ? ` · ${l.priceListName}` : ""}
-                </span>
+          <li key={l.id}>
+            <div className="flex flex-col gap-1 py-3">
+              <div className="flex items-start justify-between gap-3">
+                <span className="font-semibold">{l.description}</span>
+                <span className="tnum font-semibold">{formatMoney(lineAmount(l))}</span>
               </div>
-              {l.unit === "unit" ? (
-                <span className="inline-flex items-center overflow-hidden rounded-ui border border-borde">
-                  <button
-                    type="button"
-                    aria-label={`Restar ${l.description}`}
-                    disabled={l.qty <= 1}
-                    onClick={() => onQty(l.id, -1)}
-                    className="inline-flex size-11 items-center justify-center"
-                  >
-                    <Minus size={20} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Cantidad de ${l.description}: ${l.qty}. Tocá para cambiarla`}
-                    onClick={() => onEditQty?.(l.id)}
-                    className="tnum h-11 min-w-9 px-1 text-center font-semibold"
-                  >
-                    {l.qty}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Sumar ${l.description}`}
-                    onClick={() => onQty(l.id, 1)}
-                    className="inline-flex size-11 items-center justify-center"
-                  >
-                    <Plus size={20} />
-                  </button>
+              <div className="flex min-h-11 items-center justify-between gap-3">
+                <span className="min-w-0 text-sm text-texto-suave">
+                  {l.unit === "unit"
+                    ? `${formatMoney(l.unitPriceCents)} cada uno`
+                    : `${formatQty(l.qty, l.unit)} × ${formatMoney(l.unitPriceCents)}`}
+                  {l.priceListName ? ` · ${l.priceListName}` : ""}
+                  {l.discountCents > 0 ? ` · −${formatMoney(l.discountCents)}` : ""}
                 </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onRemove(l.id)}
-                  className="h-11 rounded-ui px-2 text-sm font-semibold text-peligro"
-                >
-                  Quitar
-                </button>
-              )}
-              <span className="tnum min-w-16 text-right font-semibold">
-                {formatMoney(lineAmount(l))}
-              </span>
+                {l.kind === "promo" ? null : (
+                  <span className="flex shrink-0 items-center gap-1">
+                    <IconButton label={`Quitar ${l.description}`} onClick={() => onRemove(l.id)}>
+                      <Trash2 aria-hidden />
+                    </IconButton>
+                    {l.unit === "unit" && (
+                      <span className="pui-stepper">
+                        <button
+                          type="button"
+                          aria-label={`Restar ${l.description}`}
+                          disabled={l.qty <= 1}
+                          onClick={() => onQty(l.id, -1)}
+                          className="pui-iconbtn"
+                        >
+                          <Minus aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Cantidad de ${l.description}: ${l.qty}. Tocá para cambiarla`}
+                          onClick={() => onEditQty?.(l.id)}
+                          className="pui-stepper__value tnum min-h-11 min-w-10 border-0 bg-transparent"
+                        >
+                          {l.qty}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Sumar ${l.description}`}
+                          onClick={() => onQty(l.id, 1)}
+                          className="pui-iconbtn"
+                        >
+                          <Plus aria-hidden />
+                        </button>
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
             </div>
             {w && (
-              <div className="flex flex-col gap-2 bg-peligro-suave px-4 py-2.5 text-sm font-medium text-peligro">
-                <span>{w.text}</span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onDismissWarning(l.id)}
-                    className="h-11 flex-1 rounded-ui border border-current font-semibold"
-                  >
-                    Vender igual
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRemove(l.id)}
-                    className="h-11 flex-1 rounded-ui font-semibold"
-                  >
-                    Quitar
-                  </button>
-                </div>
+              <div className="-mx-3">
+                <StockWarning
+                  text={w.text}
+                  keys={false}
+                  onKeep={() => onDismissWarning(l.id)}
+                  onRemove={() => onRemove(l.id)}
+                />
               </div>
             )}
           </li>

@@ -1,11 +1,15 @@
 import { formatDate, formatQty } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarCheck } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useGrant } from "../../app/session";
 import { api } from "../../data/api";
 import { Button } from "../../ui/Button";
+import { SectionHead } from "../../ui/Card";
 import { Chip } from "../../ui/Chip";
-import { Page } from "../../ui/Page";
+import { askConfirm } from "../../ui/confirm";
+import { List, Row } from "../../ui/List";
+import { Page, PageHeader } from "../../ui/Page";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
 
@@ -39,6 +43,23 @@ export function ExpiryPage() {
       await qc.invalidateQueries({ queryKey: ["lots"] });
     },
   });
+  const takeOut = async (l: Lot, action: "waste" | "supplier") => {
+    const ok = await askConfirm(
+      action === "waste"
+        ? {
+            title: `¿Dar de baja ${l.productName} como merma?`,
+            body: "Sale del stock y no se deshace.",
+            confirm: "Dar de baja",
+            danger: true,
+          }
+        : {
+            title: `¿Devolver ${l.productName} al proveedor?`,
+            body: "Sale del stock y no se deshace.",
+            confirm: "Devolver",
+          },
+    );
+    if (ok) remove.mutate({ id: l.id, action });
+  };
   const days = (d: string) =>
     Math.round((new Date(`${d}T12:00:00-03:00`).getTime() - Date.now()) / 86_400_000);
   const groups: [string, (l: Lot) => boolean][] = [
@@ -48,75 +69,77 @@ export function ExpiryPage() {
   ];
   return (
     <Page width="list">
-      <h1 className="pui-title pui-title--screen">Vencimientos</h1>
+      <PageHeader
+        title="Vencimientos"
+        back={{ label: "Volver a Productos", to: "/productos" }}
+        detail="Lo que ya venció y lo que vence en los próximos 30 días"
+      />
       {q.isPending ? (
         <SkeletonList />
       ) : q.isError ? (
         <ErrorState onRetry={() => q.refetch()} />
       ) : !q.data.length ? (
-        <EmptyState title="Nada vence en los próximos 30 días" />
+        <EmptyState
+          icon={<CalendarCheck />}
+          title="Nada vence en los próximos 30 días"
+          body="Cuando cargues un lote con vencimiento en una recepción, aparece acá."
+        />
       ) : (
         groups.map(([title, fn]) => {
           const list = q.data.filter(fn);
           if (!list.length) return null;
           return (
-            <section
-              key={title}
-              aria-label={title}
-              className="overflow-hidden rounded-card border border-borde bg-superficie"
-            >
-              <div className="pui-label-group border-b border-borde px-4 py-2.5">{title}</div>
-              {list.map((l) => (
-                <div
-                  key={l.id}
-                  className="flex flex-wrap items-center gap-3 border-b border-borde px-4 py-3 last:border-b-0"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="font-semibold">{l.productName}</span>
-                    <span className="block text-sm text-texto-suave">
-                      {l.code ? `Lote ${l.code} · ` : ""}
-                      {formatQty(l.qtyRemaining, l.saleUnit === "unit" ? "unit" : "kg")}
-                    </span>
-                  </span>
-                  <Chip tone={l.expired ? "peligro" : "alerta"}>
-                    {l.expired
-                      ? `Venció ${formatDate(l.expiresOn).slice(0, 5)}`
-                      : `Vence ${formatDate(l.expiresOn).slice(0, 5)}`}
-                  </Chip>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="secondary"
-                      onClick={() => navigate(`/productos/promociones?producto=${l.productId}`)}
-                    >
-                      Poner en oferta
-                    </Button>
-                    {canRemove && (
-                      <>
-                        <Button
-                          variant="secondary"
-                          onClick={() =>
-                            window.confirm(
-                              `¿Devolver ${l.productName} al proveedor? Sale del stock y no se deshace.`,
-                            ) && remove.mutate({ id: l.id, action: "supplier" })
-                          }
-                        >
-                          Devolver
-                        </Button>
-                        <Button
-                          variant="danger"
-                          onClick={() =>
-                            window.confirm(
-                              `¿Dar de baja ${l.productName} como merma? Sale del stock y no se deshace.`,
-                            ) && remove.mutate({ id: l.id, action: "waste" })
-                          }
-                        >
-                          Dar de baja como merma
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
+            <section key={title} aria-label={title} className="flex flex-col gap-3">
+              <SectionHead title={`${title} · ${list.length}`} />
+              <List card>
+                {list.map((l) => (
+                  <Row
+                    key={l.id}
+                    title={l.productName}
+                    detail={`${l.code ? `Lote ${l.code} · ` : ""}${formatQty(l.qtyRemaining, l.saleUnit === "unit" ? "unit" : "kg")}`}
+                    trailing={
+                      <Chip tone={l.expired ? "peligro" : "alerta"}>
+                        {l.expired
+                          ? `Venció ${formatDate(l.expiresOn).slice(0, 5)}`
+                          : `Vence ${formatDate(l.expiresOn).slice(0, 5)}`}
+                      </Chip>
+                    }
+                    below={
+                      <div className="flex flex-wrap gap-2 px-4 pb-4">
+                        {!l.expired && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                              navigate(`/productos/promociones?producto=${l.productId}`)
+                            }
+                          >
+                            Poner en oferta
+                          </Button>
+                        )}
+                        {canRemove && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => takeOut(l, "supplier")}
+                            >
+                              Devolver
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger-soft"
+                              onClick={() => takeOut(l, "waste")}
+                            >
+                              Dar de baja como merma
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    }
+                  />
+                ))}
+              </List>
             </section>
           );
         })

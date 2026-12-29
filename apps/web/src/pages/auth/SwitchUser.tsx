@@ -1,11 +1,14 @@
-import { ROLE_LABEL, type Role } from "@mostrador/shared";
+import type { Role } from "@mostrador/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Users } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { ApiError, api, credentials, OfflineError } from "../../data/api";
 import { localDb } from "../../data/db";
+import { Avatar } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
-import { cx } from "../../ui/cx";
-import { TextField } from "../../ui/Field";
+import { PasswordInput } from "../../ui/PasswordInput";
+import { EmptyState, SkeletonList } from "../../ui/States";
+import { AuthError, AuthLayout, PeopleList } from "./AuthLayout";
 
 type Person = { id: string; name: string; role: Role; active?: boolean; hasPassword?: boolean };
 
@@ -56,37 +59,34 @@ export function SwitchUser({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-fondo p-4">
-      {who ? (
-        <form
-          onSubmit={submit}
-          className="flex w-full max-w-sm flex-col gap-4 rounded-card border border-borde bg-superficie p-6 shadow-xl"
-        >
-          <h1 className="m-0 text-[22px] font-semibold">Hola, {who.name}</h1>
-          <TextField
+  if (who)
+    return (
+      <AuthLayout
+        cover
+        mark={<Avatar name={who.name} size="xl" />}
+        title={`Hola, ${who.name}`}
+        detail={
+          current?.id === who.id
+            ? "La pantalla se bloqueó por inactividad. Poné tu contraseña para seguir donde estabas."
+            : "Poné tu contraseña."
+        }
+        onSubmit={submit}
+      >
+        <div className="pui-form">
+          <PasswordInput
             label="Contraseña"
-            type="password"
             autoComplete="current-password"
             autoFocus
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
           />
-          {error && (
-            <div
-              role="alert"
-              className="rounded-lg bg-peligro-suave px-3 py-2 text-[13px] font-semibold text-peligro"
-            >
-              {error}
-            </div>
-          )}
-          <Button type="submit" size="lg" disabled={busy || !password}>
+          <AuthError>{error}</AuthError>
+          <Button type="submit" size="lg" busy={busy} busyLabel="Entrando…" disabled={!password}>
             Entrar
           </Button>
-          <button
-            type="button"
-            className="text-sm font-semibold text-texto-suave"
+          <Button
+            variant="ghost"
             onClick={() => {
               setWho(null);
               setError(null);
@@ -94,40 +94,29 @@ export function SwitchUser({
             }}
           >
             Es otra persona
-          </button>
-        </form>
-      ) : (
-        <div className="flex w-full max-w-md flex-col gap-4">
-          <h1 className="m-0 text-center text-[22px] font-semibold">¿Quién va a usar la caja?</h1>
-          <div className="grid grid-cols-2 gap-3">
-            {(people.data ?? []).map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setWho(p)}
-                className={cx(
-                  "flex min-h-24 flex-col items-center justify-center gap-1 rounded-card border border-borde bg-superficie p-3 hover:border-primario",
-                )}
-              >
-                <span className="inline-flex size-11 items-center justify-center rounded-full bg-acento-suave text-lg font-semibold">
-                  {p.name.charAt(0)}
-                </span>
-                <span className="font-semibold">{p.name}</span>
-                <span className="text-xs text-texto-suave">{ROLE_LABEL[p.role]}</span>
-              </button>
-            ))}
-          </div>
-          {onCancel && (
-            <button
-              type="button"
-              className="h-12 text-sm font-semibold text-texto-suave"
-              onClick={onCancel}
-            >
-              Volver
-            </button>
-          )}
+          </Button>
         </div>
+      </AuthLayout>
+    );
+  return (
+    <AuthLayout cover title="¿Quién va a usar la caja?">
+      {people.isLoading ? (
+        <SkeletonList rows={4} />
+      ) : people.data?.length ? (
+        <PeopleList people={people.data} onPick={(p) => setWho(p)} />
+      ) : (
+        <EmptyState
+          small
+          icon={<Users />}
+          title="Nadie más tiene contraseña"
+          body="El dueño se la pone a cada uno en Ajustes › Usuarios."
+        />
       )}
-    </div>
+      {onCancel && (
+        <Button variant="outline" onClick={onCancel}>
+          Volver
+        </Button>
+      )}
+    </AuthLayout>
   );
 }

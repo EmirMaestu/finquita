@@ -5,11 +5,15 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { ApiError, api } from "../../data/api";
 import { syncEngine } from "../../sync";
+import { IconBubble } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
+import { Chip } from "../../ui/Chip";
 import { SelectField, TextField } from "../../ui/Field";
+import { List, Row } from "../../ui/List";
 import { Progress } from "../../ui/Progress";
 import { Sheet } from "../../ui/Sheet";
+import { AuthError, AuthLayout } from "../auth/AuthLayout";
 
 export type SetupStatus = {
   steps: {
@@ -58,20 +62,15 @@ export function SetupBusinessPage({ ownerName }: { ownerName: string }) {
     onError: (e) => setError(e instanceof ApiError ? e.message : "No se pudo guardar."),
   });
   return (
-    <div className="grid min-h-full place-items-center bg-fondo p-4">
-      <form
-        className="flex w-full max-w-md flex-col gap-4 rounded-card border border-borde bg-superficie p-6"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save.mutate();
-        }}
-      >
-        <div>
-          <h1 className="m-0 text-2xl font-semibold">¡Hola, {ownerName.split(" ")[0]}!</h1>
-          <p className="m-0 mt-1 text-sm text-texto-suave">
-            Contanos de tu almacén. Después lo podés cambiar en Ajustes.
-          </p>
-        </div>
+    <AuthLayout
+      title={`¡Hola, ${ownerName.split(" ")[0]}!`}
+      detail="Contanos de tu almacén. Después lo podés cambiar en Ajustes."
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
+      <div className="pui-form">
         <TextField
           label="Nombre del negocio"
           value={f.name}
@@ -131,16 +130,18 @@ export function SetupBusinessPage({ ownerName }: { ownerName: string }) {
           <option value="monotributo">Monotributo</option>
           <option value="responsable_inscripto">Responsable inscripto</option>
         </SelectField>
-        {error && (
-          <div role="alert" className="text-sm font-semibold text-peligro">
-            {error}
-          </div>
-        )}
-        <Button type="submit" size="lg" disabled={!f.name.trim() || save.isPending}>
+        <AuthError>{error}</AuthError>
+        <Button
+          type="submit"
+          size="lg"
+          disabled={!f.name.trim()}
+          busy={save.isPending}
+          busyLabel="Guardando…"
+        >
           Empezar
         </Button>
-      </form>
-    </div>
+      </div>
+    </AuthLayout>
   );
 }
 
@@ -176,28 +177,27 @@ export function Welcome() {
   });
   const top = (cats.data ?? []).filter((c) => !c.parentId).map((c) => c.name);
   return (
-    <section
-      aria-label="Bienvenida"
-      className="flex flex-col gap-3 rounded-card border border-primario bg-primario-suave/40 p-5"
-    >
-      <h2 className="m-0 text-lg font-semibold">¡Bienvenido a Mostrador!</h2>
-      {top.length > 0 && (
-        <p className="m-0 text-sm">
-          Te dejamos listas las categorías de tu rubro: <strong>{top.join(", ")}</strong>. Las podés
-          cambiar cuando quieras.
+    <Card label="Bienvenida" tone="brand">
+      <div className="flex flex-col gap-2">
+        <h2 className="pui-title">¡Te damos la bienvenida a Mostrador!</h2>
+        {top.length > 0 && (
+          <p className="pui-text">
+            Te dejamos listas las categorías de tu rubro: <strong>{top.join(", ")}</strong>. Las
+            podés cambiar cuando quieras.
+          </p>
+        )}
+        <p className="pui-text">
+          ¿Cómo querés arrancar? El tutorial te acompaña a cargar un producto y hacer la primera
+          venta, en tu negocio de verdad.
         </p>
-      )}
-      <p className="m-0 text-sm text-texto-suave">
-        ¿Cómo querés arrancar? El tutorial te acompaña a cargar un producto y hacer la primera
-        venta, en tu negocio de verdad.
-      </p>
+      </div>
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => choose.mutate("tutorial")} disabled={choose.isPending}>
           Hacer el tutorial
         </Button>
         <Button
-          variant="secondary"
-          icon={<PlayCircle size={18} />}
+          variant="outline"
+          icon={<PlayCircle />}
           onClick={() => {
             setVideos(true);
             choose.mutate("videos");
@@ -211,31 +211,28 @@ export function Welcome() {
       </div>
       {videos && (
         <Sheet open onClose={() => setVideos(false)} title="Videos de ayuda">
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          <List divided label="Videos">
             {VIDEOS.map((v) => (
-              <li key={v.title} className="flex items-center gap-3 border-b border-borde py-2">
-                <PlayCircle size={20} aria-hidden className="text-texto-suave" />
-                <span className="flex-1 text-sm">{v.title}</span>
-                {v.url ? (
-                  <a
-                    href={v.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm font-semibold"
-                  >
-                    {v.minutes} min
-                  </a>
-                ) : (
-                  <span className="text-xs text-texto-suave">Próximamente</span>
-                )}
-              </li>
+              <Row
+                key={v.title}
+                leading={<IconBubble icon={PlayCircle} tone="neutro" />}
+                title={v.title}
+                trailing={
+                  v.url ? (
+                    <a href={v.url} target="_blank" rel="noreferrer" className="pui-link">
+                      {v.minutes} min
+                    </a>
+                  ) : (
+                    <Chip>Próximamente</Chip>
+                  )
+                }
+              />
             ))}
-          </ul>
-          <p className="m-0 mt-3 text-sm text-texto-suave">
+          </List>
+          <p className="pui-text text-texto-suave">
             Mientras tanto, el tutorial te guía paso a paso en tu negocio.
           </p>
           <Button
-            className="mt-3"
             onClick={() => {
               setVideos(false);
               choose.mutate("tutorial");
@@ -245,7 +242,7 @@ export function Welcome() {
           </Button>
         </Sheet>
       )}
-    </section>
+    </Card>
   );
 }
 

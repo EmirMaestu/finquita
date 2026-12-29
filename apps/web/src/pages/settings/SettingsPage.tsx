@@ -29,6 +29,7 @@ import {
   CreditCard,
   Database,
   Download,
+  ExternalLink,
   type LucideIcon,
   MessageCircle,
   Monitor,
@@ -54,7 +55,7 @@ import { scanRouter } from "../../scan/GlobalScan";
 import { connectScale, readScale, scaleSupported } from "../../scan/scale";
 import { syncEngine } from "../../sync";
 import { Avatar, IconBubble } from "../../ui/Avatar";
-import { Button } from "../../ui/Button";
+import { Button, LinkButton } from "../../ui/Button";
 import { Card, GroupLabel } from "../../ui/Card";
 import { Checkbox } from "../../ui/Checkbox";
 import { Chip } from "../../ui/Chip";
@@ -64,6 +65,7 @@ import { SelectField, TextField, Toggle } from "../../ui/Field";
 import { List, Row } from "../../ui/List";
 import { Notice } from "../../ui/Notice";
 import { Page, PageHeader } from "../../ui/Page";
+import { PasswordInput } from "../../ui/PasswordInput";
 import { SearchField } from "../../ui/SearchField";
 import { EmptyState, ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
@@ -622,9 +624,8 @@ function PasswordField({ has, onSave }: { has: boolean; onSave: (password: strin
   const [v, setV] = useState("");
   return (
     <div className="flex items-end gap-2">
-      <TextField
+      <PasswordInput
         label={has ? "Contraseña nueva" : "Contraseña"}
-        type="password"
         autoComplete="new-password"
         value={v}
         onChange={(e) => setV(e.target.value)}
@@ -1152,11 +1153,10 @@ function ScaleCards({ s }: { s: SettingsMap }) {
   const [prefixes, setPrefixes] = useState(sc.labels.prefixes.join(", "));
   return (
     <>
-      <Card title="Balanza">
-        <p className="m-0 text-sm text-texto-suave">
-          Con una balanza conectada por USB o serie (Chrome en la Mac), el teclado de peso suma
-          "Leer balanza" (F8). Si no hay balanza, todo sigue igual.
-        </p>
+      <Card
+        title="Balanza"
+        detail="Con una balanza conectada por USB o serie (Chrome en la Mac), el teclado de peso suma «Leer balanza» (F8). Si no hay balanza, todo sigue igual."
+      >
         <Toggle
           label="Hay balanza conectada"
           checked={sc.serial}
@@ -1164,7 +1164,7 @@ function ScaleCards({ s }: { s: SettingsMap }) {
         />
         {sc.serial && (
           <>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid items-start gap-4 sm:grid-cols-2">
               <SelectField
                 label="Velocidad (baudios)"
                 value={String(sc.baudRate)}
@@ -1186,9 +1186,9 @@ function ScaleCards({ s }: { s: SettingsMap }) {
               />
             </div>
             {!scaleSupported() && (
-              <div className="text-sm text-peligro">
+              <Notice tone="warn">
                 Este navegador no puede usar la balanza: abrí Mostrador en Chrome en la Mac.
-              </div>
+              </Notice>
             )}
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -1206,7 +1206,7 @@ function ScaleCards({ s }: { s: SettingsMap }) {
                 Probar
               </Button>
               {weight && (
-                <output aria-label="Peso de prueba" className="tnum text-lg font-semibold">
+                <output aria-label="Peso de prueba" className="tnum text-xl font-semibold">
                   {weight}
                 </output>
               )}
@@ -1214,19 +1214,17 @@ function ScaleCards({ s }: { s: SettingsMap }) {
           </>
         )}
       </Card>
-      <Card title="Etiquetas de balanza">
-        <p className="m-0 text-sm text-texto-suave">
-          Para una balanza que imprime etiquetas con el peso o el importe en el código: prefijo +
-          PLU + valor + verificador. Los códigos internos de la planilla empiezan con 20: usá otro
-          prefijo (21 a 29).
-        </p>
+      <Card
+        title="Etiquetas de balanza"
+        detail="Para una balanza que imprime etiquetas con el peso o el importe en el código: prefijo + PLU + valor + verificador. Los códigos internos de la planilla empiezan con 20: usá otro prefijo (21 a 29)."
+      >
         <Toggle
           label="Leer etiquetas de balanza"
           checked={sc.labels.enabled}
           onChange={(v) => save.mutate({ labels: { enabled: v } })}
         />
         {sc.labels.enabled && (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <TextField
               label="Prefijos"
               value={prefixes}
@@ -1764,8 +1762,8 @@ function CatalogSection({ s }: { s: SettingsMap }) {
   const chosen = new Set(c.categoryIds);
   return (
     <div className="flex flex-col gap-4">
-      <Card>
-        <p className="m-0 text-sm text-texto-suave">
+      <Card label="Catálogo">
+        <p className="pui-text text-texto-suave">
           Una página pública con tus productos, el precio y si hay o no (sin cantidades). El cliente
           arma el pedido y te lo manda por WhatsApp. No hay pago online.
         </p>
@@ -1796,13 +1794,19 @@ function CatalogSection({ s }: { s: SettingsMap }) {
           onBlur={(e) => e.target.value !== c.welcome && save.mutate({ welcome: e.target.value })}
         />
         {c.enabled && (
-          <a href={`/c/${slug}`} target="_blank" rel="noreferrer" className="text-sm font-semibold">
+          <LinkButton
+            href={`/c/${slug}`}
+            target="_blank"
+            rel="noreferrer"
+            variant="secondary"
+            icon={<ExternalLink />}
+            className="self-start"
+          >
             Ver el catálogo
-          </a>
+          </LinkButton>
         )}
       </Card>
-      <Card title="Categorías que se muestran">
-        <p className="m-0 text-sm text-texto-suave">Sin marcar ninguna, se muestran todas.</p>
+      <Card title="Categorías que se muestran" detail="Sin marcar ninguna, se muestran todas.">
         {(cats.data ?? [])
           .filter((x) => !x.parentId)
           .map((x) => (

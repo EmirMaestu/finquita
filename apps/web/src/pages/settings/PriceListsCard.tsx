@@ -1,13 +1,17 @@
-import { formatMoney, parseMoney } from "@mostrador/shared";
+import { formatMoney, parseMoney, plural } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ChevronDown, X } from "lucide-react";
+import { useState } from "react";
 import { ApiError, api } from "../../data/api";
-import { localDb } from "../../data/db";
 import type { LocalProduct } from "../../data/types";
 import { syncEngine } from "../../sync";
-import { Button } from "../../ui/Button";
+import { Button, IconButton } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { askConfirm } from "../../ui/confirm";
+import { cx } from "../../ui/cx";
 import { TextField } from "../../ui/Field";
+import { List, Row } from "../../ui/List";
+import { ProductPicker } from "../../ui/ProductPicker";
 import { ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
 
@@ -55,23 +59,30 @@ export function PriceListsCard() {
     onError: fail,
   });
   return (
-    <section
-      aria-label="Listas de precios de venta"
-      className="flex flex-col gap-3 rounded-card border border-borde bg-superficie p-4"
+    <Card
+      title="Listas de precios de venta"
+      detail="La minorista es el precio de cada producto. Las otras listas toman un % sobre la minorista y, si querés, un precio propio por producto. Cada cliente puede tener la suya."
     >
-      <h3 className="m-0 text-base font-semibold">Listas de precios de venta</h3>
-      <p className="m-0 text-sm text-texto-suave">
-        La minorista es el precio de cada producto. Las otras listas toman un % sobre la minorista
-        y, si querés, un precio propio por producto. Cada cliente puede tener la suya.
-      </p>
       {q.isPending ? (
         <SkeletonList rows={2} />
       ) : q.isError ? (
         <ErrorState onRetry={() => q.refetch()} />
       ) : (
-        (q.data ?? []).map((l) => <ListRow key={l.id} list={l} onChanged={refresh} />)
+        (q.data?.length ?? 0) > 0 && (
+          <List card label="Listas">
+            {q.data?.map((l) => (
+              <ListRow key={l.id} list={l} onChanged={refresh} />
+            ))}
+          </List>
+        )
       )}
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_160px_auto] sm:items-end">
+      <form
+        className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_12rem_auto]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim()) create.mutate();
+        }}
+      >
         <TextField
           label="Nombre de la lista"
           value={name}
@@ -85,18 +96,23 @@ export function PriceListsCard() {
           onChange={(e) => setPct(e.target.value)}
           placeholder="-10"
         />
-        <Button disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>
+        <Button
+          type="submit"
+          variant="outline"
+          size="lg"
+          disabled={!name.trim()}
+          busy={create.isPending}
+          busyLabel="Creando…"
+        >
           Crear lista
         </Button>
-      </div>
-    </section>
+      </form>
+    </Card>
   );
 }
 
 function ListRow({ list, onChanged }: { list: PriceList; onChanged: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [found, setFound] = useState<LocalProduct[]>([]);
   const [pick, setPick] = useState<LocalProduct | null>(null);
   const [price, setPrice] = useState("");
   const patch = useMutation({
@@ -122,35 +138,29 @@ function ListRow({ list, onChanged }: { list: PriceList; onChanged: () => Promis
     },
     onError: fail,
   });
-  useEffect(() => {
-    const t = query.trim().toLowerCase();
-    if (t.length < 2) {
-      setFound([]);
-      return;
-    }
-    void localDb()
-      .products.filter((p) => p.active !== false && p.name.toLowerCase().includes(t))
-      .limit(6)
-      .toArray()
-      .then(setFound);
-  }, [query]);
   const cents = parseMoney(price);
   return (
-    <div className="rounded-lg border border-borde">
-      <button
-        type="button"
-        className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-      >
-        <span className="flex-1 font-semibold">{list.name}</span>
-        <span className="text-sm text-texto-suave">
-          {list.percentBp ? `${list.percentBp > 0 ? "+" : ""}${pctText(list.percentBp)} %` : "="} ·{" "}
-          {list.items.length} precios propios · {list.customers} clientes
+    <li>
+      <button type="button" className="pui-row" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className="pui-row__body">
+          <span className="pui-row__title">{list.name}</span>
+          <span className="pui-row__sub">
+            {plural(list.items.length, "precio propio", "precios propios")} ·{" "}
+            {plural(list.customers, "cliente", "clientes")}
+          </span>
         </span>
+        <span className="tnum font-semibold">
+          {list.percentBp
+            ? `${list.percentBp > 0 ? "+" : "−"}${pctText(Math.abs(list.percentBp))} %`
+            : "Igual"}
+        </span>
+        <ChevronDown
+          aria-hidden
+          className={cx("pui-row__chev transition-transform", open && "rotate-180")}
+        />
       </button>
       {open && (
-        <div className="flex flex-col gap-3 border-t border-borde p-3">
+        <div className="mx-3 mb-4 flex flex-col gap-4 rounded-card bg-fondo-suave p-4">
           <TextField
             label="% sobre la minorista"
             inputMode="decimal"
@@ -159,32 +169,37 @@ function ListRow({ list, onChanged }: { list: PriceList; onChanged: () => Promis
               pctBp(e.target.value) !== list.percentBp &&
               patch.mutate({ percentBp: pctBp(e.target.value) })
             }
-            hint="Para lo que no tiene precio propio. Negativo es descuento: -10 = 10 % menos."
+            hint="Para lo que no tiene precio propio. Negativo es descuento: -10 es 10 % menos."
           />
           {list.items.length > 0 && (
-            <ul aria-label={`Precios propios de ${list.name}`} className="m-0 list-none p-0">
+            <List card label={`Precios propios de ${list.name}`} className="bg-superficie">
               {list.items.map((i) => (
-                <li
+                <Row
                   key={i.productId}
-                  className="flex items-center gap-3 border-b border-borde py-1.5 text-sm"
-                >
-                  <span className="flex-1">{i.name}</span>
-                  <span className="text-texto-suave">Minorista {formatMoney(i.retailCents)}</span>
-                  <span className="tnum font-semibold">{formatMoney(i.priceCents)}</span>
-                  <button
-                    type="button"
-                    aria-label={`Sacar ${i.name} de ${list.name}`}
-                    onClick={() => item.mutate({ productId: i.productId, priceCents: null })}
-                    className="text-texto-suave"
-                  >
-                    <X size={16} aria-hidden />
-                  </button>
-                </li>
+                  dense
+                  title={i.name}
+                  detail={`Minorista ${formatMoney(i.retailCents)}`}
+                  trailing={formatMoney(i.priceCents)}
+                  actions={
+                    <IconButton
+                      label={`Sacar ${i.name} de ${list.name}`}
+                      onClick={() => item.mutate({ productId: i.productId, priceCents: null })}
+                    >
+                      <X aria-hidden />
+                    </IconButton>
+                  }
+                />
               ))}
-            </ul>
+            </List>
           )}
           {pick ? (
-            <div className="flex items-end gap-2">
+            <form
+              className="flex flex-wrap items-start gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (cents) item.mutate({ productId: pick.id, priceCents: cents });
+              }}
+            >
               <TextField
                 label={`Precio de ${pick.name}`}
                 inputMode="decimal"
@@ -192,52 +207,41 @@ function ListRow({ list, onChanged }: { list: PriceList; onChanged: () => Promis
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
                 hint={`Minorista ${formatMoney(pick.priceCents)}`}
-                className="flex-1"
+                className="min-w-48 flex-1"
               />
-              <Button
-                disabled={!cents || item.isPending}
-                onClick={() => cents && item.mutate({ productId: pick.id, priceCents: cents })}
-              >
-                Guardar
-              </Button>
-              <Button variant="secondary" onClick={() => setPick(null)}>
-                Cancelar
-              </Button>
-            </div>
+              <div className="flex gap-2 sm:pt-7">
+                <Button type="submit" size="lg" disabled={!cents || item.isPending}>
+                  Guardar
+                </Button>
+                <Button variant="outline" size="lg" onClick={() => setPick(null)}>
+                  Cancelar
+                </Button>
+              </div>
+            </form>
           ) : (
-            <div className="flex flex-col gap-1">
-              <TextField
-                label="Agregar precio propio"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscá un producto"
-              />
-              {found.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="flex min-h-10 items-center justify-between border-b border-borde text-left text-sm"
-                  onClick={() => {
-                    setPick(p);
-                    setQuery("");
-                  }}
-                >
-                  <span>{p.name}</span>
-                  <span className="tnum">{formatMoney(p.priceCents)}</span>
-                </button>
-              ))}
-            </div>
+            <ProductPicker label="Agregar precio propio" onPick={setPick} />
           )}
           <Button
-            variant="danger"
+            variant="danger-soft"
+            size="sm"
             className="self-start"
-            onClick={() => remove.mutate()}
             disabled={remove.isPending}
+            onClick={async () => {
+              const ok = await askConfirm({
+                title: `¿Dar de baja la lista ${list.name}?`,
+                body: list.customers
+                  ? "Los clientes que la tienen vuelven a la lista minorista."
+                  : "Los precios propios de la lista se pierden.",
+                confirm: "Dar de baja",
+                danger: true,
+              });
+              if (ok) remove.mutate();
+            }}
           >
             Dar de baja la lista
           </Button>
         </div>
       )}
-    </div>
+    </li>
   );
 }

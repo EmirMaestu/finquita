@@ -2,6 +2,7 @@ import type { Permission } from "@mostrador/shared";
 import { useState, useSyncExternalStore } from "react";
 import { ApiError, api, OfflineError } from "../data/api";
 import { localDb } from "../data/db";
+import { Overlay } from "../ui/Overlay";
 import { PinPad } from "../ui/PinPad";
 
 export type Authorizer = { memberId: string; name: string };
@@ -115,32 +116,30 @@ export function PinAuthorizer() {
     emit();
   };
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgba(31,27,22,.6)] p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Autorizá con tu PIN"
-        data-keypad
-        className="flex w-full max-w-[360px] justify-center rounded-panel bg-superficie px-5 py-6 shadow-xl"
-      >
-        <PinPad
-          title={req.title ?? "Autorizá con el PIN de un encargado o del dueño"}
-          subtitle={req.detail}
-          error={error}
-          busy={busy}
-          onCancel={() => finish(null)}
-          onSubmit={async (pin) => {
-            setBusy(true);
-            try {
-              finish(await verifyAuthorizationPin(pin, req.perm));
-            } catch (e) {
-              setError((e as Error).message);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        />
-      </div>
-    </div>
+    <Overlay
+      label="Autorizá con tu PIN"
+      size="sm"
+      top
+      data-keypad
+      className="items-center px-5 py-6"
+    >
+      <PinPad
+        title={req.title ?? "Autorizá con el PIN de un encargado o del dueño"}
+        subtitle={req.detail}
+        error={error}
+        busy={busy}
+        onCancel={() => finish(null)}
+        onSubmit={async (pin) => {
+          setBusy(true);
+          try {
+            finish(await verifyAuthorizationPin(pin, req.perm));
+          } catch (e) {
+            setError((e as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+    </Overlay>
   );
 }

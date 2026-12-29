@@ -17,6 +17,7 @@ export function PinPad({
   badge,
   onSubmit,
   onCancel,
+  cancelLabel = "Cancelar",
   error,
   busy,
   length = 4,
@@ -27,6 +28,7 @@ export function PinPad({
   badge?: ReactNode;
   onSubmit: (pin: string) => void;
   onCancel?: () => void;
+  cancelLabel?: string;
   error?: string | null;
   busy?: boolean;
   length?: number;
@@ -64,7 +66,11 @@ export function PinPad({
     return () => window.removeEventListener("keydown", h);
   }, [pin, onSubmit, onCancel]);
   return (
-    <div className="flex w-full max-w-[320px] flex-col gap-4" data-keypad data-keypad-global>
+    <div
+      className="mx-auto flex w-full max-w-[320px] flex-col gap-4"
+      data-keypad
+      data-keypad-global
+    >
       <div className="flex flex-col items-center gap-1.5 text-center">
         {badge ?? <IconBubble icon={Lock} size="lg" />}
         <div className="pui-title mt-1.5">{title}</div>
@@ -88,7 +94,7 @@ export function PinPad({
       <NumPad onKey={onKey} big />
       {onCancel && (
         <Button variant="ghost" onClick={onCancel}>
-          Cancelar
+          {cancelLabel}
         </Button>
       )}
     </div>

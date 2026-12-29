@@ -3,6 +3,8 @@ import { type FormEvent, useState } from "react";
 import { ApiError, api, OfflineError } from "../../data/api";
 import { Button } from "../../ui/Button";
 import { TextField } from "../../ui/Field";
+import { PasswordInput } from "../../ui/PasswordInput";
+import { AuthError, AuthLayout } from "./AuthLayout";
 
 /**
  * Ingreso con usuario (o email) y contraseña: con el PIN apagado, así entran todos.
@@ -34,22 +36,19 @@ export function LoginPage({ onLockScreen }: { onLockScreen?: () => void }) {
     }
   };
 
+  const up = mode === "up";
   return (
-    <div className="flex min-h-full items-center justify-center bg-fondo p-4">
-      <form
-        onSubmit={submit}
-        className="flex w-full max-w-sm flex-col gap-4 rounded-card border border-borde bg-superficie p-6"
-      >
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex size-9 items-center justify-center rounded-ui bg-marca text-base font-bold text-sobre-marca">
-            M
-          </span>
-          <span className="text-lg font-semibold">Mostrador</span>
-        </div>
-        <h1 className="pui-title pui-title--screen">
-          {mode === "in" ? "Entrá a tu almacén" : "Creá tu cuenta"}
-        </h1>
-        {mode === "up" && (
+    <AuthLayout
+      title={up ? "Creá tu cuenta" : "Entrá a tu almacén"}
+      detail={
+        up
+          ? "Es la cuenta del dueño. A tu equipo lo sumás después, desde Ajustes."
+          : "Con el usuario que te dieron o con tu email."
+      }
+      onSubmit={submit}
+    >
+      <div className="pui-form">
+        {up && (
           <TextField
             label="Tu nombre"
             autoComplete="name"
@@ -59,57 +58,54 @@ export function LoginPage({ onLockScreen }: { onLockScreen?: () => void }) {
           />
         )}
         <TextField
-          label={mode === "up" ? "Email" : "Usuario o email"}
-          type={mode === "up" ? "email" : "text"}
-          autoComplete={mode === "up" ? "email" : "username"}
+          label={up ? "Email" : "Usuario o email"}
+          type={up ? "email" : "text"}
+          inputMode={up ? "email" : undefined}
+          autoComplete={up ? "email" : "username"}
           autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
         />
-        <TextField
+        <PasswordInput
           label="Contraseña"
-          type="password"
-          autoComplete={mode === "in" ? "current-password" : "new-password"}
+          autoComplete={up ? "new-password" : "current-password"}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          minLength={mode === "up" ? 8 : undefined}
+          minLength={up ? 8 : undefined}
           required
-          hint={mode === "up" ? "Al menos 8 caracteres." : undefined}
+          hint={up ? "Al menos 8 caracteres." : undefined}
         />
-        {error && (
-          <div
-            role="alert"
-            className="rounded-ui bg-peligro-suave px-3 py-2 text-sm font-semibold text-peligro"
-          >
-            {error}
-          </div>
-        )}
+        <AuthError>{error}</AuthError>
         <Button
           type="submit"
           size="lg"
           busy={busy}
-          busyLabel={mode === "in" ? "Entrando…" : "Creando la cuenta…"}
+          busyLabel={up ? "Creando la cuenta…" : "Entrando…"}
         >
-          {mode === "in" ? "Entrar" : "Crear cuenta"}
+          {up ? "Crear cuenta" : "Entrar"}
         </Button>
+        {onLockScreen && !up && (
+          <Button variant="outline" size="lg" onClick={onLockScreen}>
+            Entrar con PIN
+          </Button>
+        )}
         <button
           type="button"
-          className="text-sm font-semibold text-marca"
-          onClick={() => setMode(mode === "in" ? "up" : "in")}
+          className="pui-link min-h-11 justify-self-center"
+          onClick={() => {
+            setMode(up ? "in" : "up");
+            setError(null);
+            setPassword("");
+            // Un usuario no sirve para crear la cuenta: hace falta el email.
+            if (!up && !email.includes("@")) setEmail("");
+          }}
         >
-          {mode === "in" ? "¿Primera vez? Creá la cuenta del dueño" : "Ya tengo cuenta"}
+          {up ? "Ya tengo cuenta" : "¿Primera vez? Creá la cuenta del dueño"}
         </button>
-        {onLockScreen && (
-          <button
-            type="button"
-            className="text-sm font-semibold text-texto-suave"
-            onClick={onLockScreen}
-          >
-            Entrar con PIN
-          </button>
-        )}
-      </form>
-    </div>
+      </div>
+    </AuthLayout>
   );
 }

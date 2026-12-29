@@ -1,7 +1,7 @@
 import { formatMoney, formatQty } from "@mostrador/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ApiError, api } from "../../data/api";
 import { localStock } from "../../data/catalog";
 import { localDb } from "../../data/db";
@@ -9,30 +9,14 @@ import { useLive } from "../../data/live";
 import type { LocalProduct } from "../../data/types";
 import { syncEngine } from "../../sync";
 import { useSyncStatus } from "../../sync/status";
-import { Button } from "../../ui/Button";
-import { TextField } from "../../ui/Field";
+import { Button, IconButton } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { CellInput, TextField } from "../../ui/Field";
+import { List, Row } from "../../ui/List";
+import { ProductPicker } from "../../ui/ProductPicker";
 import { toast } from "../../ui/toast";
 
 export type ComboItem = { productId: string; qty: number; name: string };
-
-/** Busca productos en la copia local (para componentes y precios propios). */
-function useLocalSearch(query: string, keep: (p: LocalProduct) => boolean) {
-  const [found, setFound] = useState<LocalProduct[]>([]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: el filtro es estable por pantalla
-  useEffect(() => {
-    const t = query.trim().toLowerCase();
-    if (t.length < 2) {
-      setFound([]);
-      return;
-    }
-    void localDb()
-      .products.filter((p) => p.active !== false && keep(p) && p.name.toLowerCase().includes(t))
-      .limit(6)
-      .toArray()
-      .then(setFound);
-  }, [query]);
-  return found;
-}
 
 /** Componentes de un combo: qué productos y cuántos de cada uno salen al venderlo. */
 export function ComboEditor({
@@ -44,64 +28,50 @@ export function ComboEditor({
   onChange: (items: ComboItem[]) => void;
   selfId?: string;
 }) {
-  const [query, setQuery] = useState("");
-  const found = useLocalSearch(query, (p) => p.kind !== "combo" && p.id !== selfId);
   return (
-    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0 lg:col-span-2">
-      <legend className="text-sm font-semibold">Componentes del combo</legend>
-      {items.length === 0 && (
-        <div className="text-sm text-texto-suave">
+    <fieldset className="m-0 flex flex-col gap-3 border-0 p-0 lg:col-span-2">
+      <legend className="pui-field__label mb-2 p-0">Componentes del combo</legend>
+      {items.length === 0 ? (
+        <p className="pui-text text-texto-suave">
           Agregá los productos que trae: al venderlo se descuenta el stock de cada uno.
-        </div>
+        </p>
+      ) : (
+        <List card label="Componentes">
+          {items.map((it) => (
+            <li key={it.productId} className="flex min-h-16 items-center gap-3 px-4 py-2">
+              <CellInput
+                aria-label={`Cantidad de ${it.name}`}
+                inputMode="decimal"
+                className="w-20"
+                value={String(it.qty).replace(".", ",")}
+                onChange={(e) => {
+                  const n = Number(e.target.value.replace(",", "."));
+                  onChange(
+                    items.map((x) =>
+                      x.productId === it.productId ? { ...x, qty: n > 0 ? n : x.qty } : x,
+                    ),
+                  );
+                }}
+              />
+              <span className="min-w-0 flex-1">× {it.name}</span>
+              <IconButton
+                label={`Sacar ${it.name}`}
+                onClick={() => onChange(items.filter((x) => x.productId !== it.productId))}
+              >
+                <X aria-hidden />
+              </IconButton>
+            </li>
+          ))}
+        </List>
       )}
-      {items.map((it) => (
-        <div key={it.productId} className="flex items-center gap-2 text-sm">
-          <input
-            aria-label={`Cantidad de ${it.name}`}
-            inputMode="decimal"
-            className="h-9 w-16 rounded-lg border border-borde px-2 text-right"
-            value={String(it.qty).replace(".", ",")}
-            onChange={(e) => {
-              const n = Number(e.target.value.replace(",", "."));
-              onChange(
-                items.map((x) =>
-                  x.productId === it.productId ? { ...x, qty: n > 0 ? n : x.qty } : x,
-                ),
-              );
-            }}
-          />
-          <span className="flex-1">× {it.name}</span>
-          <button
-            type="button"
-            aria-label={`Sacar ${it.name}`}
-            className="text-texto-suave"
-            onClick={() => onChange(items.filter((x) => x.productId !== it.productId))}
-          >
-            <X size={16} aria-hidden />
-          </button>
-        </div>
-      ))}
-      <TextField
+      <ProductPicker
         label="Agregar componente"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Buscá un producto"
+        keep={(p) => p.kind !== "combo" && p.id !== selfId}
+        onPick={(p) => {
+          if (!items.some((x) => x.productId === p.id))
+            onChange([...items, { productId: p.id, qty: 1, name: p.name }]);
+        }}
       />
-      {found.map((p) => (
-        <button
-          key={p.id}
-          type="button"
-          className="flex min-h-10 items-center justify-between border-b border-borde text-left text-sm"
-          onClick={() => {
-            if (!items.some((x) => x.productId === p.id))
-              onChange([...items, { productId: p.id, qty: 1, name: p.name }]);
-            setQuery("");
-          }}
-        >
-          <span>{p.name}</span>
-          <span className="tnum">{formatMoney(p.priceCents)}</span>
-        </button>
-      ))}
     </fieldset>
   );
 }
@@ -130,15 +100,23 @@ export function ComboSummary({ id }: { id: string }) {
     { items: [] as ComboItem[], stock: 0 },
   );
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-borde py-2 text-sm">
-      <span className="text-texto-suave">Combo</span>
-      <span className="text-right">
-        {data.items.map((i) => `${formatQty(i.qty)} × ${i.name}`).join(", ") || "Sin componentes"}
-        <span className="block text-xs text-texto-suave">
-          Alcanza para {formatQty(data.stock)} con el stock de los componentes
-        </span>
-      </span>
-    </div>
+    <Card label="Combo" title="Qué trae">
+      {data.items.length ? (
+        <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+          {data.items.map((i) => (
+            <li key={i.productId} className="flex gap-3">
+              <span className="tnum min-w-10 font-semibold">{formatQty(i.qty)} ×</span>
+              <span>{i.name}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="pui-text text-texto-suave">Sin componentes</p>
+      )}
+      <p className="pui-text pui-text--sm text-texto-suave">
+        Alcanza para {formatQty(data.stock)} con el stock de los componentes.
+      </p>
+    </Card>
   );
 }
 
@@ -193,28 +171,31 @@ export function VariantsCard({
       toast({ text: e instanceof ApiError ? e.message : "No se pudo guardar.", tone: "error" }),
   });
   return (
-    <section
-      aria-label="Variantes"
-      className="mt-3 flex flex-col gap-2 rounded-lg border border-borde p-3"
+    <Card
+      title="Variantes"
+      detail={`Sabor, color o talle: cada una tiene su stock y su código, con el precio del producto (${formatMoney(product.priceCents)}).`}
     >
-      <div className="text-sm font-semibold">Variantes</div>
-      <p className="m-0 text-xs text-texto-suave">
-        Sabor, color o talle: cada una tiene su stock y su código, con el precio del producto (
-        {formatMoney(product.priceCents)}).
-      </p>
-      {variants.map(({ v, stock: s }) => (
-        <div key={v.id} className="flex justify-between border-b border-borde py-1.5 text-sm">
-          <span>{v.variantName}</span>
-          <span className="tnum text-texto-suave">{formatQty(s)} en stock</span>
-        </div>
-      ))}
+      {variants.length > 0 && (
+        <List divided label="Variantes cargadas">
+          {variants.map(({ v, stock: s }) => (
+            <Row key={v.id} dense title={v.variantName} trailing={`${formatQty(s)} en stock`} />
+          ))}
+        </List>
+      )}
       {canEdit && (
-        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_90px_auto] sm:items-end">
+        <form
+          className="grid grid-cols-2 gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) add.mutate();
+          }}
+        >
           <TextField
             label="Variante"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Chocolate"
+            className="col-span-2"
           />
           <TextField
             label="Código"
@@ -227,12 +208,20 @@ export function VariantsCard({
             inputMode="decimal"
             value={stock}
             onChange={(e) => setStock(e.target.value)}
+            placeholder="0"
           />
-          <Button disabled={!name.trim() || add.isPending} onClick={() => add.mutate()}>
+          <Button
+            type="submit"
+            variant="secondary"
+            className="col-span-2 justify-self-start"
+            disabled={!name.trim()}
+            busy={add.isPending}
+            busyLabel="Agregando…"
+          >
             Agregar
           </Button>
-        </div>
+        </form>
       )}
-    </section>
+    </Card>
   );
 }

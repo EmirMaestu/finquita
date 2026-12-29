@@ -1,14 +1,14 @@
-import { formatPercent } from "@mostrador/shared";
+import { formatPercent, plural } from "@mostrador/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 import { NoPermissionFor } from "../../app/guards";
 import { useCan } from "../../app/session";
 import { ApiError, api } from "../../data/api";
 import { Button } from "../../ui/Button";
 import { SelectField, TextField, Toggle } from "../../ui/Field";
-import { Page } from "../../ui/Page";
+import { List, Row } from "../../ui/List";
+import { Page, PageHeader } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { ErrorState, SkeletonList } from "../../ui/States";
 import { toast } from "../../ui/toast";
@@ -27,7 +27,6 @@ type Category = {
 /** Categorías en dos niveles, con la ganancia por defecto de cada una. */
 export function CategoriesPage() {
   const can = useCan("change_prices");
-  const navigate = useNavigate();
   const q = useQuery({
     queryKey: ["categories"],
     queryFn: () => api<Category[]>("/api/categories"),
@@ -36,61 +35,88 @@ export function CategoriesPage() {
   if (!can) return <NoPermissionFor perm="change_prices" />;
   return (
     <Page width="list">
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={() => navigate("/productos")}
-          className="inline-flex h-10 items-center gap-1 rounded-ui px-2 text-sm font-semibold text-marca hover:bg-marca-suave"
-        >
-          <ChevronLeft size={18} aria-hidden /> Productos
-        </button>
-        <h1 className="m-0 flex-1 text-2xl font-semibold">Categorías</h1>
-        <Button onClick={() => setForm({ c: null, parentId: null })}>Nueva categoría</Button>
-      </div>
-      <p className="m-0 text-sm text-texto-suave">
-        La ganancia por defecto se usa al cargar un producto sin ganancia propia. Dos niveles: rubro
-        y subrubro.
-      </p>
+      <PageHeader
+        title="Categorías"
+        back={{ label: "Volver a Productos", to: "/productos" }}
+        detail="Con la ganancia que se usa al cargar un producto. Dos niveles: rubro y subrubro."
+        actions={
+          <Button icon={<Plus aria-hidden />} onClick={() => setForm({ c: null, parentId: null })}>
+            Nueva categoría
+          </Button>
+        }
+      />
       {q.isPending ? (
         <SkeletonList rows={6} />
       ) : q.isError ? (
         <ErrorState onRetry={() => q.refetch()} />
       ) : (
-        <ul className="m-0 list-none p-0" aria-label="Categorías">
+        <List card label="Categorías">
           {q.data.map((p) => (
-            <li key={p.id} className="border-t border-borde py-2">
-              <div className="flex items-center gap-3">
-                <span className="flex-1 font-semibold">{p.name}</span>
-                <span className="text-sm text-texto-suave">
-                  {p.defaultMarginBp != null
-                    ? `${formatPercent(p.defaultMarginBp)} de ganancia`
-                    : "sin ganancia por defecto"}
-                  {p.products ? ` · ${p.products} productos` : ""}
-                </span>
-                <Button variant="ghost" onClick={() => setForm({ c: p, parentId: null })}>
-                  Editar
-                </Button>
-                <Button variant="ghost" onClick={() => setForm({ c: null, parentId: p.id })}>
-                  Subrubro
-                </Button>
-              </div>
-              {(p.children ?? []).map((ch) => (
-                <div key={ch.id} className="flex items-center gap-3 pl-6 text-sm">
-                  <span className="flex-1">{ch.name}</span>
-                  <span className="text-texto-suave">
-                    {ch.defaultMarginBp != null
-                      ? `${formatPercent(ch.defaultMarginBp)}`
-                      : `hereda ${p.defaultMarginBp != null ? formatPercent(p.defaultMarginBp) : "—"}`}
-                    {ch.products ? ` · ${ch.products} productos` : ""}
-                  </span>
-                  <Button variant="ghost" onClick={() => setForm({ c: ch, parentId: p.id })}>
+            <Row
+              key={p.id}
+              title={p.name}
+              detail={[
+                p.defaultMarginBp != null
+                  ? `${formatPercent(p.defaultMarginBp)} de ganancia`
+                  : "Sin ganancia por defecto",
+                p.products ? plural(p.products, "producto", "productos") : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              actions={
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Agregar un subrubro a ${p.name}`}
+                    onClick={() => setForm({ c: null, parentId: p.id })}
+                  >
+                    Subrubro
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    aria-label={`Editar ${p.name}`}
+                    onClick={() => setForm({ c: p, parentId: null })}
+                  >
                     Editar
                   </Button>
-                </div>
-              ))}
-            </li>
+                </>
+              }
+              below={
+                p.children?.length ? (
+                  <ul className="m-0 mb-3 ml-5 list-none border-l-2 border-borde p-0 pl-2">
+                    {p.children.map((ch) => (
+                      <li key={ch.id} className="flex min-h-12 items-center gap-3 pr-3 pl-3">
+                        <span className="min-w-0 flex-1">
+                          {ch.name}
+                          <span className="block text-sm text-texto-suave">
+                            {ch.defaultMarginBp != null
+                              ? `${formatPercent(ch.defaultMarginBp)} de ganancia`
+                              : p.defaultMarginBp != null
+                                ? `Usa la del rubro: ${formatPercent(p.defaultMarginBp)}`
+                                : "Sin ganancia por defecto"}
+                            {ch.products
+                              ? ` · ${plural(ch.products, "producto", "productos")}`
+                              : ""}
+                          </span>
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label={`Editar ${ch.name}`}
+                          onClick={() => setForm({ c: ch, parentId: p.id })}
+                        >
+                          Editar
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : undefined
+              }
+            />
           ))}
-        </ul>
+        </List>
       )}
       {form && (
         <CategoryForm
@@ -166,7 +192,7 @@ function CategoryForm({
         </Button>
       }
     >
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-4">
         <TextField
           label="Nombre"
           value={name}

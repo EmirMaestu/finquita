@@ -1,4 +1,4 @@
-/*! Patio UI 1.0.0 · la base visual de todas las apps de Patio. Archivo generado: los cambios van en src/ y después node build.mjs. */
+/*! Patio UI 1.1.0 · la base visual de todas las apps de Patio. Archivo generado: los cambios van en src/ y después node build.mjs. */
 /* Tailwind 4. En el CSS de la app:
      @import "tailwindcss";
      @import "./patio-ui/css/tailwind.css";
@@ -81,6 +81,7 @@
   --color-pui-st-doing: var(--pui-st-doing);
   --color-pui-st-blocked: var(--pui-st-blocked);
   --color-pui-st-done: var(--pui-st-done);
+  --color-pui-st-cancelled: var(--pui-st-cancelled);
   --color-pui-prio-high: var(--pui-prio-high);
   --color-pui-prio-mid: var(--pui-prio-mid);
   --color-pui-prio-low: var(--pui-prio-low);

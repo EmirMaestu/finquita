@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, api } from "../../data/api";
+import { Overlay } from "../../ui/Overlay";
 import { PinPad } from "../../ui/PinPad";
 
 /**
@@ -39,18 +40,17 @@ export function SetPinPrompt({ memberId, name }: { memberId: string; name: strin
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(31,27,22,.6)] p-4">
-      <div className="flex flex-col items-center gap-4 rounded-2xl border border-borde bg-superficie px-5 py-6 shadow-xl">
-        <PinPad
-          key={first ? "repeat" : "first"}
-          title={first ? "Repetí tu PIN" : `${name}, definí tu PIN`}
-          subtitle="El dueño prendió el PIN: lo vas a usar para entrar y autorizar en el mostrador."
-          onSubmit={(p) => void submit(p)}
-          onCancel={() => setLater(true)}
-          error={error}
-          busy={busy}
-        />
-      </div>
-    </div>
+    <Overlay label="Definí tu PIN" size="sm" top className="items-center px-5 py-6">
+      <PinPad
+        key={first ? "repeat" : "first"}
+        title={first ? "Repetí tu PIN" : `${name}, definí tu PIN`}
+        subtitle="El dueño prendió el PIN: lo vas a usar para entrar y autorizar en el mostrador."
+        onSubmit={(p) => void submit(p)}
+        onCancel={() => setLater(true)}
+        cancelLabel="Más tarde"
+        error={error}
+        busy={busy}
+      />
+    </Overlay>
   );
 }

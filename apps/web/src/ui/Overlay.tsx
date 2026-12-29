@@ -25,6 +25,15 @@ function useLayer(): () => boolean {
   return useCallback(() => layers[layers.length - 1] === id.current, []);
 }
 
+/**
+ * Si esta ventana es la de más arriba: con el PIN encima del cobro, lo que se tipea es para el
+ * PIN y no toca el monto de atrás.
+ */
+export function isFrontDialog(el: Element | null): boolean {
+  const all = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+  return !el || !all.length || all[all.length - 1] === el;
+}
+
 const FOCUSABLE =
   'a[href], button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 

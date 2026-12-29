@@ -4,12 +4,18 @@ import {
   catalogTotal,
   formatMoney,
   formatQty,
+  plural,
   roundQty,
 } from "@mostrador/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Minus, Plus, Search, ShoppingBag } from "lucide-react";
+import { MapPin, MessageCircle, Minus, Plus, Store, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Button, IconButton, LinkButton } from "../../ui/Button";
+import { Chip, FilterChip } from "../../ui/Chip";
 import { cx } from "../../ui/cx";
+import { List } from "../../ui/List";
+import { SearchField } from "../../ui/SearchField";
+import { EmptyState, Skeleton, SkeletonList } from "../../ui/States";
 
 type Product = {
   id: string;
@@ -79,26 +85,31 @@ export function CatalogPage({ slug }: { slug: string }) {
     });
 
   if (q.isPending)
-    return <div className="grid min-h-full place-items-center p-6 text-texto-suave">Cargando…</div>;
+    return (
+      <div className="mx-auto max-w-5xl px-4 pt-8 sm:px-6">
+        <Skeleton className="mb-6 h-9 w-56" />
+        <SkeletonList rows={8} />
+      </div>
+    );
   if (q.isError || data === undefined)
     return (
-      <div className="grid min-h-full place-items-center p-6 text-center">
-        <div>
-          <p className="m-0 font-semibold">No pudimos abrir el catálogo.</p>
-          <button
-            type="button"
-            className="mt-3 font-semibold text-primario"
-            onClick={() => q.refetch()}
-          >
-            Probar de nuevo
-          </button>
-        </div>
+      <div className="grid min-h-dvh place-items-center p-6">
+        <EmptyState
+          icon={<TriangleAlert />}
+          title="No pudimos abrir el catálogo"
+          body="Fijate la conexión y probá de nuevo."
+          action={<Button onClick={() => q.refetch()}>Reintentar</Button>}
+        />
       </div>
     );
   if (data === null)
     return (
-      <div className="grid min-h-full place-items-center p-6 text-center text-texto-suave">
-        Este catálogo no existe o no está publicado.
+      <div className="grid min-h-dvh place-items-center p-6">
+        <EmptyState
+          icon={<Store />}
+          title="Este catálogo no está publicado"
+          body="Pedile el enlace al negocio: puede haber cambiado."
+        />
       </div>
     );
 
@@ -107,125 +118,150 @@ export function CatalogPage({ slug }: { slug: string }) {
     (p) => (!cat || p.categoryId === cat) && (!t || p.name.toLowerCase().includes(t)),
   );
   const total = catalogTotal(items);
+  const place = [data.business.address, data.business.city].filter(Boolean).join(", ");
   const link = catalogOrderLink(data.whatsapp ?? "", data.business.name, items, { name });
 
   return (
-    <div className="mx-auto flex min-h-full max-w-2xl flex-col bg-fondo pb-48">
-      <header className="flex flex-col gap-1 px-4 pt-6 pb-3">
-        <h1 className="m-0 text-2xl font-semibold">{data.business.name}</h1>
-        {(data.business.address || data.business.city) && (
-          <span className="text-sm text-texto-suave">
-            {[data.business.address, data.business.city].filter(Boolean).join(", ")}
+    <div
+      className={cx(
+        "mx-auto grid min-h-dvh max-w-5xl content-start gap-x-10 bg-fondo px-4 sm:px-6",
+        items.length > 0 ? "pb-72 lg:grid-cols-[minmax(0,1fr)_22rem] lg:pb-16" : "pb-16",
+      )}
+    >
+      <header className="flex flex-col gap-1.5 pt-8 pb-4 lg:col-span-full lg:pt-12">
+        <h1 className="pui-title pui-title--screen">{data.business.name}</h1>
+        {place && (
+          <span className="flex items-center gap-1.5 text-texto-suave">
+            <MapPin size={18} aria-hidden />
+            {place}
           </span>
         )}
-        {data.welcome && <p className="m-0 mt-1 text-sm">{data.welcome}</p>}
+        {data.welcome && <p className="pui-text">{data.welcome}</p>}
       </header>
-      <div className="sticky top-0 z-10 flex flex-col gap-2 bg-fondo px-4 py-2">
-        <label className="flex h-11 items-center gap-2 rounded-lg border border-borde bg-superficie px-3">
-          <Search size={18} aria-hidden className="text-texto-suave" />
-          <input
-            aria-label="Buscar en el catálogo"
-            placeholder="Buscar"
+      <div className="min-w-0">
+        <div className="sticky top-0 z-10 -mx-4 flex flex-col gap-3 bg-fondo px-4 py-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
+          <SearchField
+            label="Buscar en el catálogo"
+            placeholder="Buscá un producto"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="min-w-0 flex-1 bg-transparent outline-none"
+            onChange={setQuery}
           />
-        </label>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {[{ id: null, name: "Todo" }, ...data.categories].map((c) => (
-            <button
-              key={c.id ?? "all"}
-              type="button"
-              aria-pressed={cat === c.id}
-              onClick={() => setCat(c.id)}
-              className={cx(
-                "h-9 shrink-0 rounded-full border px-3.5 text-sm font-semibold",
-                cat === c.id ? "border-texto bg-texto text-fondo" : "border-borde bg-superficie",
-              )}
-            >
-              {c.name}
-            </button>
-          ))}
+          {data.categories.length > 1 && (
+            <div className="pui-chips -mx-4 flex-nowrap overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 *:shrink-0">
+              {[{ id: null, name: "Todo" }, ...data.categories].map((c) => (
+                <FilterChip key={c.id ?? "all"} active={cat === c.id} onClick={() => setCat(c.id)}>
+                  {c.name}
+                </FilterChip>
+              ))}
+            </div>
+          )}
         </div>
-      </div>
-      <ul aria-label="Productos" className="m-0 flex list-none flex-col p-0 px-4">
-        {list.map((p) => {
-          const qty = cart[p.id] ?? 0;
-          return (
-            <li key={p.id} className="flex min-h-16 items-center gap-3 border-b border-borde py-2">
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="font-semibold">{p.name}</span>
-                <span className="text-sm">
-                  {formatMoney(p.priceCents)}
-                  {p.unit === "kg" ? " / kg" : ""}{" "}
-                  <span className={p.available ? "text-exito" : "text-texto-apagado"}>
-                    · {p.available ? "Hay" : "No hay"}
-                  </span>
-                </span>
-              </div>
-              {qty > 0 && (
-                <button
-                  type="button"
-                  aria-label={`Sacar ${p.name}`}
-                  onClick={() => bump(p, -1)}
-                  className="inline-flex size-10 items-center justify-center rounded-full border border-borde"
+        {list.length ? (
+          <List divided label="Productos">
+            {list.map((p) => {
+              const qty = cart[p.id] ?? 0;
+              return (
+                <li key={p.id} className="flex min-h-18 items-center gap-3 py-2">
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className={cx("font-semibold", !p.available && "text-texto-suave")}>
+                      {p.name}
+                    </span>
+                    <span className="tnum text-texto-medio">
+                      {formatMoney(p.priceCents)}
+                      {p.unit === "kg" ? " el kilo" : ""}
+                      {p.available && <span className="text-exito"> · Hay</span>}
+                    </span>
+                  </div>
+                  {!p.available && <Chip tone="neutro">No hay</Chip>}
+                  {qty > 0 && (
+                    <>
+                      <IconButton label={`Sacar ${p.name}`} tone="soft" onClick={() => bump(p, -1)}>
+                        <Minus aria-hidden />
+                      </IconButton>
+                      <span className="tnum min-w-8 text-center font-semibold">
+                        {p.unit === "kg" ? formatQty(qty, "kg") : formatQty(qty)}
+                      </span>
+                    </>
+                  )}
+                  {p.available && (
+                    <button
+                      type="button"
+                      aria-label={`Agregar ${p.name}`}
+                      onClick={() => bump(p, 1)}
+                      className="pui-iconbtn bg-marca-suave text-sobre-marca-suave"
+                    >
+                      <Plus aria-hidden />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </List>
+        ) : (
+          <EmptyState
+            small
+            title={t ? `No encontramos «${query.trim()}»` : "Todavía no hay productos"}
+            body={t ? "Probá con otra palabra o mirá todas las categorías." : undefined}
+            action={
+              t || cat ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setQuery("");
+                    setCat(null);
+                  }}
                 >
-                  <Minus size={18} aria-hidden />
-                </button>
-              )}
-              {qty > 0 && (
-                <span className="tnum min-w-12 text-center font-semibold">
-                  {p.unit === "kg" ? formatQty(qty, "kg") : formatQty(qty)}
-                </span>
-              )}
-              <button
-                type="button"
-                aria-label={`Agregar ${p.name}`}
-                disabled={!p.available}
-                onClick={() => bump(p, 1)}
-                className="inline-flex size-10 items-center justify-center rounded-full bg-primario text-sobre-primario disabled:bg-deshabilitado disabled:text-texto-apagado"
-              >
-                <Plus size={18} aria-hidden />
-              </button>
-            </li>
-          );
-        })}
-        {!list.length && <li className="py-8 text-center text-texto-suave">No hay productos.</li>}
-      </ul>
+                  Ver todo
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
+      </div>
       {items.length > 0 && (
         <section
           aria-label="Tu pedido"
-          className="fixed inset-x-0 bottom-0 z-20 border-t border-borde bg-superficie px-4 py-3"
+          className="fixed inset-x-0 bottom-0 z-20 flex flex-col gap-3 rounded-t-panel border-t border-borde bg-superficie px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-flota lg:sticky lg:inset-x-auto lg:top-6 lg:bottom-auto lg:self-start lg:rounded-card lg:border lg:p-6 lg:shadow-none"
         >
-          <div className="mx-auto flex max-w-2xl flex-col gap-2">
-            <div className="flex items-center gap-2 text-sm">
-              <ShoppingBag size={18} aria-hidden />
-              <span className="flex-1">
-                {items.length} {items.length === 1 ? "producto" : "productos"}
-              </span>
-              <output aria-label="Total del pedido" className="tnum text-lg font-semibold">
-                {formatMoney(total)}
-              </output>
-            </div>
-            <input
-              aria-label="Tu nombre"
-              placeholder="Tu nombre (opcional)"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="h-11 rounded-lg border border-borde bg-fondo px-3"
-            />
-            <a
-              href={link}
-              target="_blank"
-              rel="noreferrer"
-              className="flex h-12 items-center justify-center rounded-lg bg-[#25D366] text-base font-semibold text-white no-underline"
-            >
-              Pedir por WhatsApp
-            </a>
-            <span className="text-center text-xs text-texto-suave">
-              El total es aproximado: los pesables se cobran por el peso real.
+          <h2 className="pui-title pui-title--sm hidden lg:block">Tu pedido</h2>
+          <ul className="m-0 hidden max-h-[40vh] list-none flex-col gap-2 overflow-y-auto p-0 lg:flex">
+            {items.map((i) => (
+              <li key={i.id} className="flex gap-3">
+                <span className="tnum min-w-8 text-texto-suave">
+                  {i.unit === "kg" ? formatQty(i.qty, "kg") : `${formatQty(i.qty)} ×`}
+                </span>
+                <span className="min-w-0 flex-1">{i.name}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex items-baseline gap-3">
+            <span className="flex-1 text-texto-suave">
+              {plural(items.length, "producto", "productos")}
             </span>
+            <output aria-label="Total del pedido" className="pui-money text-xl">
+              {formatMoney(total)}
+            </output>
           </div>
+          <input
+            aria-label="Tu nombre"
+            placeholder="Tu nombre (opcional)"
+            autoComplete="given-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="pui-input"
+          />
+          <LinkButton
+            href={link}
+            target="_blank"
+            rel="noreferrer"
+            size="lg"
+            icon={<MessageCircle aria-hidden />}
+          >
+            Pedir por WhatsApp
+          </LinkButton>
+          <span className="text-center text-sm text-texto-suave">
+            El total es aproximado: lo que va por peso se cobra según la balanza.
+          </span>
         </section>
       )}
     </div>

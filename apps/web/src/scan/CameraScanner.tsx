@@ -1,6 +1,7 @@
 import type { DecodeHintType as HintType } from "@zxing/library";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { cx } from "../ui/cx";
 import { createGapFilter } from "./camera";
 import { scanRouter, useCameraFlash, useCameraStatus } from "./GlobalScan";
 
@@ -115,23 +116,26 @@ export function CameraScanner({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black">
+    <div className="fixed inset-0 z-[55] flex flex-col bg-black">
       <div className="flex items-center justify-between px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3 text-white">
-        <span className="text-base font-semibold">{hint ?? "Apuntá al código de barras"}</span>
+        <span className="text-lg font-semibold">{hint ?? "Apuntá al código de barras"}</span>
         <button
           type="button"
           aria-label="Cerrar cámara"
           onClick={onClose}
-          className="inline-flex size-12 items-center justify-center"
+          className="inline-flex size-12 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
         >
-          <X size={26} />
+          <X size={24} aria-hidden />
         </button>
       </div>
-      <div className="relative flex-1">
+      <div className="relative flex-1 overflow-hidden">
         <video ref={video} className="absolute inset-0 size-full object-cover" playsInline muted />
         <div
           aria-hidden
-          className={`absolute top-1/2 left-1/2 h-40 w-72 -translate-x-1/2 -translate-y-1/2 rounded-card border-4 transition-colors duration-200 ${flash ? "border-exito bg-exito/30" : "border-primario"}`}
+          className={cx(
+            "absolute top-1/2 left-1/2 h-44 w-[min(20rem,82vw)] -translate-x-1/2 -translate-y-1/2 rounded-panel border-4 shadow-[0_0_0_100vmax_rgb(0_0_0/.45)] transition-colors duration-200",
+            flash ? "border-white bg-white/25" : "border-primario",
+          )}
         />
         {status && (
           <output
@@ -142,7 +146,7 @@ export function CameraScanner({
           </output>
         )}
         {error && (
-          <div className="absolute inset-x-4 bottom-8 rounded-card bg-peligro p-4 text-center font-semibold text-white">
+          <div className="absolute inset-x-4 bottom-8 rounded-card bg-peligro-suave p-4 text-center font-semibold text-peligro">
             {error}
           </div>
         )}
