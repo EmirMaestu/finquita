@@ -112,7 +112,7 @@ Formato: AAAA-MM-DD · Tarea · Decisión · Por qué
 2026-12-29 · T71 · Lo visual sale del kit compartido de Patio (`apps/web/src/patio-ui`, copiado sin editar) y no de `docs/design/` · El dueño pidió una sola interfaz para todas las apps. CLAUDE.md y el spec siguen nombrando el paquete anterior porque no se modifican.
 2026-12-29 · T71 · `primario` (botón principal, lima) y `marca` (texto, íconos y selección) son dos colores; lima se usa una vez por pantalla. Lo que falta en el kit se ajusta en `styles.css`, no adentro del kit · Así se puede actualizar el kit copiando la carpeta.
 2026-12-29 · T71 · La letra viene en el kit: se saca @fontsource · Una dependencia menos.
-2026-12-29 · T72 · El celular llega hasta 767 px (antes 639) · Es el corte del kit y entra mejor un teléfono apaisado.
+2026-12-29 · T72 · El celular llega hasta 767 px (antes 599) · Es el corte del kit y entra mejor un teléfono apaisado.
 2026-12-29 · T72 · Claro, oscuro o automático se elige en el menú del usuario y en Más · Es del dispositivo, no del negocio.
 2026-12-29 · T72 · Compras no aparece a quien solo puede anotar faltantes (el cajero) · El enlace llevaba siempre a "Tu usuario no tiene permiso".
 2026-12-29 · T73 · La pantalla de venta lista no reinicia su tiempo cuando la app se redibuja, y "Abrí la caja" espera a saber si quedó cambio antes de mostrar el fondo · Se perdía la primera tecla de la venta siguiente, y el campo desaparecía mientras se escribía.
